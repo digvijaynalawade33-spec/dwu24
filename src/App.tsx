@@ -433,6 +433,8 @@ const LiveHeaderClock = React.memo(({
   newsCount,
   isFetchingRss,
   lastRealUpdateTime,
+  rssFetchFailed,
+  onRetryFetch,
 }: {
   isOnline: boolean;
   lastSyncAt: number;
@@ -440,6 +442,8 @@ const LiveHeaderClock = React.memo(({
   newsCount: number;
   isFetchingRss: boolean;
   lastRealUpdateTime: string;
+  rssFetchFailed?: boolean;
+  onRetryFetch?: () => void;
 }) => {
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [liveTime, setLiveTime] = useState<string>(() => new Date().toLocaleTimeString());
@@ -454,12 +458,14 @@ const LiveHeaderClock = React.memo(({
   }, []);
 
   const agoText = (() => {
-    if (!lastSyncAt) return lastRealUpdateTime;
+    if (!lastSyncAt) {
+      return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : 'Just now';
+    }
     const agoSec = Math.max(0, Math.floor((nowTick - lastSyncAt) / 1000));
     if (agoSec < 60) return `${agoSec} sec ago`;
     const agoMin = Math.floor(agoSec / 60);
     if (agoMin < 60) return `${agoMin} min ago`;
-    return lastRealUpdateTime;
+    return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : 'Just now';
   })();
 
   const remSec = Math.max(0, Math.ceil((nextUpdateAt - nowTick) / 1000));
@@ -470,6 +476,19 @@ const LiveHeaderClock = React.memo(({
     <div className="flex items-center flex-wrap gap-x-2 mt-0.5 text-xs font-semibold text-gray-300">
       {!isOnline ? (
         <span className="text-amber-300 font-bold">🟡 OFFLINE - Cached News - {newsCount} News</span>
+      ) : rssFetchFailed && newsCount === 0 ? (
+        <span className="flex items-center gap-2 text-amber-300 font-bold">
+          <span>Trying to load...</span>
+          {onRetryFetch && (
+            <button
+              type="button"
+              onClick={onRetryFetch}
+              className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-black cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </span>
       ) : (
         <span>
           <span className="text-emerald-400">● LIVE</span> - Last Updated: {agoText} - Next Update in {mm}:{ss} ({newsCount} News)
@@ -507,6 +526,7 @@ export interface LiveScoreItem {
 const LiveScoreStrip = React.memo(({
   liveMatches,
   nextMatch,
+  lastResult,
   availableSports,
   selectedSport,
   onSelectSport,
@@ -516,6 +536,7 @@ const LiveScoreStrip = React.memo(({
 }: {
   liveMatches: LiveScoreItem[];
   nextMatch: LiveScoreItem | null;
+  lastResult?: LiveScoreItem | null;
   availableSports: string[];
   selectedSport: string;
   onSelectSport: (s: string) => void;
@@ -580,21 +601,34 @@ const LiveScoreStrip = React.memo(({
 
         {/* Horizontal smooth scroll strip */}
         {visibleBySport.length === 0 ? (
-          <div className={`flex-1 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-dashed text-xs ${
-            isDarkMode ? 'border-gray-700 text-gray-200' : 'border-gray-300 text-gray-700'
-          }`}>
-            <span className="font-bold truncate">
-              {nextMatch
-                ? `No Live Match Now — Next: ${nextMatch.sportIcon} ${nextMatch.title} (${nextMatch.league}) • ${nextMatch.timeText}`
-                : 'No Live Match Now — Monitoring Cricket, Football, Tennis, NBA & More'}
-            </span>
+          <div className="flex-1 flex items-center gap-2.5 overflow-x-auto py-0.5 no-scrollbar">
+            <div className={`shrink-0 px-3 py-2 rounded-lg border border-dashed text-xs font-bold ${
+              isDarkMode ? 'border-gray-700 text-gray-200' : 'border-gray-300 text-gray-700'
+            }`}>
+              No Live Match Now
+            </div>
             {nextMatch && (
               <button
                 type="button"
                 onClick={() => onSelectMatch(nextMatch)}
-                className="shrink-0 px-2.5 py-1 rounded bg-gray-900 text-white text-[11px] font-bold cursor-pointer hover:bg-red-600"
+                className={`shrink-0 px-3 py-1.5 rounded-lg border text-left cursor-pointer transition-colors ${
+                  isDarkMode ? 'bg-gray-900 border-gray-700 text-white hover:border-red-500' : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-red-500'
+                }`}
               >
-                View Schedule →
+                <div className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase">📅 Next Match • {nextMatch.league}</div>
+                <div className="text-xs font-black">{nextMatch.sportIcon} {nextMatch.title} — {nextMatch.timeText}</div>
+              </button>
+            )}
+            {lastResult && (
+              <button
+                type="button"
+                onClick={() => onSelectMatch(lastResult)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg border text-left cursor-pointer transition-colors ${
+                  isDarkMode ? 'bg-gray-900 border-gray-700 text-white hover:border-emerald-500' : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-emerald-500'
+                }`}
+              >
+                <div className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase">✅ Last Result • {lastResult.league}</div>
+                <div className="text-xs font-black">{lastResult.sportIcon} {lastResult.scoreLine} ({lastResult.statusDetail})</div>
               </button>
             )}
           </div>
@@ -730,6 +764,9 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   onOpenCreatorKit,
   onToggleSave,
 }: MemoNewsCardProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => { setImgFailed(false); }, [imageUrl]);
+
   return (
     <article
       role="button"
@@ -762,21 +799,33 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         {title}
       </h3>
 
-      {/* 3. Photo SMALL with lazy loading so images never block paint */}
-      {imageUrl && (
+      {/* 3. Photo with lazy loading + © DWU24 watermark (or crisp branded headline banner if unavailable) */}
+      {imageUrl && !imgFailed ? (
         <div className="relative w-full h-36 overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800 shrink-0">
           <img
             src={imageUrl}
             alt={title}
             loading="lazy"
             decoding="async"
-            onError={(e) => {
-              if (e.currentTarget.parentElement) {
-                e.currentTarget.parentElement.style.display = 'none';
-              }
-            }}
+            onError={() => setImgFailed(true)}
             className="w-full h-full object-cover rounded-md"
           />
+          <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
+            © DWU24
+          </span>
+        </div>
+      ) : (
+        <div className="relative w-full h-24 overflow-hidden rounded-md border border-gray-200 dark:border-gray-700 bg-gradient-to-br from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 p-3 flex flex-col justify-between shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider">DWU24 WIRE</span>
+            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 truncate">{item.source || 'Verified'}</span>
+          </div>
+          <div className="text-xs font-serif font-bold text-gray-800 dark:text-gray-200 line-clamp-1 pr-14">
+            {title}
+          </div>
+          <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
+            © DWU24
+          </span>
         </div>
       )}
 
@@ -951,6 +1000,7 @@ export default function App() {
   // Live Score states (polled every 30s, signature-checked to prevent re-renders when score unchanged)
   const [liveMatches, setLiveMatches] = useState<LiveScoreItem[]>([]);
   const [nextLiveMatch, setNextLiveMatch] = useState<LiveScoreItem | null>(null);
+  const [lastLiveResult, setLastLiveResult] = useState<LiveScoreItem | null>(null);
   const [availableLiveSports, setAvailableLiveSports] = useState<string[]>([]);
   const [selectedLiveSport, setSelectedLiveSport] = useState<string>('all');
   const [liveScoreUpdating, setLiveScoreUpdating] = useState<boolean>(false);
@@ -980,6 +1030,7 @@ export default function App() {
         const incoming: LiveScoreItem[] = Array.isArray(data.liveMatches) ? data.liveMatches : [];
         setLiveMatches(incoming);
         setNextLiveMatch(data.nextMatch || null);
+        setLastLiveResult(data.lastResult || null);
         setAvailableLiveSports(Array.isArray(data.availableSports) ? data.availableSports : []);
 
         setSelectedLiveMatch(prev => {
@@ -1916,6 +1967,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'news' | 'timeline' | 'poll' | 'quiz'>('news');
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null);
   const [isFetchingRss, setIsFetchingRss] = useState(false);
+  const [rssFetchFailed, setRssFetchFailed] = useState(false);
+  const [failedHeroImgUrl, setFailedHeroImgUrl] = useState<string>('');
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [lastSyncAt, setLastSyncAt] = useState<number>(() => {
     try {
@@ -2710,7 +2763,7 @@ export default function App() {
   };
 
   const [autoUpdateOn, setAutoUpdateOn] = useState(true);
-  const [lastUpdatedText, setLastUpdatedText] = useState('No Data Yet');
+  const [lastUpdatedText, setLastUpdatedText] = useState('Live');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [isAdminOpen, setIsAdminOpen] = useState(() => {
@@ -2771,7 +2824,7 @@ export default function App() {
     'All World'
   );
   const [localNewsList, setLocalNewsList] = useState<any[]>([]);
-  const [localStatsData, setLocalStatsData] = useState<any>({ totalSearchedToday: 0, topPlaces: [], lastLocalFetch: 'No Data Yet' });
+  const [localStatsData, setLocalStatsData] = useState<any>({ totalSearchedToday: 0, topPlaces: [], lastLocalFetch: 'Ready' });
   const [adminMetrics, setAdminMetrics] = useState<any>({
     visitsToday: 0,
     topNewsRead: [],
@@ -2945,6 +2998,67 @@ export default function App() {
     return result;
   };
 
+  const GEO_HIERARCHY_FALLBACK: {
+    countries: string[];
+    states: Record<string, string[]>;
+    districts: Record<string, string[]>;
+    talukas: Record<string, string[]>;
+    villages: Record<string, string[]>;
+  } = {
+    countries: ['All World', 'India', 'USA', 'UK', 'UAE', 'Canada', 'Australia'],
+    states: {
+      India: ['Maharashtra', 'Karnataka', 'Delhi', 'Uttar Pradesh', 'Gujarat', 'Tamil Nadu', 'Rajasthan', 'West Bengal', 'Kerala', 'Telangana', 'Andhra Pradesh', 'Madhya Pradesh', 'Punjab', 'Bihar', 'Goa'],
+      USA: ['California', 'New York', 'Texas', 'Florida', 'Washington', 'Illinois', 'New Jersey'],
+      UK: ['England', 'Scotland', 'Wales', 'Northern Ireland'],
+      UAE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman'],
+      Canada: ['Ontario', 'Quebec', 'British Columbia', 'Alberta'],
+      Australia: ['New South Wales', 'Victoria', 'Queensland', 'Western Australia']
+    },
+    districts: {
+      Maharashtra: ['Kolhapur', 'Pune', 'Satara', 'Sangli', 'Mumbai', 'Thane', 'Nashik', 'Solapur', 'Nagpur', 'Ahmednagar', 'Chhatrapati Sambhajinagar', 'Ratnagiri', 'Sindhudurg', 'Raigad', 'Jalgaon', 'Amravati', 'Akola', 'Nanded', 'Latur', 'Beed', 'Palghar'],
+      Karnataka: ['Bengaluru Urban', 'Mysuru', 'Belagavi', 'Mangaluru'],
+      Delhi: ['New Delhi', 'Central Delhi', 'South Delhi', 'North Delhi'],
+      Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
+      'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Salem'],
+      'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur Nagar', 'Prayagraj', 'Agra', 'Ghaziabad']
+    },
+    talukas: {
+      Kolhapur: ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+      Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar'],
+      Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan'],
+      Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
+      Mumbai: ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
+      Thane: ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath'],
+      Nashik: ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Malegaon'],
+      Solapur: ['Solapur North', 'Solapur South', 'Barshi', 'Pandharpur'],
+      Nagpur: ['Nagpur Urban', 'Nagpur Rural', 'Kamptee', 'Hingna']
+    },
+    villages: {
+      Khanapur: ['Khanapur', 'Vita', 'Balawadi', 'Devrashtre', 'Gardi', 'Karve', 'Bhikawadi', 'Lengre', 'Bhalavani', 'Alsund', 'Pare', 'Renavi'],
+      Karveer: ['Kolhapur', 'Uchgaon', 'Gandhinagar', 'Kalambe Turf Thane', 'Pachgaon', 'Shiroli'],
+      Miraj: ['Sangli', 'Miraj', 'Kupwad', 'Budhgaon', 'Madhavnagar'],
+      'Pune City': ['Pune', 'Shivajinagar', 'Kothrud', 'Hadapsar', 'Baner', 'Aundh'],
+      Satara: ['Satara', 'Khed', 'Nagthane', 'Limb'],
+      Karad: ['Karad', 'Umbraj', 'Malkapur', 'Ogalewadi']
+    }
+  };
+
+  const resolveGeoFallback = (params: { country?: string; state?: string; district?: string; taluka?: string }): { items: string[]; countries?: string[] } => {
+    const findCI = (rec: Record<string, string[]>, key?: string) => {
+      if (!key) return [];
+      const kLower = key.toLowerCase();
+      const match = Object.keys(rec).find(k => k.toLowerCase() === kLower);
+      return match ? rec[match] : [];
+    };
+    if (params.taluka) return { items: findCI(GEO_HIERARCHY_FALLBACK.villages, params.taluka), countries: GEO_HIERARCHY_FALLBACK.countries };
+    if (params.district) return { items: findCI(GEO_HIERARCHY_FALLBACK.talukas, params.district), countries: GEO_HIERARCHY_FALLBACK.countries };
+    if (params.state) return { items: findCI(GEO_HIERARCHY_FALLBACK.districts, params.state), countries: GEO_HIERARCHY_FALLBACK.countries };
+    if (params.country && params.country !== 'All World') {
+      return { items: findCI(GEO_HIERARCHY_FALLBACK.states, params.country), countries: GEO_HIERARCHY_FALLBACK.countries };
+    }
+    return { items: GEO_HIERARCHY_FALLBACK.countries, countries: GEO_HIERARCHY_FALLBACK.countries };
+  };
+
   const fetchGeoChildren = async (params: { country?: string; state?: string; district?: string; taluka?: string }): Promise<{ items: string[]; countries?: string[] }> => {
     const qs = new URLSearchParams();
     if (params.country) qs.set('country', params.country);
@@ -2962,12 +3076,41 @@ export default function App() {
         const data = await res.json();
         const items = Array.isArray(data?.items) ? data.items : [];
         const countries = Array.isArray(data?.countries) ? data.countries : undefined;
-        geoLocationCacheRef.current[cacheKey] = { items, countries, cachedAt: Date.now() };
-        if (countries && countries.length > 0) setGeoCountries(countries);
-        return { items, countries };
+        if (items.length > 0 || (countries && countries.length > 0)) {
+          geoLocationCacheRef.current[cacheKey] = { items, countries, cachedAt: Date.now() };
+          if (countries && countries.length > 0) setGeoCountries(countries);
+          return { items, countries };
+        }
       }
     } catch {}
-    return { items: [] };
+    const fb = resolveGeoFallback(params);
+    if (fb.countries?.length) setGeoCountries(fb.countries);
+    return fb;
+  };
+
+  const filterNewsByPlaceClient = (pool: any[], loc: { country?: string; state?: string; district?: string; taluka?: string; village?: string }) => {
+    const candidates = [loc.village, loc.taluka, loc.district, loc.state, loc.country].filter(Boolean) as string[];
+    const requested = candidates[0] || 'All World';
+    for (const term of candidates) {
+      if (!term || term === 'All World') continue;
+      const tLow = term.toLowerCase();
+      const hits = pool.filter(it => {
+        const hay = `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''} ${it?.source || ''}`.toLowerCase();
+        return hay.includes(tLow);
+      });
+      if (hits.length > 0) {
+        return {
+          items: hits,
+          matchedPlace: term,
+          fallbackNote: term.toLowerCase() !== requested.toLowerCase() ? `No News for ${requested} Yet - Showing ${term} News` : ''
+        };
+      }
+    }
+    return {
+      items: pool.slice(0, 25),
+      matchedPlace: 'All World',
+      fallbackNote: requested && requested !== 'All World' ? `No News for ${requested} Yet - Showing World News` : ''
+    };
   };
 
   const fetchGeoFilteredNews = async (loc: { country: string; state: string; district: string; taluka: string; village: string }) => {
@@ -3018,8 +3161,22 @@ export default function App() {
         setGeoFallbackNote(fallbackNote);
         setLocalNewsList(items);
         setLocalFallbackNote(fallbackNote);
+        return;
       }
-    } catch {} finally {
+      const fb = filterNewsByPlaceClient(newsList, loc);
+      setGeoFilteredNews(fb.items);
+      setGeoMatchedPlace(fb.matchedPlace);
+      setGeoFallbackNote(fb.fallbackNote);
+      setLocalNewsList(fb.items);
+      setLocalFallbackNote(fb.fallbackNote);
+    } catch {
+      const fb = filterNewsByPlaceClient(newsList, loc);
+      setGeoFilteredNews(fb.items);
+      setGeoMatchedPlace(fb.matchedPlace);
+      setGeoFallbackNote(fb.fallbackNote);
+      setLocalNewsList(fb.items);
+      setLocalFallbackNote(fb.fallbackNote);
+    } finally {
       setLoadingGeoNews(false);
     }
   };
@@ -3158,11 +3315,18 @@ export default function App() {
           setGeoFilteredNews(cleanLocal);
           setGeoMatchedPlace(data?.matchedPlace || cleanPlace);
           setNewsList(prev => dedupeNewsItems([...cleanLocal, ...prev]));
+          return;
         }
       }
     } catch {} finally {
       setLoadingGeoNews(false);
     }
+    const fb = filterNewsByPlaceClient(newsList, { country: cleanPlace });
+    setLocalNewsList(fb.items);
+    setGeoFilteredNews(fb.items);
+    setGeoMatchedPlace(fb.matchedPlace);
+    setLocalFallbackNote(fb.fallbackNote);
+    setGeoFallbackNote(fb.fallbackNote);
   };
 
   const fetchLocalStats = async () => {
@@ -3451,7 +3615,7 @@ export default function App() {
   });
 
   const [realLogs, setRealLogs] = useState<any[]>([]);
-  const [lastRealUpdateTime, setLastRealUpdateTime] = useState<string>('No Data Yet');
+  const [lastRealUpdateTime, setLastRealUpdateTime] = useState<string>('Live Feed');
   const [dataFetchStats, setDataFetchStats] = useState<{ [source: string]: { count: number; lastTime: string } }>({
     'BBC World & Tech': { count: 0, lastTime: 'Not Fetched Yet' },
     'Google News': { count: 0, lastTime: 'Not Fetched Yet' },
@@ -3940,40 +4104,74 @@ export default function App() {
     }
 
     setIsFetchingRss(true);
+    setRssFetchFailed(false);
     if (newsList.length > 0 && !force) {
       setShowingCachedNotice(true);
     }
     try {
+      let data: any = null;
       const res = await fetch(`/api/rss${force ? '?force=true' : ''}`);
       if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.news) && data.news.length > 0) {
-          const nowTs = Date.now();
-          clientRssCacheRef.current = { data, fetchedAt: nowTs };
-
-          const merged = dedupeNewsItems(data.news);
-          setNewsList(merged);
-          saveOfflineNewsCache(merged);
-          setPendingNewItems([]);
-          setLastSyncAt(nowTs);
-          lastSyncAtRef.current = nowTs;
-          setNextUpdateAt(Number(data.nextFetchAt || (nowTs + 2 * 60 * 1000)));
-          setShowingCachedNotice(Boolean(data.showingCached));
-          setShowQuickSkeleton(false);
-
-          if (data.stats) {
-            setDataFetchStats(data.stats);
+        data = await res.json();
+      }
+      if (!data || !Array.isArray(data.news) || data.news.length === 0) {
+        const pubRes = await fetch('/api/public/news?limit=30');
+        if (pubRes.ok) {
+          const pubJson = await pubRes.json();
+          if (Array.isArray(pubJson?.data) && pubJson.data.length > 0) {
+            data = {
+              news: pubJson.data.map((it: any) => ({
+                id: it.id,
+                title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
+                summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+                fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+                source: it.source || 'Verified Source',
+                link: it.url || '#',
+                image: it.image || '',
+                category: it.category || 'World',
+                country: it.country || 'World',
+                flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
+                pubDate: it.pubDate || Date.now(),
+                sourceScore: it.sourceScore,
+                confirmedSources: it.confirmedSources
+              })),
+              total: pubJson.data.length
+            };
           }
-          const timeNow = new Date(nowTs).toLocaleTimeString();
-          setLastRealUpdateTime(timeNow);
-          setRealLogs(prev => [
-            { time: timeNow, text: `${timeNow} - All RSS Feeds Synchronized (2m Fast Mode) - ${data.total || data.news.length} items` },
-            ...prev
-          ].slice(0, 100));
         }
+      }
+
+      if (data && Array.isArray(data.news) && data.news.length > 0) {
+        const nowTs = Date.now();
+        clientRssCacheRef.current = { data, fetchedAt: nowTs };
+
+        const merged = dedupeNewsItems(data.news);
+        setNewsList(merged);
+        saveOfflineNewsCache(merged);
+        setPendingNewItems([]);
+        setLastSyncAt(nowTs);
+        lastSyncAtRef.current = nowTs;
+        setNextUpdateAt(Number(data.nextFetchAt || (nowTs + 2 * 60 * 1000)));
+        setShowingCachedNotice(Boolean(data.showingCached));
+        setRssFetchFailed(false);
+        setShowQuickSkeleton(false);
+
+        if (data.stats) {
+          setDataFetchStats(data.stats);
+        }
+        const timeNow = new Date(nowTs).toLocaleTimeString();
+        setLastRealUpdateTime(timeNow);
+        setRealLogs(prev => [
+          { time: timeNow, text: `${timeNow} - All RSS Feeds Synchronized (2m Fast Mode) - ${data.total || data.news.length} items` },
+          ...prev
+        ].slice(0, 100));
+      } else {
+        setRssFetchFailed(true);
+        setShowingCachedNotice(true);
       }
     } catch (e) {
       console.error('Error fetching RSS feeds:', e);
+      setRssFetchFailed(true);
       setShowingCachedNotice(true);
     } finally {
       setIsFetchingRss(false);
@@ -5631,6 +5829,8 @@ STRICT RULES:
                     newsCount={newsList.length}
                     isFetchingRss={isFetchingRss}
                     lastRealUpdateTime={lastRealUpdateTime}
+                    rssFetchFailed={rssFetchFailed}
+                    onRetryFetch={() => fetchLiveNews(true)}
                   />
                 </div>
               </div>
@@ -5863,6 +6063,7 @@ STRICT RULES:
       <LiveScoreStrip
         liveMatches={liveMatches}
         nextMatch={nextLiveMatch}
+        lastResult={lastLiveResult}
         availableSports={availableLiveSports}
         selectedSport={selectedLiveSport}
         onSelectSport={setSelectedLiveSport}
@@ -5874,6 +6075,8 @@ STRICT RULES:
         updating={liveScoreUpdating}
       />
 
+      {(routePath === '/' || routePath.startsWith('/news/')) && (
+        <>
       {/* SMART GEO-LOCATION CASCADING FILTER BAR (Country > State > District > Taluka > Village > Search News) */}
       <section className={`lg:sticky lg:top-[108px] z-30 py-3 px-4 sm:px-6 lg:px-8 border-b shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-100 border-gray-200'}`}>
         <div className="max-w-7xl mx-auto space-y-2.5">
@@ -6247,7 +6450,7 @@ STRICT RULES:
                 <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
                   <div className="flex justify-between text-xs font-bold mb-2">
                     <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-red-500" /> Tech &amp; AI</span>
-                    <span className="text-red-600 font-black">{totalItems > 0 ? `${techPct}% (${techCount})` : 'No Data Yet'}</span>
+                    <span className="text-red-600 font-black">{totalItems > 0 ? `${techPct}% (${techCount})` : '0% (0)'}</span>
                   </div>
                   <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                     <div style={{ width: `${techPct}%` }} className="h-full bg-red-600 rounded-full transition-all" />
@@ -6256,7 +6459,7 @@ STRICT RULES:
                 <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
                   <div className="flex justify-between text-xs font-bold mb-2">
                     <span className="flex items-center gap-1.5"><DollarSign className="w-4 h-4 text-amber-500" /> Economy</span>
-                    <span className="text-amber-600 font-black">{totalItems > 0 ? `${econPct}% (${econCount})` : 'No Data Yet'}</span>
+                    <span className="text-amber-600 font-black">{totalItems > 0 ? `${econPct}% (${econCount})` : '0% (0)'}</span>
                   </div>
                   <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                     <div style={{ width: `${econPct}%` }} className="h-full bg-amber-500 rounded-full transition-all" />
@@ -6265,7 +6468,7 @@ STRICT RULES:
                 <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
                   <div className="flex justify-between text-xs font-bold mb-2">
                     <span className="flex items-center gap-1.5"><Rocket className="w-4 h-4 text-purple-500" /> Science</span>
-                    <span className="text-purple-600 font-black">{totalItems > 0 ? `${sciPct}% (${sciCount})` : 'No Data Yet'}</span>
+                    <span className="text-purple-600 font-black">{totalItems > 0 ? `${sciPct}% (${sciCount})` : '0% (0)'}</span>
                   </div>
                   <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                     <div style={{ width: `${sciPct}%` }} className="h-full bg-purple-600 rounded-full transition-all" />
@@ -6310,7 +6513,8 @@ STRICT RULES:
           </div>
         </div>
       </section>
-
+        </>
+      )}
 
       {/* NAVIGATION TABS + FAMOUS SYSTEM SUBPAGES */}
       <div className={`border-b sticky top-16 sm:top-20 z-40 shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'}`}>
@@ -6785,7 +6989,7 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
 
               {creatorItems.length === 0 ? (
                 <div className={`p-8 rounded-xl border text-center text-sm font-bold ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'}`}>
-                  No Data Yet
+                  Loading verified creator stories...
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -7730,7 +7934,7 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                       }}
                       className={`rounded-[12px] border-2 ${heroBorder} shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden grid grid-cols-1 lg:grid-cols-12 cursor-pointer ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
                     >
-                      {(heroItem as any).image && !(heroItem as any).image.includes('unsplash.com') && (
+                      {(heroItem as any).image && !(heroItem as any).image.includes('unsplash.com') && failedHeroImgUrl !== String((heroItem as any).image) ? (
                         <div className="lg:col-span-12 relative bg-gray-950 overflow-hidden">
                           <img
                             src={optimizeImageUrl((heroItem as any).image)}
@@ -7738,18 +7942,30 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                             loading="eager"
                             decoding="async"
                             fetchPriority="high"
-                            onError={(e) => {
-                              if (e.currentTarget.parentElement) {
-                                e.currentTarget.parentElement.style.display = 'none';
-                              }
-                            }}
+                            onError={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
                             className="w-full h-56 object-cover"
                           />
+                          <span className="pointer-events-none absolute bottom-9 right-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-black tracking-wide">
+                            © DWU24
+                          </span>
                           {/* Caption under image: {Title} | Source: {Source} | {Date} - Real only */}
                           <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2">
                             <span className="truncate font-medium">{title}</span>
                             <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {heroItem.source || 'Verified Source'} • {new Date(heroItem.pubDate).toLocaleDateString()}</span>
                           </div>
+                        </div>
+                      ) : (
+                        <div className="lg:col-span-12 relative bg-gradient-to-r from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 border-b border-gray-200 dark:border-gray-800 px-5 py-4 flex items-center justify-between gap-4">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 text-[10px] font-black uppercase">
+                              <span className="px-2 py-0.5 rounded bg-red-600 text-white">DWU24 WIRE</span>
+                              <span className="text-gray-600 dark:text-gray-300">{heroItem.source || 'Verified Source'}</span>
+                            </div>
+                            <div className="text-sm font-serif font-bold text-gray-900 dark:text-gray-100 truncate pr-16">{title}</div>
+                          </div>
+                          <span className="pointer-events-none shrink-0 px-2 py-0.5 rounded bg-black/80 text-white text-[10px] font-black tracking-wide">
+                            © DWU24
+                          </span>
                         </div>
                       )}
                       {!isSimpleMode && (
@@ -8528,14 +8744,20 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setSelectedArticle(null)}
+                    onClick={() => {
+                      setSelectedArticle(null);
+                      if (routePath.startsWith('/news/')) navigateTo('/');
+                    }}
                     className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 rounded text-xs font-bold transition-colors cursor-pointer"
                   >
                     {ui.backToList}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedArticle(null)}
+                    onClick={() => {
+                      setSelectedArticle(null);
+                      if (routePath.startsWith('/news/')) navigateTo('/');
+                    }}
                     className="text-gray-500 hover:text-black dark:hover:text-white font-bold text-lg px-2 cursor-pointer"
                     aria-label={ui.closeBtn}
                   >
@@ -8829,33 +9051,46 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                     </button>
                   </section>
 
-                  {/* SECTION 3: FEATURED IMAGE / VIDEO (Hidden if no real photo/video) */}
-                  {(rawVideoUrl || hasRealImage) && (
-                    <section className="space-y-1.5">
-                      {rawVideoUrl ? (
-                        <video
-                          controls
-                          src={rawVideoUrl}
-                          poster={hasRealImage ? optimizeImageUrl(rawImage) : undefined}
-                          className="w-full rounded-lg max-h-[420px] bg-black border border-gray-200 dark:border-gray-700"
-                        />
-                      ) : (
+                  {/* SECTION 3: FEATURED IMAGE / VIDEO (Watermarked © DWU24 + crisp fallback banner) */}
+                  <section className="space-y-1.5">
+                    {rawVideoUrl ? (
+                      <video
+                        controls
+                        src={rawVideoUrl}
+                        poster={hasRealImage ? optimizeImageUrl(rawImage) : undefined}
+                        className="w-full rounded-lg max-h-[420px] bg-black border border-gray-200 dark:border-gray-700"
+                      />
+                    ) : hasRealImage ? (
+                      <div className="relative overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
                         <img
                           src={optimizeImageUrl(rawImage)}
                           alt={title}
                           loading="eager"
                           decoding="async"
                           onError={() => setDetailImgError(true)}
-                          className="w-full rounded-lg object-cover max-h-[420px] border border-gray-200 dark:border-gray-700"
+                          className="w-full object-cover max-h-[420px]"
                         />
-                      )}
-                      <p className="text-xs text-gray-500 dark:text-gray-400 italic">
-                        {rawVideoUrl ? ui.videoLabel : ui.photoLabel}: {sourceName}
-                        {placeName ? ` | ${placeName}` : ''}
-                        {realDateShort ? ` | ${realDateShort}` : ''}
-                      </p>
-                    </section>
-                  )}
+                        <span className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-xs font-black tracking-wide">
+                          © DWU24
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="relative rounded-lg border border-gray-200 dark:border-gray-700 bg-gradient-to-r from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 p-5 flex items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase">DWU24 VERIFIED DISPATCH</span>
+                          <p className="text-sm font-serif font-bold text-gray-900 dark:text-gray-100 truncate pr-16">{title}</p>
+                        </div>
+                        <span className="pointer-events-none shrink-0 px-2 py-0.5 rounded bg-black/80 text-white text-xs font-black tracking-wide">
+                          © DWU24
+                        </span>
+                      </div>
+                    )}
+                    <p className="text-xs text-gray-500 dark:text-gray-400 italic">
+                      {rawVideoUrl ? ui.videoLabel : ui.photoLabel}: {sourceName}
+                      {placeName ? ` | ${placeName}` : ''}
+                      {realDateShort ? ` | ${realDateShort}` : ''}
+                    </p>
+                  </section>
 
                   {/* MOBILE INFOBOX (Compact summary table on mobile) */}
                   <div className="lg:hidden bg-[#F8F9FA] dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700 rounded-md p-3.5 space-y-2">

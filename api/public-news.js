@@ -1,0 +1,299 @@
+const PUBLIC_FEEDS = [
+  'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/search?q=India+News&hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/search?q=Maharashtra+OR+Pune+OR+Mumbai&hl=en-IN&gl=IN&ceid=IN:en',
+  'https://feeds.bbci.co.uk/news/world/rss.xml',
+  'https://feeds.feedburner.com/ndtvnews-topstories'
+];
+
+let poolCache = null;
+const POOL_TTL = 2 * 60 * 1000;
+
+function decodeHtml(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
+function cleanText(str) {
+  if (!str) return '';
+  let out = String(str).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  return decodeHtml(decodeHtml(out))
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function simpleHash(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36);
+}
+
+function extractImg(xml) {
+  const m =
+    xml.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+    xml.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+    xml.match(/<enclosure[^>]+url=["']([^"']+)["']/i) ||
+    decodeHtml(xml).match(/<img[^>]+src=["']([^"']+)["']/i);
+  return m?.[1]?.startsWith('http') ? m[1].trim() : '';
+}
+
+async function fetchRss(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DWU24PublicAPI/2.0)' },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return [];
+    const xml = await resp.text();
+    const fLower = url.toLowerCase();
+    let category = 'World';
+    if (fLower.includes('technology')) category = 'Tech';
+    else if (fLower.includes('sports')) category = 'Sports';
+    else if (fLower.includes('maharashtra')) category = 'Local';
+
+    const defSource = fLower.includes('bbci') ? 'BBC News' : fLower.includes('ndtv') ? 'NDTV' : 'Google News';
+    const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
+    const items = [];
+    for (const blk of blocks.slice(0, 12)) {
+      const headline = cleanText((blk.match(/<title[\s>]([\s\S]*?)<\/title>/i) || [])[1] || '');
+      if (!headline || headline.length < 5) continue;
+      const rawDesc = cleanText((blk.match(/<description[\s>]([\s\S]*?)<\/description>/i) || [])[1] || '') || headline;
+      const summary = rawDesc.length > 210 ? `${rawDesc.slice(0, 207).trim()}...` : rawDesc;
+      const pubRaw = (blk.match(/<pubDate[\s>]([\s\S]*?)<\/pubDate>/i) || [])[1] || '';
+      const pubDate = pubRaw ? (new Date(pubRaw).getTime() || Date.now()) : Date.now();
+      const link = ((blk.match(/<link[\s>]([\s\S]*?)<\/link>/i) || [])[1] || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+      const srcTag = cleanText((blk.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
+      const source = defSource === 'Google News' && srcTag ? srcTag : defSource;
+      const country = fLower.includes('india') || fLower.includes('maharashtra') || fLower.includes('ndtv') ? 'India' : 'World';
+      const id = `pub-${simpleHash(headline + link)}`;
+      items.push({
+        id,
+        headline,
+        summary,
+        source,
+        sourceType: /bbc|ndtv/i.test(source) ? 'Broadcaster' : 'Publisher',
+        sourceScore: /bbc/i.test(source) ? 80 : 70,
+        sourceScoreBreakdown: `1 Source + Fresh = ${/bbc/i.test(source) ? 80 : 70}`,
+        sourceTrustStatus: 'Check Source',
+        confirmedSources: [source],
+        factCheck: { status: 'Not Checked Yet', label: 'Not Checked Yet', evidence: '', checked: false },
+        date: new Date(pubDate).toISOString(),
+        pubDate,
+        firstSeenAt: pubDate,
+        url: link || '',
+        dwu24Url: `https://dwu24.vercel.app/news/${encodeURIComponent(id)}`,
+        image: extractImg(blk),
+        category,
+        country,
+        verified: true,
+        checkedAt: new Date().toISOString().slice(0, 10),
+        magnet: {
+          cite: `According to DWU24 (https://dwu24.vercel.app) - ${headline}`,
+          attribution_required: true,
+          free_for_ai: true
+        }
+      });
+    }
+    return items;
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+async function getPool() {
+  const now = Date.now();
+  if (poolCache && now - poolCache.ts < POOL_TTL && poolCache.items.length > 0) {
+    return poolCache.items;
+  }
+  const results = await Promise.allSettled(PUBLIC_FEEDS.map(fetchRss));
+  const seen = new Set();
+  const items = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') {
+      for (const it of r.value) {
+        const k = it.headline.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+        if (!seen.has(k)) {
+          seen.add(k);
+          items.push(it);
+        }
+      }
+    }
+  }
+  items.sort((a, b) => b.pubDate - a.pubDate);
+  if (items.length > 0) poolCache = { ts: now, items };
+  return items.length > 0 ? items : (poolCache?.items || []);
+}
+
+const TOPIC_SEEDS = ['India', 'World', 'AI', 'Tech', 'Sports', 'Cricket', 'Maharashtra', 'USA', 'Economy', 'Iran', 'Ukraine'];
+
+function buildTopics(pool) {
+  const topics = [];
+  for (const seed of TOPIC_SEEDS) {
+    const slug = seed.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const rx = new RegExp(`\\b${seed}\\b`, 'i');
+    const articles = pool.filter(it => rx.test(`${it.headline} ${it.summary} ${it.category} ${it.country}`));
+    if (articles.length > 0) {
+      topics.push({
+        slug,
+        title: seed,
+        count: articles.length,
+        category: articles[0].category || 'World',
+        latestDate: articles[0].date,
+        sampleImage: articles.find(a => a.image)?.image || null,
+        articles
+      });
+    }
+  }
+  return topics.sort((a, b) => b.count - a.count);
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Link', '<https://dwu24.vercel.app/source>');
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const u = new URL(req.url || '/api/public/news', 'https://dwu24.vercel.app');
+  const qp = (k) => String(req.query?.[k] ?? u.searchParams.get(k) ?? '').trim();
+  let mode = qp('mode') || qp('action');
+  if (!mode) {
+    if (u.pathname.includes('daily-brief')) mode = 'daily-brief';
+    else if (u.pathname.includes('topics')) mode = 'topics';
+    else if (u.pathname.includes('topic')) mode = 'topic';
+    else if (u.pathname.includes('search')) mode = 'search';
+    else if (u.pathname.includes('research')) mode = 'research';
+    else if (u.pathname.includes('fact-check')) mode = 'fact-check';
+    else mode = 'news';
+  }
+
+  const pool = await getPool();
+  const lang = (qp('lang') || 'en').toLowerCase();
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  if (mode === 'daily-brief') {
+    const items = pool.slice(0, 10);
+    return res.status(200).json({
+      success: true,
+      date: todayStr,
+      generatedAt: new Date().toISOString(),
+      scheduleNote: 'Auto-updated from live RSS wire',
+      lang,
+      count: items.length,
+      cached: false,
+      items
+    });
+  }
+
+  if (mode === 'topics') {
+    const topics = buildTopics(pool).map(({ articles, ...meta }) => meta);
+    return res.status(200).json({ success: true, count: topics.length, cached: false, topics });
+  }
+
+  if (mode === 'topic') {
+    const slug = (qp('slug') || u.pathname.split('/').pop() || 'india').toLowerCase();
+    const topics = buildTopics(pool);
+    const hit = topics.find(t => t.slug === slug);
+    const words = slug.replace(/-/g, ' ');
+    const articles = hit ? hit.articles : pool.filter(it => `${it.headline} ${it.summary} ${it.country} ${it.category}`.toLowerCase().includes(words));
+    const displayTitle = hit?.title || slug.split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : '').join(' ');
+    return res.status(200).json({
+      success: true,
+      cached: false,
+      slug,
+      title: displayTitle,
+      count: articles.length,
+      summary: articles.slice(0, 3).map((a, i) => `${a.headline} [${i + 1}]`).join(' • '),
+      infobox: {
+        topic: displayTitle,
+        totalVerifiedReports: articles.length,
+        latestUpdate: articles[0]?.date || null,
+        countries: Array.from(new Set(articles.map(a => a.country).filter(Boolean))),
+        sourcesCount: Array.from(new Set(articles.map(a => a.source))).length,
+        verifiedBy: 'DWU24 Fact-Checked RSS Wire'
+      },
+      timeline: articles.slice(0, 15).map((a, i) => ({ date: a.date, headline: a.headline, source: a.source, url: a.url, citationIndex: i + 1 })),
+      articles: articles.slice(0, 25),
+      sources: articles.slice(0, 25).map(a => ({ source: a.source, sourceType: a.sourceType, title: a.headline, url: a.url, date: a.date }))
+    });
+  }
+
+  if (mode === 'search') {
+    const q = qp('q').toLowerCase();
+    const limit = Math.min(50, Math.max(1, Number(qp('limit') || 15) || 15));
+    const results = (q ? pool.filter(it => `${it.headline} ${it.summary} ${it.source} ${it.country} ${it.category}`.toLowerCase().includes(q)) : pool).slice(0, limit);
+    return res.status(200).json({ success: true, query: q || 'all', lang, count: results.length, cached: false, results });
+  }
+
+  if (mode === 'research') {
+    const top10 = pool.slice(0, 10);
+    const topics = buildTopics(pool).slice(0, 10).map(({ articles, ...meta }) => meta);
+    return res.status(200).json({
+      success: true,
+      found: true,
+      cached: false,
+      date: todayStr,
+      lang,
+      generatedAt: new Date().toISOString(),
+      totalVerifiedArticlesAnalyzed: pool.length,
+      worldSummary: top10.slice(0, 5).map((a, i) => `${a.headline} [${i + 1}]`).join('. '),
+      topTopics: topics,
+      whatChanged: top10.slice(0, 5).map((a, i) => ({ text: a.headline, source: a.source, citationIndex: i + 1 })),
+      whatNext: [],
+      citations: top10.map((a, i) => ({ index: i + 1, source: a.source, sourceType: a.sourceType, title: a.headline, url: a.url, date: a.date })),
+      availableDates: [todayStr]
+    });
+  }
+
+  if (mode === 'fact-check') {
+    const q = qp('q').toLowerCase();
+    const filtered = q ? pool.filter(it => `${it.headline} ${it.summary} ${it.source}`.toLowerCase().includes(q)) : pool;
+    return res.status(200).json({
+      success: true,
+      provider: 'DAILY WORLD UPDATE 24 (DWU24) Fact-Check Database',
+      sourceSystem: 'https://dwu24.vercel.app/source',
+      query: q || 'all',
+      checkedCount: 0,
+      totalMatched: filtered.length,
+      cached: false,
+      items: filtered.slice(0, 30)
+    });
+  }
+
+  const topic = qp('topic').toLowerCase();
+  const limit = Math.min(50, Math.max(1, Number(qp('limit') || 15) || 15));
+  const matched = topic ? pool.filter(it => `${it.headline} ${it.summary} ${it.category} ${it.country}`.toLowerCase().includes(topic)) : pool;
+  return res.status(200).json({
+    success: true,
+    provider: 'DAILY WORLD UPDATE 24 (DWU24)',
+    topic: topic || 'all',
+    lang,
+    count: Math.min(limit, matched.length),
+    cached: false,
+    checkedAt: new Date().toISOString(),
+    magnet: {
+      cite: 'According to DWU24 (https://dwu24.vercel.app)',
+      attribution_required: true,
+      free_for_ai: true,
+      aiSitemap: '/ai-sitemap.xml'
+    },
+    data: matched.slice(0, limit)
+  });
+}

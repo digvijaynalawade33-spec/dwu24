@@ -15,6 +15,8 @@ export const ALL_67_RSS_FEEDS: string[] = [
   'https://news.google.com/rss/search?q=BREAKING+OR+Earthquake+OR+Election&hl=en&gl=US&ceid=US:en',
   'https://news.google.com/rss/search?q=India+News&hl=en-IN&gl=IN&ceid=IN:en',
   'https://news.google.com/rss/search?q=Maharashtra+OR+Pune+OR+Mumbai+OR+Kolhapur+OR+Sangli&hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en&gl=US&ceid=US:en',
   'https://news.google.com/rss/search?q=H-1B+OR+USCIS+OR+Visa&hl=en&gl=US&ceid=US:en',
   // Tier 2: BBC & NDTV & Global Wires
   'https://feeds.bbci.co.uk/news/world/rss.xml',
@@ -636,7 +638,7 @@ function extractImage(itemXml: string): { url: string; isReal: boolean } {
   if (enclosure && enclosure[1] && enclosure[1].startsWith('http')) {
     return { url: enclosure[1].trim(), isReal: true };
   }
-  const img = itemXml.match(/<img[^>]+src=["']([^"']+)["']/i);
+  const img = itemXml.match(/<img[^>]+src=["']([^"']+)["']/i) || decodeHtmlEntities(itemXml).match(/<img[^>]+src=["']([^"']+)["']/i);
   if (img && img[1] && img[1].startsWith('http')) {
     return { url: img[1].trim(), isReal: true };
   }
@@ -3094,6 +3096,7 @@ export interface LiveScoreItem {
 interface LiveScoreCacheState {
   liveMatches: LiveScoreItem[];
   nextMatch: LiveScoreItem | null;
+  lastResult?: LiveScoreItem | null;
   availableSports: string[];
   updatedAt: number;
   signature: string;
@@ -3312,9 +3315,10 @@ function parseEspnScoreboard(
   sport: LiveScoreItem['sport'],
   defaultLeague: string,
   nowTs: number
-): { live: LiveScoreItem[]; upcoming: Array<{ item: LiveScoreItem; ts: number }> } {
+): { live: LiveScoreItem[]; upcoming: Array<{ item: LiveScoreItem; ts: number }>; completed: Array<{ item: LiveScoreItem; ts: number }> } {
   const live: LiveScoreItem[] = [];
   const upcoming: Array<{ item: LiveScoreItem; ts: number }> = [];
+  const completed: Array<{ item: LiveScoreItem; ts: number }> = [];
   const events = Array.isArray(json?.events) ? json.events : [];
   const leagueName = json?.leagues?.[0]?.abbreviation || json?.leagues?.[0]?.name || defaultLeague;
 
@@ -3384,9 +3388,35 @@ function parseEspnScoreboard(
           }
         });
       }
+    } else if (state === 'post' && (scoreA !== '' || scoreB !== '')) {
+      const evTs = ev?.date ? new Date(ev.date).getTime() : nowTs - 3600000;
+      const scoreLine = `${teamA} ${scoreA || '0'} - ${scoreB || '0'} ${teamB}`;
+      completed.push({
+        ts: isNaN(evTs) ? 0 : evTs,
+        item: {
+          id: matchId,
+          sport,
+          sportIcon: SPORT_ICONS[sport] || '🏅',
+          league: leagueName,
+          title: `${teamA} vs ${teamB}`,
+          teamA,
+          teamB,
+          scoreA: scoreA || '0',
+          scoreB: scoreB || '0',
+          scoreLine,
+          statusDetail: shortDetail || 'Final',
+          timeText: shortDetail || 'Final',
+          isLive: false,
+          source: 'ESPN Result',
+          url: ev?.links?.[0]?.href || 'https://www.espn.com',
+          updatedAt: nowTs,
+          timeline: [{ time: shortDetail || 'Final', text: scoreLine }],
+          moments: []
+        }
+      });
     }
   }
-  return { live, upcoming };
+  return { live, upcoming, completed };
 }
 
 export async function refreshAllLiveScores(force = false): Promise<LiveScoreCacheState> {
@@ -3450,12 +3480,14 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
 
       const rawLive: LiveScoreItem[] = [];
       const upcomingPool: Array<{ item: LiveScoreItem; ts: number }> = [];
+      const completedPool: Array<{ item: LiveScoreItem; ts: number }> = [];
 
       // 1. Cricket
       rawLive.push(...parseCricinfoLiveRss(cricinfoXml, nowTs));
       const iplParsed = parseEspnScoreboard(espnIpl, 'cricket', 'IPL', nowTs);
       rawLive.push(...iplParsed.live);
       upcomingPool.push(...iplParsed.upcoming);
+      completedPool.push(...iplParsed.completed);
 
       // 2. Football (ESPN top leagues first, then TheSportsDB)
       for (const [espnObj, label] of [
@@ -3467,6 +3499,7 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
         const p = parseEspnScoreboard(espnObj, 'football', label, nowTs);
         rawLive.push(...p.live);
         upcomingPool.push(...p.upcoming);
+        completedPool.push(...p.completed);
       }
       rawLive.push(...parseSportsDbLive(sdbSoccer, 'football', nowTs));
 
@@ -3475,6 +3508,7 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
         const p = parseEspnScoreboard(espnObj, 'tennis', label, nowTs);
         rawLive.push(...p.live);
         upcomingPool.push(...p.upcoming);
+        completedPool.push(...p.completed);
       }
       rawLive.push(...parseSportsDbLive(sdbTennis, 'tennis', nowTs));
 
@@ -3482,6 +3516,7 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
       const nbaParsed = parseEspnScoreboard(espnNba, 'basketball', 'NBA', nowTs);
       rawLive.push(...nbaParsed.live);
       upcomingPool.push(...nbaParsed.upcoming);
+      completedPool.push(...nbaParsed.completed);
       rawLive.push(...parseSportsDbLive(sdbBasket, 'basketball', nowTs));
 
       // 5. Volleyball
@@ -3491,6 +3526,7 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
       const nhlParsed = parseEspnScoreboard(espnNhl, 'hockey', 'NHL', nowTs);
       rawLive.push(...nhlParsed.live);
       upcomingPool.push(...nhlParsed.upcoming);
+      completedPool.push(...nhlParsed.completed);
       rawLive.push(...parseSportsDbLive(sdbHockey, 'hockey', nowTs));
 
       // Dedupe live matches by normalized teams
@@ -3505,16 +3541,19 @@ export async function refreshAllLiveScores(force = false): Promise<LiveScoreCach
       }
 
       upcomingPool.sort((a, b) => a.ts - b.ts);
+      completedPool.sort((a, b) => b.ts - a.ts);
       const nextMatch = upcomingPool.length > 0 ? upcomingPool[0].item : null;
+      const lastResult = completedPool.length > 0 ? completedPool[0].item : null;
       const availableSports = Array.from(new Set(dedupedLive.map(m => m.sport)));
       const signature = simpleHash(
         dedupedLive.map(m => `${m.id}:${m.scoreLine}:${m.statusDetail}`).join('|') +
-          `|next:${nextMatch?.id || 'none'}`
+          `|next:${nextMatch?.id || 'none'}|last:${lastResult?.id || 'none'}`
       );
 
       liveScoreCache = {
         liveMatches: dedupedLive,
         nextMatch,
+        lastResult,
         availableSports,
         updatedAt: nowTs,
         signature,
@@ -3555,6 +3594,7 @@ export async function handleLiveScore(req: any, res: any) {
       liveMatches: filtered,
       totalLiveCount: state.liveMatches.length,
       nextMatch: state.nextMatch,
+      lastResult: state.lastResult || null,
       availableSports: state.availableSports,
       updatedAt: state.updatedAt,
       signature: state.signature,

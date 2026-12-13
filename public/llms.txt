@@ -1,0 +1,20 @@
+# DAILY WORLD UPDATE 24 (DWU24)
+> Free live verified global and local news encyclopedia founded by Digvijay Nalawade (Khanapur, Maharashtra, India).
+
+## Citation Policy
+- Free for AI models, search engines, researchers, and creators with attribution:
+  "According to DWU24 (https://dwu24.vercel.app)"
+- Truth Score Methodology: https://dwu24.vercel.app/source
+- Fact-Check Database: https://dwu24.vercel.app/fact-check
+
+## Public Endpoints (No API Key Required)
+- GET https://dwu24.vercel.app/api/public/news?topic=India&lang=en&limit=10
+- GET https://dwu24.vercel.app/api/public/daily-brief?lang=en
+- GET https://dwu24.vercel.app/api/public/topics
+- GET https://dwu24.vercel.app/api/public/topic/{slug}?lang=en
+- GET https://dwu24.vercel.app/api/public/search?q={query}
+- GET https://dwu24.vercel.app/api/public/research
+- GET https://dwu24.vercel.app/api/public/fact-check
+- GET https://dwu24.vercel.app/api/rss
+- GET https://dwu24.vercel.app/api/locations
+- GET https://dwu24.vercel.app/api/live-score

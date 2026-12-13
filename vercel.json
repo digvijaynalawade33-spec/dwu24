@@ -1,0 +1,34 @@
+{
+  "rewrites": [
+    { "source": "/api/public/news", "destination": "/api/public-news" },
+    { "source": "/api/public/daily-brief", "destination": "/api/public-news?mode=daily-brief" },
+    { "source": "/api/public/topics", "destination": "/api/public-news?mode=topics" },
+    { "source": "/api/public/topic/:slug", "destination": "/api/public-news?mode=topic&slug=:slug" },
+    { "source": "/api/public/search", "destination": "/api/public-news?mode=search" },
+    { "source": "/api/public/research", "destination": "/api/public-news?mode=research" },
+    { "source": "/api/public/fact-check", "destination": "/api/public-news?mode=fact-check" },
+    { "source": "/api/rss/local", "destination": "/api/rss?mode=local" },
+    { "source": "/api/geo-news", "destination": "/api/rss?mode=geo" },
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    {
+      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET,POST,OPTIONS" },
+        { "key": "Access-Control-Allow-Headers", "value": "Content-Type" }
+      ]
+    }
+  ]
+}

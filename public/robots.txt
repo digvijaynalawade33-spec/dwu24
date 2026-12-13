@@ -1,0 +1,37 @@
+User-agent: Googlebot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: Bingbot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: GPTBot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: GrokBot
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+User-agent: *
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+
+Sitemap: https://dwu24.vercel.app/sitemap.xml
+# AI Sitemap (JSON Feed for AI Crawlers): https://dwu24.vercel.app/ai-sitemap.xml
