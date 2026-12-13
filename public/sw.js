@@ -1,5 +1,5 @@
-const CACHE_NAME = 'dwu24-shell-v1';
-const RSS_CACHE_NAME = 'dwu24-rss-v1';
+const CACHE_NAME = 'dwu24-shell-v2';
+const RSS_CACHE_NAME = 'dwu24-rss-v2';
 const FONT_CACHE_NAME = 'dwu24-fonts-v1';
 
 const APP_SHELL_ASSETS = [
@@ -65,20 +65,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cached offline fallback for GET /api/rss
+  const isJsonResponse = (res) => {
+    if (!res) return false;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    return ct.includes('application/json');
+  };
+
+  // Network-first with cached offline JSON fallback for GET /api/rss
   if (url.pathname === '/api/rss' && !url.searchParams.has('force')) {
     event.respondWith(
       caches.open(RSS_CACHE_NAME).then(async (cache) => {
         try {
           const fresh = await fetch(req);
-          if (fresh && fresh.ok) {
+          if (fresh && fresh.ok && isJsonResponse(fresh)) {
             cache.put(req, fresh.clone()).catch(() => {});
+            return fresh;
           }
-          return fresh;
+          const cached = await cache.match(req);
+          if (cached && isJsonResponse(cached)) return cached;
+          return new Response(JSON.stringify({ success: false, news: [], nonJsonFallback: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
         } catch {
           const cached = await cache.match(req);
-          if (cached) return cached;
+          if (cached && isJsonResponse(cached)) return cached;
           return new Response(JSON.stringify({ success: false, news: [], offline: true }), {
+            status: 200,
             headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -95,7 +108,9 @@ self.addEventListener('fetch', (event) => {
     caches.open(CACHE_NAME).then(async (cache) => {
       try {
         const fresh = await fetch(req);
-        if (fresh && fresh.ok && fresh.type === 'basic') {
+        const ct = (fresh && fresh.headers && fresh.headers.get('content-type')) || '';
+        const isHtmlForAsset = req.mode !== 'navigate' && ct.toLowerCase().includes('text/html');
+        if (fresh && fresh.ok && fresh.type === 'basic' && !isHtmlForAsset) {
           cache.put(req, fresh.clone()).catch(() => {});
         }
         return fresh;
@@ -106,6 +121,7 @@ self.addEventListener('fetch', (event) => {
           const fallback = await cache.match('/');
           if (fallback) return fallback;
         }
+
         return new Response('Offline', { status: 503 });
       }
     })

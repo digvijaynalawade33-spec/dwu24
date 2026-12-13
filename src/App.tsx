@@ -1235,6 +1235,19 @@ const BreakingNewsTicker = React.memo(({
   );
 });
 
+// Safe JSON parser for API responses: rejects HTML (<!doctype ...) / non-JSON payloads without throwing SyntaxError
+async function safeParseJson(res: Response | null | undefined): Promise<any | null> {
+  if (!res || !res.ok) return null;
+  try {
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.startsWith('<')) return null;
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const { isInstallable, isInstalled, isIOS, install: installPWA } = usePWAInstall();
   const [showIOSInstallGuide, setShowIOSInstallGuide] = useState(false);
@@ -1259,9 +1272,8 @@ export default function App() {
     let active = true;
     const loadLiveScores = async () => {
       try {
-        const res = await fetch('/api/live-score?sport=all');
-        if (!res.ok) return;
-        const data = await res.json();
+        const res = await fetch('/api/live-score?sport=all', { headers: { Accept: 'application/json' } });
+        const data = await safeParseJson(res);
         if (!active || !data?.success) return;
 
         setLiveScoreUpdating(Boolean(data.updating));
@@ -1897,7 +1909,7 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type })
     })
-      .then(r => (r.ok ? r.json() : null))
+      .then(safeParseJson)
       .then(d => {
         if (d?.magnetMetrics) {
           setAdminMetrics((prev: any) => ({ ...prev, magnetMetrics: d.magnetMetrics }));
@@ -2419,10 +2431,10 @@ export default function App() {
       setAutoFixStage('1/9 Scanning RSS Feeds...');
       setAutoFixProgress(11);
       try {
-        const hRes = await fetch('/api/health');
-        healthOk = hRes.ok;
-        if (hRes.ok) {
-          const hJson = await hRes.json();
+        const hRes = await fetch('/api/health', { headers: { Accept: 'application/json' } });
+        const hJson = await safeParseJson(hRes);
+        healthOk = Boolean(hJson);
+        if (hJson) {
           setHealthInfo(hJson);
           if ((hJson?.newsCount || 0) === 0 || (hJson?.consecutiveFailures || 0) > 0) {
             await fetchLiveNews(true);
@@ -2437,11 +2449,11 @@ export default function App() {
       try {
         const afRes = await fetch('/api/admin/auto-fix', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ manualKeys })
         });
-        if (afRes.ok) {
-          backendData = await afRes.json();
+        backendData = await safeParseJson(afRes);
+        if (backendData) {
           if (Array.isArray(backendData?.fixedItems)) {
             fixedList.push(...backendData.fixedItems);
           }
@@ -2921,7 +2933,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, language: langFull })
       });
-      const data = res.ok ? await res.json() : null;
+      const data = await safeParseJson(res);
       if (data?.success && typeof data.text === 'string' && data.text.trim().length > 20) {
         setCreatorScriptState({ loading: false, text: data.text.trim(), key: cKey });
       } else {
@@ -3261,13 +3273,13 @@ export default function App() {
         fetch('/api/admin/metrics'),
         fetch('/api/health')
       ]);
-      if (metricsRes.status === 'fulfilled' && metricsRes.value.ok) {
-        const data = await metricsRes.value.json();
-        setAdminMetrics(data);
+      if (metricsRes.status === 'fulfilled') {
+        const data = await safeParseJson(metricsRes.value);
+        if (data) setAdminMetrics(data);
       }
-      if (healthRes.status === 'fulfilled' && healthRes.value.ok) {
-        const hData = await healthRes.value.json();
-        setHealthInfo(hData);
+      if (healthRes.status === 'fulfilled') {
+        const hData = await safeParseJson(healthRes.value);
+        if (hData) setHealthInfo(hData);
       }
     } catch {}
   };
@@ -3317,9 +3329,13 @@ export default function App() {
             pushRealBug('api_health_fail', `API Failed ${apiFailStreakRef.current}x (/api/health)`, 'API Connection', 'red', `HTTP ${res.status}`, 'Restart RSS / Check Server');
           }
         } else {
+          const hData = await safeParseJson(res);
+          if (!hData) {
+            apiFailStreakRef.current += 1;
+            return;
+          }
           apiFailStreakRef.current = 0;
           resolveRealBugById('api_health_fail');
-          const hData = await res.json();
           setHealthInfo(hData);
 
           if (dt > 5000) {
@@ -3430,9 +3446,9 @@ export default function App() {
       return { items: cached.items, countries: cached.countries };
     }
     try {
-      const res = await fetch(`/api/locations?${qs.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
+      const res = await fetch(`/api/locations?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (data) {
         const items = Array.isArray(data?.items) ? data.items : [];
         const countries = Array.isArray(data?.countries) ? data.countries : undefined;
         if (items.length > 0 || (countries && countries.length > 0)) {
@@ -3508,10 +3524,10 @@ export default function App() {
 
     setLoadingGeoNews(true);
     try {
-      const res = await fetch(`/api/rss?${qs.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        const items = Array.isArray(data?.news) ? dedupeNewsItems(data.news) : [];
+      const res = await fetch(`/api/rss?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (data && Array.isArray(data?.news)) {
+        const items = dedupeNewsItems(data.news);
         const matchedPlace = String(data?.filterApplied?.matchedPlace || placeLabel);
         const fallbackNote = String(data?.filterApplied?.fallbackNote || '');
         geoRssCacheRef.current[cacheKey] = { news: items, matchedPlace, fallbackNote, cachedAt: Date.now() };
@@ -3686,13 +3702,13 @@ export default function App() {
     setActiveLocation(cleanPlace);
     setLoadingGeoNews(true);
     try {
-      const res = await fetch(`/api/rss/local?place=${encodeURIComponent(cleanPlace)}&lang=${currentLang}`);
-      if (res.ok) {
-        const data = await res.json();
+      const res = await fetch(`/api/rss/local?place=${encodeURIComponent(cleanPlace)}&lang=${currentLang}`, { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (data) {
         const note = data?.localNote || '';
         setLocalFallbackNote(note);
         setGeoFallbackNote(note);
-        if (data && Array.isArray(data.news)) {
+        if (Array.isArray(data.news)) {
           const cleanLocal = dedupeNewsItems(data.news);
           setLocalNewsList(cleanLocal);
           setGeoFilteredNews(cleanLocal);
@@ -3714,9 +3730,9 @@ export default function App() {
 
   const fetchLocalStats = async () => {
     try {
-      const res = await fetch('/api/engine/local-stats');
-      if (res.ok) {
-        const data = await res.json();
+      const res = await fetch('/api/engine/local-stats', { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (data) {
         setLocalStatsData(data);
       }
     } catch {}
@@ -3724,12 +3740,10 @@ export default function App() {
 
   const fetchEngineStatus = async () => {
     try {
-      const res = await fetch('/api/engine/status');
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.summary) {
-          setBackgroundEngineStatus(data.summary);
-        }
+      const res = await fetch('/api/engine/status', { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (data && data.summary) {
+        setBackgroundEngineStatus(data.summary);
       }
     } catch {}
   };
@@ -3862,9 +3876,8 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ manualKeys: updatedKeys, testProvider: name })
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.results)) {
+        const data = await safeParseJson(res);
+        if (data && Array.isArray(data.results)) {
             data.results.forEach((r: any) => {
               recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
             });
@@ -3877,7 +3890,6 @@ export default function App() {
               setAutoFixNeedsKey(prev => prev.filter(p => p !== name));
               resolveRealBugById(`needs_key_${name}`);
               setToastMessage(`✅ ${name} Key tested with backend!`);
-            }
           }
         }
       } catch {}
@@ -3899,9 +3911,8 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ manualKeys: updatedKeys, testProvider: 'Cloudflare' })
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.results)) {
+        const data = await safeParseJson(res);
+        if (data && Array.isArray(data.results)) {
             data.results.forEach((r: any) => {
               recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
             });
@@ -3910,7 +3921,6 @@ export default function App() {
               setToastMessage(cfRes.success ? '✅ Cloudflare Working!' : `⚠️ ${cfRes.status || 'Account ID Wrong - Check'}`);
             } else {
               setToastMessage(`✅ ${label} saved and tested successfully!`);
-            }
           }
         }
       } catch {}
@@ -3939,8 +3949,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newRssName.trim(), url: newRssUrl.trim() })
       });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await safeParseJson(res);
+      if (data) {
         setAdminMetrics((prev: any) => ({ ...prev, customRssFeeds: data.customRssFeeds || [] }));
         setNewRssName('');
         setNewRssUrl('');
@@ -4066,7 +4076,7 @@ export default function App() {
         body: JSON.stringify({ manualKeys, retryDisabled: true })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (data && Array.isArray(data.results)) {
         data.results.forEach((r: any) => {
           recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
@@ -4162,13 +4172,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, manualKeys })
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.success && data.text) {
-          recordRealEvent(data.provider, true, data.latency || 200);
-          localStorage.setItem(cacheKey, data.text);
-          return data.text;
-        }
+      const data = await safeParseJson(res);
+      if (data && data.success && data.text) {
+        recordRealEvent(data.provider, true, data.latency || 200);
+        localStorage.setItem(cacheKey, data.text);
+        return data.text;
       }
     } catch (err: any) {
       recordRealEvent('Chain', false, 0, err.message);
@@ -4402,8 +4410,8 @@ export default function App() {
           })
         });
 
-        if (res.ok) {
-          const data = await res.json();
+        const data = await safeParseJson(res);
+        if (data) {
           if (data?.translations && Object.keys(data.translations).length > 0) {
             setTranslatedCards(prev => {
               const next = { ...prev };
@@ -4510,34 +4518,34 @@ export default function App() {
     }
     try {
       let data: any = null;
-      const res = await fetch(`/api/rss${force ? '?force=true' : ''}`);
-      if (res.ok) {
-        data = await res.json();
-      }
+      const res = await fetch(`/api/rss${force ? '?force=true' : ''}`, {
+        headers: { Accept: 'application/json' }
+      });
+      data = await safeParseJson(res);
       if (!data || !Array.isArray(data.news) || data.news.length === 0) {
-        const pubRes = await fetch('/api/public/news?limit=30');
-        if (pubRes.ok) {
-          const pubJson = await pubRes.json();
-          if (Array.isArray(pubJson?.data) && pubJson.data.length > 0) {
-            data = {
-              news: pubJson.data.map((it: any) => ({
-                id: it.id,
-                title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
-                summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-                fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-                source: it.source || 'Verified Source',
-                link: it.url || '#',
-                image: it.image || '',
-                category: it.category || 'World',
-                country: it.country || 'World',
-                flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
-                pubDate: it.pubDate || Date.now(),
-                sourceScore: it.sourceScore,
-                confirmedSources: it.confirmedSources
-              })),
-              total: pubJson.data.length
-            };
-          }
+        const pubRes = await fetch('/api/public/news?limit=30', {
+          headers: { Accept: 'application/json' }
+        });
+        const pubJson = await safeParseJson(pubRes);
+        if (Array.isArray(pubJson?.data) && pubJson.data.length > 0) {
+          data = {
+            news: pubJson.data.map((it: any) => ({
+              id: it.id,
+              title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
+              summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+              fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+              source: it.source || 'Verified Source',
+              link: it.url || '#',
+              image: it.image || '',
+              category: it.category || 'World',
+              country: it.country || 'World',
+              flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
+              pubDate: it.pubDate || Date.now(),
+              sourceScore: it.sourceScore,
+              confirmedSources: it.confirmedSources
+            })),
+            total: pubJson.data.length
+          };
         }
       }
 
@@ -4569,8 +4577,7 @@ export default function App() {
         setRssFetchFailed(true);
         setShowingCachedNotice(true);
       }
-    } catch (e) {
-      console.error('Error fetching RSS feeds:', e);
+    } catch {
       setRssFetchFailed(true);
       setShowingCachedNotice(true);
     } finally {
@@ -4588,9 +4595,9 @@ export default function App() {
     }
     try {
       const since = lastSyncAtRef.current || (Date.now() - 2 * 60 * 1000);
-      const res = await fetch(`/api/rss?since=${since}`);
-      if (!res.ok) return;
-      const data = await res.json();
+      const res = await fetch(`/api/rss?since=${since}`, { headers: { Accept: 'application/json' } });
+      const data = await safeParseJson(res);
+      if (!data) return;
       if (data?.nextFetchAt) {
         setNextUpdateAt(Number(data.nextFetchAt));
       } else {
@@ -4680,7 +4687,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: pollPrompt, manualKeys, stream: false })
       })
-        .then(r => (r.ok ? r.json() : null))
+        .then(safeParseJson)
         .then(d => {
           const qText = (d?.text || d?.response || '').trim().split('\n')[0];
           if (active && qText && qText.length >= 6 && qText.length <= 140) {
@@ -4699,7 +4706,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: predPrompt, manualKeys, stream: false })
       })
-        .then(r => (r.ok ? r.json() : null))
+        .then(safeParseJson)
         .then(d => {
           if (!active) return;
           const pText = (d?.text || d?.response || '').trim();
@@ -4765,7 +4772,7 @@ export default function App() {
 
     let active = true;
     fetch(`/api/public/news?id=${encodeURIComponent(articleParam)}&limit=50`)
-      .then(r => (r.ok ? r.json() : null))
+      .then(safeParseJson)
       .then(pub => {
         if (!active) return;
         const candidate = pub?.item || (Array.isArray(pub?.data) ? pub.data.find((it: any) => String(it.id) === articleParam) : null);
@@ -4805,7 +4812,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     fetch(`/api/public/daily-brief?lang=${encodeURIComponent(currentLang)}`)
-      .then(r => (r.ok ? r.json() : null))
+      .then(safeParseJson)
       .then(data => {
         if (active && data && Array.isArray(data.items)) {
           setDailyBriefData(data);
@@ -4820,15 +4827,15 @@ export default function App() {
     let active = true;
     if (routePath.startsWith('/topic')) {
       const slug = routePath.replace(/^\/topic\/?/, '').split('/')[0];
-      fetch('/api/public/topics')
-        .then(r => (r.ok ? r.json() : null))
+      fetch('/api/public/topics', { headers: { Accept: 'application/json' } })
+        .then(safeParseJson)
         .then(d => { if (active && d?.topics) setTopicsListData(d.topics); })
         .catch(() => {});
 
       if (slug) {
         setTopicPageData(prev => ({ ...prev, loading: true }));
-        fetch(`/api/public/topic/${encodeURIComponent(slug)}?lang=${encodeURIComponent(currentLang)}`)
-          .then(r => (r.ok ? r.json() : null))
+        fetch(`/api/public/topic/${encodeURIComponent(slug)}?lang=${encodeURIComponent(currentLang)}`, { headers: { Accept: 'application/json' } })
+          .then(safeParseJson)
           .then(d => { if (active) setTopicPageData({ loading: false, data: d }); })
           .catch(() => { if (active) setTopicPageData({ loading: false, data: null }); });
       } else {
@@ -4839,16 +4846,16 @@ export default function App() {
       setResearchData(prev => ({ ...prev, loading: true }));
       const qs = new URLSearchParams({ lang: currentLang });
       if (dateParam) qs.set('date', dateParam);
-      fetch(`/api/public/research?${qs.toString()}`)
-        .then(r => (r.ok ? r.json() : null))
+      fetch(`/api/public/research?${qs.toString()}`, { headers: { Accept: 'application/json' } })
+        .then(safeParseJson)
         .then(d => { if (active) setResearchData({ loading: false, data: d }); })
         .catch(() => { if (active) setResearchData({ loading: false, data: null }); });
     } else if (routePath === '/fact-check') {
       setFactCheckData(prev => ({ ...prev, loading: true }));
       const qs = new URLSearchParams();
       if (factCheckQuery.trim()) qs.set('q', factCheckQuery.trim());
-      fetch(`/api/public/fact-check?${qs.toString()}`)
-        .then(r => (r.ok ? r.json() : null))
+      fetch(`/api/public/fact-check?${qs.toString()}`, { headers: { Accept: 'application/json' } })
+        .then(safeParseJson)
         .then(d => {
           if (active && d?.success) {
             setFactCheckData({
@@ -4885,7 +4892,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, manualKeys, stream: false })
       })
-        .then(r => (r.ok ? r.json() : null))
+        .then(safeParseJson)
         .then(d => {
           if (!active) return;
           const out = String(d?.text || d?.response || '').trim();
@@ -4912,6 +4919,7 @@ export default function App() {
       }
       el.setAttribute('content', content);
     };
+    setMeta('meta[name="google-site-verification"]', 'name', 'google-site-verification', 'QhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ');
     const setCanonical = (href: string) => {
       let linkEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
       if (!linkEl) {
@@ -5326,7 +5334,7 @@ export default function App() {
         manualKeys
       })
     })
-      .then(r => r.json())
+      .then(safeParseJson)
       .then(data => {
         if (!isMounted) return;
         if (data && data.success && Array.isArray(data.paragraphs) && data.paragraphs.length >= 2) {
@@ -5420,7 +5428,7 @@ export default function App() {
         manualKeys
       })
     })
-      .then(r => r.json())
+      .then(safeParseJson)
       .then(data => {
         if (!isMounted) return;
         if (data && data.success && data.article) {
@@ -5476,8 +5484,8 @@ export default function App() {
     let isMounted = true;
     setWikiInfo({ loading: true, data: null });
 
-    fetch(`/api/wiki?entity=${encodeURIComponent(activeWikiEntity)}`)
-      .then(r => r.json())
+    fetch(`/api/wiki?entity=${encodeURIComponent(activeWikiEntity)}`, { headers: { Accept: 'application/json' } })
+      .then(safeParseJson)
       .then(res => {
         if (!isMounted) return;
         if (res && res.success) {
@@ -5679,7 +5687,7 @@ STRICT RULES:
         body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24/7 AI Detail Chat', manualKeys, stream: false })
       });
 
-      const data = await res.json();
+      const data = await safeParseJson(res);
       let reply = '';
       if (data && data.text) {
         reply = data.text.trim();
@@ -5717,7 +5725,7 @@ STRICT RULES:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24/7 AI Footer Chat', manualKeys, stream: false })
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       let reply = '';
       if (data && data.text) {
         reply = data.text.trim();
@@ -7242,10 +7250,15 @@ STRICT RULES:
             setApiTesterOutput({ loading: true, endpoint: ep, ms: null, body: '' });
             const t0 = performance.now();
             try {
-              const r = await fetch(ep);
-              const json = await r.json();
+              const r = await fetch(ep, { headers: { Accept: 'application/json' } });
+              const json = await safeParseJson(r);
               const ms = Math.round(performance.now() - t0);
-              setApiTesterOutput({ loading: false, endpoint: ep, ms, body: JSON.stringify(json, null, 2) });
+              setApiTesterOutput({
+                loading: false,
+                endpoint: ep,
+                ms,
+                body: json ? JSON.stringify(json, null, 2) : `Non-JSON or HTTP ${r.status} response from ${ep}`
+              });
             } catch (err: any) {
               setApiTesterOutput({ loading: false, endpoint: ep, ms: null, body: `Error: ${err?.message || 'Request failed'}` });
             }
@@ -7436,8 +7449,8 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
             try {
               const qs = new URLSearchParams();
               if (qStr.trim()) qs.set('q', qStr.trim());
-              const r = await fetch(`/api/public/fact-check?${qs.toString()}`);
-              const d = r.ok ? await r.json() : null;
+              const r = await fetch(`/api/public/fact-check?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+              const d = await safeParseJson(r);
               if (d?.success) {
                 setFactCheckData({
                   loading: false,
