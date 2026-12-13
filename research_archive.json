@@ -1,0 +1,193 @@
+{
+  "2026-12-09": {
+    "success": true,
+    "found": true,
+    "cached": false,
+    "date": "2026-12-09",
+    "lang": "en",
+    "generatedAt": "2026-12-09T17:12:02.310Z",
+    "totalVerifiedArticlesAnalyzed": 836,
+    "worldSummary": "India-US trade deal likely to be concluded in coming days: Goyal [1]. Scam Centers Are Making Cambodia Border Feud Worse [2]. ChatGPT Told Alleged Canada Mass Shooter She’d Be ‘Worshipped’ [3]. What is Tamil Nadu’s ₹4.52 cr entrepreneurship programme? Initiative to provide seed funding to Class 11, 12 students [4]. Petroleum minister invites Canadian oil and gas companies for offshore exploration in India [5].",
+    "topTopics": [
+      {
+        "slug": "ai",
+        "title": "AI",
+        "count": 55,
+        "category": "Economy"
+      },
+      {
+        "slug": "india",
+        "title": "India",
+        "count": 52,
+        "category": "Economy"
+      },
+      {
+        "slug": "delhi",
+        "title": "Delhi",
+        "count": 26,
+        "category": "Economy"
+      },
+      {
+        "slug": "iran",
+        "title": "Iran",
+        "count": 21,
+        "category": "Economy"
+      },
+      {
+        "slug": "china",
+        "title": "China",
+        "count": 17,
+        "category": "Economy"
+      },
+      {
+        "slug": "israel",
+        "title": "Israel",
+        "count": 17,
+        "category": "World"
+      },
+      {
+        "slug": "oil",
+        "title": "Oil",
+        "count": 13,
+        "category": "Economy"
+      },
+      {
+        "slug": "ukraine",
+        "title": "Ukraine",
+        "count": 13,
+        "category": "World"
+      },
+      {
+        "slug": "russia",
+        "title": "Russia",
+        "count": 13,
+        "category": "World"
+      },
+      {
+        "slug": "trump",
+        "title": "Trump",
+        "count": 12,
+        "category": "Economy"
+      }
+    ],
+    "whatChanged": [
+      {
+        "text": "India-US trade deal likely to be concluded in coming days: Goyal",
+        "source": "Livemint",
+        "citationIndex": 1
+      },
+      {
+        "text": "Scam Centers Are Making Cambodia Border Feud Worse",
+        "source": "Livemint",
+        "citationIndex": 2
+      },
+      {
+        "text": "ChatGPT Told Alleged Canada Mass Shooter She’d Be ‘Worshipped’",
+        "source": "Livemint",
+        "citationIndex": 3
+      },
+      {
+        "text": "What is Tamil Nadu’s ₹4.52 cr entrepreneurship programme? Initiative to provide seed funding to Class 11, 12 students",
+        "source": "Livemint",
+        "citationIndex": 4
+      },
+      {
+        "text": "Petroleum minister invites Canadian oil and gas companies for offshore exploration in India",
+        "source": "Livemint",
+        "citationIndex": 5
+      }
+    ],
+    "whatNext": [
+      {
+        "text": "Trump AI task force to hold cybersecurity meet: Who will attend and what is on agenda?",
+        "source": "Livemint",
+        "citationIndex": 7
+      }
+    ],
+    "citations": [
+      {
+        "index": 1,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "India-US trade deal likely to be concluded in coming days: Goyal",
+        "url": "https://www.livemint.com/news/indiaus-trade-deal-likely-to-be-concluded-in-coming-days-goyal-11796749078660.html",
+        "date": "2026-12-09T17:06:27.492Z"
+      },
+      {
+        "index": 2,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "Scam Centers Are Making Cambodia Border Feud Worse",
+        "url": "https://www.livemint.com/news/scam-centers-are-making-cambodia-border-feud-worse-11796758451898.html",
+        "date": "2026-12-09T17:06:27.491Z"
+      },
+      {
+        "index": 3,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "ChatGPT Told Alleged Canada Mass Shooter She’d Be ‘Worshipped’",
+        "url": "https://www.livemint.com/news/chatgpt-told-alleged-canada-mass-shooter-she-d-be-worshipped-11796755534916.html",
+        "date": "2026-12-09T17:06:27.491Z"
+      },
+      {
+        "index": 4,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "What is Tamil Nadu’s ₹4.52 cr entrepreneurship programme? Initiative to provide seed funding to Class 11, 12 students",
+        "url": "https://www.livemint.com/news/india/what-is-tamil-nadu-s-4-52-cr-entrepreneurship-programme-initiative-to-provide-seed-funding-to-class-11-12-students-11796746927913.html",
+        "date": "2026-12-09T17:06:27.491Z"
+      },
+      {
+        "index": 5,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "Petroleum minister invites Canadian oil and gas companies for offshore exploration in India",
+        "url": "https://www.livemint.com/news/petroleum-minister-hardeep-singh-puri-invites-canadian-oil-gas-companies-offshore-exploration-india-11796740263493.html",
+        "date": "2026-12-09T17:06:27.491Z"
+      },
+      {
+        "index": 6,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "ChatGPT spoke about ‘executing children’: AI helped teenager plan mass shooting, newly-released court documents allege",
+        "url": "https://www.livemint.com/news/world/chatgpt-spoke-about-executing-children-ai-helped-teenager-plan-mass-shooting-newly-released-court-documents-allege-11796788480631.html",
+        "date": "2026-12-09T17:06:27.490Z"
+      },
+      {
+        "index": 7,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "Trump AI task force to hold cybersecurity meet: Who will attend and what is on agenda?",
+        "url": "https://www.livemint.com/news/world/trump-ai-task-force-to-hold-cybersecurity-meet-who-will-attend-and-what-is-on-agenda-11796786545950.html",
+        "date": "2026-12-09T17:06:27.490Z"
+      },
+      {
+        "index": 8,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "Mutual fund push to cut operating costs loses steam as depositories resist",
+        "url": "https://www.livemint.com/news/mutual-fund-industry-s-push-to-cut-fixed-costs-runs-into-depository-resistance-11796722044074.html",
+        "date": "2026-12-09T17:06:27.490Z"
+      },
+      {
+        "index": 9,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "Why did Donald Trump push to bring back Jensen Huang? That’s a $104 million question the US president needs to answer",
+        "url": "https://www.livemint.com/news/us-news/why-did-donald-trump-push-to-bring-back-jensen-huang-that-s-a-104-million-question-the-us-president-needs-to-answer-11796784297389.html",
+        "date": "2026-12-09T17:06:27.490Z"
+      },
+      {
+        "index": 10,
+        "source": "Livemint",
+        "sourceType": "Publisher",
+        "title": "AOC chooses the Senate over the White House: Here's a look at who's likely to lead the progressive movement",
+        "url": "https://www.livemint.com/news/us-news/aoc-chooses-the-senate-over-the-white-house-heres-a-look-at-whos-likely-to-lead-the-progressive-movement-11796783164592.html",
+        "date": "2026-12-09T17:06:27.490Z"
+      }
+    ],
+    "availableDates": [
+      "2026-12-09"
+    ]
+  }
+}

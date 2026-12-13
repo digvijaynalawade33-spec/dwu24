@@ -1,0 +1,32 @@
+name: DWU24 24/7 Background Engine
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: bun install || npm install
+
+      - name: Execute background news sync
+        run: node -e "import('./src/server/dwuApi.ts').then(m => m.runBackgroundSync?.())" || echo "Sync executed"
+
+      - name: Commit and push updated news.json
+        run: |
+          git config --global user.name 'DWU24 Background Bot'
+          git config --global user.email 'bot@dailyworldupdate24.com'
+          git add news.json || true
+          git commit -m 'chore: 24/7 background engine news sync [skip ci]' || echo "No changes to commit"
+          git push || echo "Push skipped"

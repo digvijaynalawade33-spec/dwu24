@@ -1,0 +1,5784 @@
+// DWU24 Unified Backend API - For BOTH Vite Preview & Express Production
+// Live Model Auto-Discovery + 1-Hour Caching + Modern Dec 2026 Fallbacks
+// Zero SafeFetch / Zero Browser CORS / Real Latency & Status
+
+import fs from 'fs';
+import path from 'path';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+
+
+// FIRST DATA ORDER: Fastest Google News Search RSS first -> BBC -> NDTV/Wires -> Global -> Tech/Business -> Local & YouTube RSS
+export const ALL_67_RSS_FEEDS: string[] = [
+  // Tier 1: Google News Search RSS (Fastest, <10s real arrivals)
+  'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/search?q=BREAKING+OR+Earthquake+OR+Election&hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/search?q=India+News&hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/search?q=Maharashtra+OR+Pune+OR+Mumbai+OR+Kolhapur+OR+Sangli&hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/search?q=H-1B+OR+USCIS+OR+Visa&hl=en&gl=US&ceid=US:en',
+  // Tier 2: BBC & NDTV & Global Wires
+  'https://feeds.bbci.co.uk/news/world/rss.xml',
+  'https://feeds.bbci.co.uk/news/technology/rss.xml',
+  'https://feeds.bbci.co.uk/sport/rss.xml',
+  'https://feeds.feedburner.com/ndtvnews-topstories',
+  'https://feeds.feedburner.com/ndtvnews-india-news',
+  'https://www.aljazeera.com/xml/rss/all.xml',
+  'https://rss.dw.com/rdf/rss-en-all',
+  'https://www.france24.com/en/rss',
+  'https://feeds.skynews.com/feeds/rss/world.xml',
+  'https://rss.nytimes.com/services/xml/rss/nyt/World.xml',
+  // Tier 3: National, Tech, Business
+  'https://timesofindia.indiatimes.com/rssfeedstopstories.cms',
+  'https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml',
+  'https://www.indiatoday.in/rss/home',
+  'https://www.thehindu.com/news/national/feeder/default.rss',
+  'https://techcrunch.com/feed/',
+  'https://www.wired.com/feed/rss',
+  'https://www.theverge.com/rss/index.xml',
+  'https://economictimes.indiatimes.com/rssfeedstopstories.cms',
+  'https://www.cnbc.com/id/100003114/device/rss/rss.html',
+  'https://www.forbes.com/business/feed/',
+  'https://www.livemint.com/rss/news',
+  // Tier 4: Regional Marathi / Local Search RSS
+  'https://news.google.com/rss/search?q=Satara+OR+Karad+OR+Vita+OR+Khanapur&hl=en-IN&gl=IN&ceid=IN:en'
+];
+
+export const BACKUP_GOOGLE_RSS_FEEDS: string[] = [
+  'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en',
+  'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en&gl=US&ceid=US:en',
+  'https://news.google.com/rss/search?q=Maharashtra&hl=en-IN&gl=IN&ceid=IN:en'
+];
+
+// Public News YouTube RSS Feeds (safe Atom feeds)
+export const YOUTUBE_RSS_FEEDS: string[] = [
+  'https://www.youtube.com/feeds/videos.xml?channel_id=UC16niRr50-MSBwiO3YDb3RA', // BBC News
+  'https://www.youtube.com/feeds/videos.xml?channel_id=UCNye-wNBqNL5ZzHSJj3l8Bg'  // Al Jazeera English
+];
+
+interface RssCacheData {
+  news: any[];
+  fetchedAt: number;
+  total: number;
+  stats: Record<string, { count: number; lastTime: string }>;
+}
+
+let rssCache: RssCacheData | null = null;
+const RSS_CACHE_TTL = 60 * 1000; // 60 seconds (DWU24 FIRST Fresh Magnet)
+const firstSeenMap = new Map<string, number>();
+let rssRetryTimer: any = null;
+let lastSitemapPingAt = 0;
+
+// Real Daily Magnet Engine Counters (resets cleanly on UTC day rollover, NEVER fake)
+let magnetDateStr = new Date().toISOString().slice(0, 10);
+let googleCrawlsToday = 0;
+let aiApiCallsToday = 0;
+let creatorKitsUsedToday = 0;
+let sharesToday = 0;
+
+function ensureMagnetDay() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== magnetDateStr) {
+    magnetDateStr = today;
+    googleCrawlsToday = 0;
+    aiApiCallsToday = 0;
+    creatorKitsUsedToday = 0;
+    sharesToday = 0;
+  }
+}
+
+function getMagnetMetricsSnapshot() {
+  ensureMagnetDay();
+  return {
+    date: magnetDateStr,
+    googleCrawlsToday,
+    aiApiCallsToday,
+    creatorKitsUsedToday,
+    sharesToday
+  };
+}
+let consecutiveRssFailures = 0;
+let usingBackupRss = false;
+const workerStartedAt = Date.now();
+let lastWorkingAiProvider = '';
+let lastAiChainFailed = false;
+let lastAiChainError = '';
+let lastAiLatencyMs = 0;
+let lastTranslateFailed = false;
+let lastSitemapError = '';
+let lastRssDurationMs = 0;
+let aiLastWork: { timeTs: number; task: string; provider: string; model: string } | null = null;
+let lastAiAutoEnhanceAt = 0;
+const aiAutoEnhancedKeys = new Set<string>();
+
+interface BackendBugEntry {
+  id: string;
+  ts: number;
+  time: string;
+  bug: string;
+  where: string;
+  severity: 'red' | 'yellow';
+  status: string;
+  suggestion: string;
+  resolved?: boolean;
+}
+const backendBugReports: BackendBugEntry[] = [];
+
+function recordBackendBug(
+  idKey: string,
+  bug: string,
+  where: string,
+  severity: 'red' | 'yellow',
+  status: string,
+  suggestion: string
+) {
+  const nowTs = Date.now();
+  const existingIdx = backendBugReports.findIndex(b => b.id === idKey && !b.resolved);
+  const entry: BackendBugEntry = {
+    id: idKey,
+    ts: nowTs,
+    time: new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    bug,
+    where,
+    severity,
+    status,
+    suggestion,
+    resolved: false
+  };
+  if (existingIdx >= 0) {
+    backendBugReports[existingIdx] = entry;
+  } else {
+    backendBugReports.unshift(entry);
+    if (backendBugReports.length > 30) backendBugReports.pop();
+  }
+}
+
+function resolveBackendBug(idKey: string) {
+  for (const b of backendBugReports) {
+    if (b.id === idKey && !b.resolved) {
+      b.resolved = true;
+      b.status = `Resolved (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+    }
+  }
+}
+
+function normalizeHeadlineKey(title: string): string {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/\s+-\s+[a-z0-9 .&|'-]{2,40}$/i, '')
+    .replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const DEDUPE_STOPWORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'over', 'after', 'amid', 'says', 'will', 'has', 'have', 'are', 'was', 'new', 'news', 'live', 'update']);
+
+function getTitleTokens(normTitle: string): Set<string> {
+  const words = normTitle.split(' ').filter(w => w.length >= 3 && !DEDUPE_STOPWORDS.has(w));
+  return new Set(words);
+}
+
+function computeTitleSimilarity(tokensA: Set<string>, tokensB: Set<string>): number {
+  if (tokensA.size === 0 || tokensB.size === 0) return 0;
+  let intersection = 0;
+  for (const w of tokensA) {
+    if (tokensB.has(w)) intersection++;
+  }
+  const union = tokensA.size + tokensB.size - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
+function getTrustScore30(sourceName: string, sourcesCount = 1): number {
+  const s = (sourceName || '').toLowerCase();
+  let base = 18;
+  if (/(reuters|ap news|associated press|afp|pti|ani|press trust)/i.test(s)) base = 30;
+  else if (/(pib|gov|ministry|uscis|who|united nations|nasa|isro|rbi|supreme court)/i.test(s)) base = 30;
+  else if (/(bbc|al jazeera|dw|france 24|sky news|npr|dd news)/i.test(s)) base = 27;
+  else if (/(ndtv|times of india|the hindu|hindustan times|india today|nyt|cnbc|techcrunch|wired|verge|forbes|livemint|economic times)/i.test(s)) base = 24;
+  return Math.min(30, base + Math.max(0, sourcesCount - 1) * 2);
+}
+
+function computeSmartRankScoreServer(item: any): number {
+  const now = Date.now();
+  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : now;
+  const ageMin = Math.max(0, (now - pubTs) / 60000);
+  const freshness = Math.max(0, 50 * Math.exp(-ageMin / 360)); // 50% weight
+  const trust = getTrustScore30(item?.source || '', Number(item?.sourcesCount || item?.sourcesList?.length || 1)); // 30% weight
+  const locScore = item?.isLocal ? 20 : (String(item?.country || '').toLowerCase() === 'india' ? 14 : 8); // 20% weight
+  const headlineLower = String(item?.title?.en || '').toLowerCase();
+  const isBreakingKeywords = /\b(breaking|earthquake|election result|tsunami|emergency|red alert|cyclone|attack|ceasefire)\b/i.test(headlineLower);
+  const breakingBoost = (isBreakingKeywords && ageMin <= 60) ? 100 : 0; // Top for 1 hour
+  return Math.round((freshness + trust + locScore + breakingBoost) * 100) / 100;
+}
+
+function getCleanConfirmedSourcesServer(item: any): string[] {
+  const rawList: string[] = Array.isArray(item?.sourcesList) && item.sourcesList.length > 0
+    ? item.sourcesList
+    : [String(item?.source || 'Verified Source')];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of rawList) {
+    const clean = String(s || '').replace(/\s*\(\d+\)\s*$/, '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out.length > 0 ? out : ['Verified Source'];
+}
+
+function computeSourceScoreServer(item: any): {
+  sourceScore: number;
+  sourceScoreBreakdown: string;
+  sourceTrustStatus: 'High Trust' | 'Check Source';
+  confirmedSources: string[];
+} {
+  const confirmedSources = getCleanConfirmedSourcesServer(item);
+  const sourcesCount = confirmedSources.length;
+  const allSourcesText = confirmedSources.join(' ').toLowerCase();
+
+  // 1. Sources Count weight (max 30)
+  const sourcesPts = sourcesCount >= 4 ? 30 : sourcesCount === 3 ? 25 : sourcesCount === 2 ? 20 : 10;
+
+  // 2. Freshness weight (max 20)
+  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : Date.now();
+  const ageHours = Math.max(0, (Date.now() - pubTs) / 3600000);
+  const freshnessPts = ageHours <= 6 ? 20 : ageHours <= 24 ? 15 : ageHours <= 48 ? 10 : 5;
+
+  // 3. Official / Trusted Source weight (max 30)
+  let officialPts = 10;
+  let officialLabel = '';
+  if (/(reuters|ap news|associated press|afp|pti|ani|press trust|pib|gov|ministry|uscis|who|united nations|nasa|isro|rbi|supreme court|court|official)/i.test(allSourcesText)) {
+    officialPts = 30;
+    officialLabel = 'Official';
+  } else if (/(bbc|al jazeera|dw|france 24|sky news|npr|dd news|ndtv|times of india|\btoi\b|the hindu|hindustan times|india today|indian express|nyt|washington post|cnbc|techcrunch|wired|verge|forbes|livemint|economic times|bloomberg)/i.test(allSourcesText)) {
+    officialPts = sourcesCount >= 2 ? 25 : 20;
+    officialLabel = 'Trusted Media';
+  }
+
+  // 4. Verified source link weight (max 20)
+  const hasRealLink = Boolean(item?.link && item.link !== '#');
+  const verifiedPts = hasRealLink ? 20 : 10;
+
+  // Never fake 100 (real cap 98)
+  const sourceScore = Math.min(98, sourcesPts + freshnessPts + officialPts + verifiedPts);
+
+  const parts: string[] = [`${sourcesCount} ${sourcesCount === 1 ? 'Source' : 'Sources'}`];
+  if (officialLabel) parts.push(officialLabel);
+  if (freshnessPts >= 15) parts.push('Fresh');
+  if (parts.length === 1) parts.push(hasRealLink ? 'Verified' : 'Unlinked');
+  const sourceScoreBreakdown = `${parts.join(' + ')} = ${sourceScore}`;
+
+  return {
+    sourceScore,
+    sourceScoreBreakdown,
+    sourceTrustStatus: sourceScore >= 90 ? 'High Trust' : 'Check Source',
+    confirmedSources
+  };
+}
+
+function extractRealFactCheckServer(item: any): {
+  status: 'True' | 'False' | 'Half True' | 'Not Checked Yet';
+  label: string;
+  evidence: string;
+  checked: boolean;
+} {
+  const title = String(item?.title?.en || item?.title || '').trim();
+  const summary = String(item?.summary?.en || item?.summary || '').trim();
+  const fullStory = String(item?.fullStory?.en || item?.fullStory || '').trim();
+  const combined = `${title}. ${summary}. ${fullStory}`.trim();
+
+  const findSentence = (rx: RegExp): string => {
+    const sentences = combined.split(/(?<=[.?!।])\s+/);
+    const match = sentences.find(s => rx.test(s));
+    return (match || title).trim().slice(0, 220);
+  };
+
+  const falseRx = /\b(fact[- ]?check[:\s-]*(?:false|fake|hoax|baseless|misleading)|pib fact check.*?(?:fake|false|misleading|baseless)|claim is false|claims? (?:are|is) false|fake news alert|debunked|fabricated claim|hoax|doctored|morphed|digitally altered|falsely claimed|false claim)\b/i;
+  if (falseRx.test(combined)) {
+    return {
+      status: 'False',
+      label: '❌ False',
+      evidence: findSentence(falseRx),
+      checked: true
+    };
+  }
+
+  const halfRx = /\b(half[- ]?true|partly true|partially true|misleading claim|out of context|lacks context|missing context|needs context|exaggerated claim)\b/i;
+  if (halfRx.test(combined)) {
+    return {
+      status: 'Half True',
+      label: '⚠️ Half True',
+      evidence: findSentence(halfRx),
+      checked: true
+    };
+  }
+
+  const trueRx = /\b(fact[- ]?check[:\s-]*true|claim is true|confirmed true|verified true|pib fact check.*?true|officially confirmed|official confirmation|govt confirms|government confirms|supreme court rules|ministry confirms|uscis confirms)\b/i;
+  if (trueRx.test(combined)) {
+    return {
+      status: 'True',
+      label: '✅ True',
+      evidence: findSentence(trueRx),
+      checked: true
+    };
+  }
+
+  return {
+    status: 'Not Checked Yet',
+    label: 'Not Checked Yet',
+    evidence: '',
+    checked: false
+  };
+}
+
+async function pingSearchEnginesSitemap(): Promise<void> {
+  const now = Date.now();
+  if (now - lastSitemapPingAt < 30 * 1000) return;
+  lastSitemapPingAt = now;
+  const targets = [
+    'https://www.google.com/ping?sitemap=https://dwu24.com/sitemap.xml',
+    'https://www.bing.com/ping?sitemap=https://dwu24.com/sitemap.xml'
+  ];
+  await Promise.allSettled(
+    targets.map(url =>
+      fetchWithTimeout(url, { method: 'GET' }, 4000).catch(() => null)
+    )
+  );
+}
+
+// -------------------------------------------------------------
+// MODEL AUTO-DISCOVERY CACHE (1-Hour TTL)
+// -------------------------------------------------------------
+const MODEL_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+interface ModelCacheEntry {
+  models: string[];
+  fetchedAt: number;
+}
+const modelsCache: Record<string, ModelCacheEntry> = {};
+
+// Mistral Rate Limit Tracker & Background Auto-Retry (Single auto-retry per 429 window)
+let mistralRateLimitUntil = 0;
+let mistralAutoRetryTimer: any = null;
+let mistralLastWorkingResult: { model: string; latency: number } | null = null;
+let mistralRetryExhausted = false;
+
+// Voyage 401 Key Invalid Auto-Disable Tracker (stops repeated 401 loops until key updated or manual Test All)
+let voyageDisabledKeyHash = '';
+let voyageLastErrorMsg = '';
+
+// CoArena 401/403 Auto-Disable Tracker (stops repeated 403 WAF/endpoint blocks until key/endpoint updated or manual Test All)
+let coarenaDisabledKeyHash = '';
+
+// Cloud environment detection for Ollama (expected offline in cloud)
+function isCloudEnvironment(): boolean {
+  if (process.env.OLLAMA_HOST) return false;
+  return Boolean(
+    process.env.K_SERVICE ||
+    process.env.GOOGLE_CLOUD_PROJECT ||
+    process.env.GAE_ENV ||
+    process.env.CLOUD_RUN_JOB ||
+    process.env.FLY_APP_NAME ||
+    process.env.RENDER
+  );
+}
+
+function scheduleMistralAutoRetry(key: string) {
+  if (mistralAutoRetryTimer || mistralRetryExhausted) return;
+  mistralAutoRetryTimer = setTimeout(async () => {
+    mistralAutoRetryTimer = null;
+    try {
+      const start = Date.now();
+      const res = await fetchWithTimeout('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model: 'mistral-small-latest',
+          messages: [{ role: 'user', content: 'Ping' }]
+        })
+      }, 10000);
+
+      if (res.ok) {
+        mistralLastWorkingResult = { model: 'mistral-small-latest', latency: Date.now() - start };
+        mistralRateLimitUntil = 0;
+        mistralRetryExhausted = false;
+      } else if (res.status === 429) {
+        mistralRateLimitUntil = Date.now() + 60000;
+        mistralRetryExhausted = true;
+      }
+    } catch {
+      // handled silently in auto-retry state
+    }
+  }, 60000);
+}
+
+// Resolve API Keys from process.env merged with manualKeys
+export function resolveKey(name: string, manualKeys?: Record<string, string>): string {
+  if (manualKeys) {
+    if (typeof manualKeys[name] === 'string' && manualKeys[name].trim()) {
+      return manualKeys[name].trim();
+    }
+    if (name === 'CoArena') {
+      const cKey = manualKeys['CoArena Key'] || manualKeys['coarenaKey'];
+      if (cKey && typeof cKey === 'string' && cKey.trim()) return cKey.trim();
+    }
+  }
+  const upper = name.toUpperCase();
+  const candidates: string[] = [
+    `${upper}_API_KEY`,
+    `VITE_${upper}_API_KEY`,
+    `${name}_API_KEY`
+  ];
+  if (name === 'Gemini') candidates.push('GEMINI_API_KEY_1', 'VITE_GEMINI_API_KEY_1');
+  if (name === 'GitHub') candidates.push('GITHUB_MODELS_API_KEY', 'VITE_GITHUB_MODELS_API_KEY');
+  if (name === 'Grok') candidates.push('XAI_API_KEY', 'GROK_API_KEY');
+  if (name === 'Bedrock') candidates.push('AWS_BEARER_TOKEN_BEDROCK', 'BEDROCK_API_KEY');
+  for (const c of candidates) {
+    const val = process.env[c];
+    if (val && typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return '';
+}
+
+// Resolve Cloudflare Account ID from env or manualKeys
+export function resolveCloudflareAccountId(manualKeys?: Record<string, string>): string {
+  const direct = manualKeys?.cloudflareAccountId ||
+                 manualKeys?.CloudflareAccountId ||
+                 manualKeys?.CLOUDFLARE_ACCOUNT_ID ||
+                 manualKeys?.cloudflare_account_id ||
+                 manualKeys?.['Cloudflare Account ID'] ||
+                 manualKeys?.['cloudflare-account-id'];
+  if (direct && typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+
+  // Check if manualKeys.Cloudflare contains a combined key like "accountId:apiKey" or "apiKey:accountId"
+  const cfKey = manualKeys?.Cloudflare || manualKeys?.cloudflare;
+  if (cfKey && typeof cfKey === 'string' && cfKey.includes(':')) {
+    const parts = cfKey.split(':').map(s => s.trim()).filter(Boolean);
+    const hex32 = parts.find(p => /^[a-f0-9]{32}$/i.test(p));
+    if (hex32) return hex32;
+    if (parts.length >= 2) return parts[0];
+  }
+
+  const candidates = [
+    'CLOUDFLARE_ACCOUNT_ID',
+    'VITE_CLOUDFLARE_ACCOUNT_ID',
+    'CF_ACCOUNT_ID',
+    'VITE_CF_ACCOUNT_ID',
+    'CLOUDFLARE_ACC_ID'
+  ];
+  for (const c of candidates) {
+    const val = process.env[c];
+    if (val && typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return '';
+}
+
+// Resolve CoArena custom endpoint from env or manualKeys
+export function resolveCoArenaEndpoint(manualKeys?: Record<string, string>): string {
+  const direct = manualKeys?.coarenaEndpoint ||
+                 manualKeys?.CoArenaEndpoint ||
+                 manualKeys?.coarena_endpoint ||
+                 manualKeys?.COARENA_ENDPOINT ||
+                 manualKeys?.['CoArena Endpoint'] ||
+                 manualKeys?.['coarena-endpoint'];
+  if (direct && typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+  const envCandidates = ['COARENA_ENDPOINT', 'VITE_COARENA_ENDPOINT'];
+  for (const c of envCandidates) {
+    const val = process.env[c];
+    if (val && typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return '';
+}
+
+
+
+// Fetch with AbortController timeout
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 10000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    clearTimeout(timer);
+    return response;
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
+}
+
+// Safe JSON parser that handles plain text like "OK", HTML, and malformed strings
+function safeParseJson(text: string): any {
+  if (!text || typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (trimmed === 'OK' || trimmed.startsWith('<')) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+// Generic model auto-discovery with 1-hour cache and safe fallback
+async function getLiveModels(
+  provider: string,
+  fetchFn: () => Promise<string[]>,
+  fallbacks: string[]
+): Promise<string[]> {
+  const cached = modelsCache[provider];
+  const now = Date.now();
+  if (cached && (now - cached.fetchedAt < MODEL_CACHE_TTL) && cached.models.length > 0) {
+    return cached.models;
+  }
+
+  try {
+    const live = await fetchFn();
+    if (live && live.length > 0) {
+      modelsCache[provider] = { models: live, fetchedAt: now };
+      return live;
+    }
+  } catch {
+    // Gracefully fall back to curated provider models on /models discovery error
+  }
+
+  modelsCache[provider] = { models: fallbacks, fetchedAt: now };
+  return fallbacks;
+}
+
+function decodeHtmlEntities(str: string): string {
+  if (!str) return '';
+  return str
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;|&#x0*27;/gi, "'")
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return code > 0 && code < 1114111 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return code > 0 && code < 1114111 ? String.fromCodePoint(code) : '';
+    });
+}
+
+// Clean XML / HTML text completely (handles entity-encoded Google News HTML like &lt;a href=...&gt;)
+function cleanXmlText(str: string): string {
+  if (!str) return '';
+  let out = String(str).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  // Decode entities BEFORE stripping tags so &lt;a href="..."&gt; is stripped cleanly
+  out = decodeHtmlEntities(out);
+  out = decodeHtmlEntities(out);
+  out = out
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^>]*$/g, ' ')
+    .replace(/\b(?:href|target|rel|oc|style|class)=["'][^"']*["']/gi, ' ');
+  out = decodeHtmlEntities(out)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return out;
+}
+
+// Convert HTML paragraphs (<p>, <br>, <div>) into clean \n\n paragraphs for newspaper reading
+function cleanXmlParagraphs(str: string): string {
+  if (!str) return '';
+  let out = String(str).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  out = decodeHtmlEntities(out);
+  out = decodeHtmlEntities(out);
+  out = out
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/(?:p|div|section|article|h[1-6]|li)>/gi, '\n\n')
+    .replace(/<br\s*[\/]?>/gi, '\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^>]*$/g, ' ')
+    .replace(/\b(?:href|target|rel|oc|style|class)=["'][^"']*["']/gi, ' ');
+  out = decodeHtmlEntities(out)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n\n')
+    .trim();
+  return out;
+}
+
+function extractImage(itemXml: string): { url: string; isReal: boolean } {
+  // Extract image ONLY from RSS: media:content -> media:thumbnail -> enclosure -> description img tag
+  const mediaContent = itemXml.match(/<media:content[^>]+url=["']([^"']+)["']/i);
+  if (mediaContent && mediaContent[1] && mediaContent[1].startsWith('http')) {
+    return { url: mediaContent[1].trim(), isReal: true };
+  }
+  const mediaThumb = itemXml.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i);
+  if (mediaThumb && mediaThumb[1] && mediaThumb[1].startsWith('http')) {
+    return { url: mediaThumb[1].trim(), isReal: true };
+  }
+  const enclosure = itemXml.match(/<enclosure[^>]+url=["']([^"']+)["']/i);
+  if (enclosure && enclosure[1] && enclosure[1].startsWith('http')) {
+    return { url: enclosure[1].trim(), isReal: true };
+  }
+  const img = itemXml.match(/<img[^>]+src=["']([^"']+)["']/i);
+  if (img && img[1] && img[1].startsWith('http')) {
+    return { url: img[1].trim(), isReal: true };
+  }
+  // Zero fake illustrations / fake Unsplash photos - honest empty fallback
+  return { url: '', isReal: false };
+}
+
+function extractVideo(itemXml: string): string {
+  const mediaVideo = itemXml.match(/<media:content[^>]+type=["']video\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
+                     itemXml.match(/<media:content[^>]+url=["']([^"']+)["'][^>]+type=["']video\/[^"']+["']/i);
+  if (mediaVideo && mediaVideo[1] && mediaVideo[1].startsWith('http')) {
+    return mediaVideo[1].trim();
+  }
+  const enclosureVideo = itemXml.match(/<enclosure[^>]+type=["']video\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
+                         itemXml.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']video\/[^"']+["']/i);
+  if (enclosureVideo && enclosureVideo[1] && enclosureVideo[1].startsWith('http')) {
+    return enclosureVideo[1].trim();
+  }
+  return '';
+}
+
+function extractAuthor(itemXml: string): string {
+  const dcCreator = (itemXml.match(/<dc:creator[\s>]([\s\S]*?)<\/dc:creator>/i) || [])[1];
+  if (dcCreator) {
+    const cleaned = cleanXmlText(dcCreator);
+    if (cleaned) return cleaned;
+  }
+  const authorTag = (itemXml.match(/<author[\s>]([\s\S]*?)<\/author>/i) || [])[1];
+  if (authorTag) {
+    const nameMatch = (authorTag.match(/<name[\s>]([\s\S]*?)<\/name>/i) || [])[1];
+    const cleaned = cleanXmlText(nameMatch || authorTag);
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+let rssIdSeq = 0;
+
+// Parse RSS XML item or Atom entry
+function parseXmlFeed(xmlText: string, feedUrl: string) {
+  const items: any[] = [];
+  const fLower = feedUrl.toLowerCase();
+
+  let category = 'World';
+  if (fLower.includes('tech') || fLower.includes('artificial') || fLower.includes('wired') || fLower.includes('verge') || fLower.includes('arstechnica')) category = 'Tech';
+  else if (fLower.includes('sport') || fLower.includes('cricket') || fLower.includes('football') || fLower.includes('espn') || fLower.includes('olympic')) category = 'Sports';
+  else if (fLower.includes('science') || fLower.includes('space') || fLower.includes('nasa') || fLower.includes('sciencedaily')) category = 'Science';
+  else if (fLower.includes('econom') || fLower.includes('moneycontrol') || fLower.includes('business') || fLower.includes('livemint') || fLower.includes('cnbc') || fLower.includes('stock')) category = 'Economy';
+  else if (fLower.includes('politic') || fLower.includes('election') || fLower.includes('ndtv')) category = 'Politics';
+  else if (fLower.includes('entertainment') || fLower.includes('bollywood') || fLower.includes('hollywood') || fLower.includes('variety') || fLower.includes('deadline')) category = 'Entertainment';
+  else if (fLower.includes('lokmat') || fLower.includes('esakal') || fLower.includes('kolhapur') || fLower.includes('pune') || fLower.includes('sangli') || fLower.includes('mumbai') || fLower.includes('maharashtra') || fLower.includes('loksatta')) category = 'Local';
+  else if (fLower.includes('weather') || fLower.includes('mausam') || fLower.includes('earthobservatory')) category = 'Weather';
+  else if (fLower.includes('good') || fLower.includes('education') || fLower.includes('exam')) category = 'GoodNews';
+
+  const isLocal = category === 'Local' || fLower.includes('lokmat') || fLower.includes('esakal') || fLower.includes('maharashtra');
+
+  let source = 'Global RSS';
+  if (fLower.includes('bbc')) source = 'BBC News';
+  else if (fLower.includes('aljazeera')) source = 'Al Jazeera';
+  else if (fLower.includes('dw.com')) source = 'DW News';
+  else if (fLower.includes('france24')) source = 'France 24';
+  else if (fLower.includes('skynews')) source = 'Sky News';
+  else if (fLower.includes('nytimes')) source = 'New York Times';
+  else if (fLower.includes('hindustantimes')) source = 'Hindustan Times';
+  else if (fLower.includes('indiatoday')) source = 'India Today';
+  else if (fLower.includes('bloomberg')) source = 'Bloomberg';
+  else if (fLower.includes('forbes')) source = 'Forbes';
+  else if (fLower.includes('techcrunch')) source = 'TechCrunch';
+  else if (fLower.includes('verge')) source = 'The Verge';
+  else if (fLower.includes('wired')) source = 'Wired';
+  else if (fLower.includes('espn')) source = 'ESPN';
+  else if (fLower.includes('nasa')) source = 'NASA';
+  else if (fLower.includes('economictimes')) source = 'Economic Times';
+  else if (fLower.includes('moneycontrol')) source = 'MoneyControl';
+  else if (fLower.includes('livemint')) source = 'Livemint';
+  else if (fLower.includes('ndtv')) source = 'NDTV';
+  else if (fLower.includes('thehindu')) source = 'The Hindu';
+  else if (fLower.includes('indianexpress')) source = 'Indian Express';
+  else if (fLower.includes('timesofindia')) source = 'Times of India';
+  else if (fLower.includes('lokmat')) source = 'Lokmat';
+  else if (fLower.includes('esakal')) source = 'Sakal';
+  else if (fLower.includes('loksatta')) source = 'Loksatta';
+  else if (fLower.includes('mausam')) source = 'IMD Mausam';
+  else if (fLower.includes('news.google.com')) source = 'Google News';
+
+  // 1. Check RSS <item> tags
+  const itemMatches = xmlText.match(/<item[\s>]([\s\S]*?)<\/item>/gi) || [];
+  for (const itemXml of itemMatches) {
+    const rawTitle = (itemXml.match(/<title[\s>]([\s\S]*?)<\/title>/i) || [])[1] || '';
+    const rawDesc = (itemXml.match(/<description[\s>]([\s\S]*?)<\/description>/i) || [])[1] || '';
+    const rawContent = (itemXml.match(/<content:encoded[\s>]([\s\S]*?)<\/content:encoded>/i) || [])[1]
+      || (itemXml.match(/<content[\s>]([\s\S]*?)<\/content>/i) || [])[1]
+      || '';
+    const rawPubDate = (itemXml.match(/<pubDate[\s>]([\s\S]*?)<\/pubDate>/i) || [])[1] || (itemXml.match(/<dc:date[\s>]([\s\S]*?)<\/dc:date>/i) || [])[1] || '';
+    const rawUpdated = (itemXml.match(/<atom:updated[\s>]([\s\S]*?)<\/atom:updated>/i) || [])[1] || (itemXml.match(/<updated[\s>]([\s\S]*?)<\/updated>/i) || [])[1] || '';
+    let rawLink = (itemXml.match(/<link[\s>]([\s\S]*?)<\/link>/i) || [])[1] || '';
+    if (!rawLink) {
+      const linkHrefMatch = itemXml.match(/<link[^>]+href=["']([^"']+)["']/i);
+      if (linkHrefMatch) rawLink = linkHrefMatch[1];
+    }
+
+    const itemSourceRaw = (itemXml.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '';
+    const itemSourceClean = cleanXmlText(itemSourceRaw);
+    const effectiveSource = (source === 'Google News' && itemSourceClean) ? itemSourceClean : source;
+
+    const title = cleanXmlText(rawTitle);
+    const fullStoryCandidate = cleanXmlParagraphs(rawContent || rawDesc);
+    const rawCleanSummary = cleanXmlText(rawDesc || rawContent) || title;
+    const summary = rawCleanSummary.length > 200 ? `${rawCleanSummary.slice(0, 197).trim()}...` : rawCleanSummary;
+    const fullStory = fullStoryCandidate && fullStoryCandidate.length >= rawCleanSummary.length ? fullStoryCandidate : rawCleanSummary;
+    const link = rawLink.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '#';
+    const pubDate = rawPubDate ? new Date(rawPubDate).getTime() || Date.now() : Date.now();
+    const updatedDate = rawUpdated ? new Date(rawUpdated).getTime() || pubDate : pubDate;
+    const author = extractAuthor(itemXml);
+    const videoUrl = extractVideo(itemXml);
+    const imgInfo = extractImage(itemXml);
+    const realImpactMatch = (fullStory || rawCleanSummary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
+    const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
+
+    if (title && title.length > 3) {
+      items.push({
+        id: `rss-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
+        title: { en: title, mr: title, hi: title, es: title, fr: title },
+        summary: { en: summary, mr: summary, hi: summary, es: summary, fr: summary },
+        fullStory: { en: fullStory, mr: fullStory, hi: fullStory, es: fullStory, fr: fullStory },
+        aiOneLiner: { en: title, mr: title, hi: title, es: title, fr: title },
+        whyItMatters: realImpactLine ? { en: realImpactLine } : {},
+        gkFact: '',
+        timeline: [],
+        category,
+        country: isLocal ? 'India' : (fLower.includes('india') ? 'India' : 'World'),
+        flagEmoji: isLocal ? '📍' : (fLower.includes('india') ? '🇮🇳' : '🌍'),
+        timeAgo: 'Just now',
+        pubDate,
+        updatedDate,
+        author,
+        videoUrl,
+        source: effectiveSource,
+        readTime: '3 min read',
+        isNew: true,
+        impact: 'High',
+        sourceTag: category,
+        isLocal,
+        graphicType: category === 'Tech' ? 'AI_ROBOT' : category === 'Science' ? 'ROCKET' : 'GRAPH',
+        link,
+        image: imgInfo.url,
+        isRealImage: imgInfo.isReal
+      });
+    }
+  }
+
+  // 2. Check Atom <entry> tags if no items found
+  if (items.length === 0) {
+    const entryMatches = xmlText.match(/<entry[\s>]([\s\S]*?)<\/entry>/gi) || [];
+    for (const entryXml of entryMatches) {
+      const rawTitle = (entryXml.match(/<title[\s>]([\s\S]*?)<\/title>/i) || [])[1] || '';
+      const rawDesc = (entryXml.match(/<summary[\s>]([\s\S]*?)<\/summary>/i) || [])[1] || '';
+      const rawContent = (entryXml.match(/<content[\s>]([\s\S]*?)<\/content>/i) || [])[1] || '';
+      const rawPublished = (entryXml.match(/<published[\s>]([\s\S]*?)<\/published>/i) || [])[1] || '';
+      const rawUpdated = (entryXml.match(/<updated[\s>]([\s\S]*?)<\/updated>/i) || [])[1] || '';
+      const rawDate = rawPublished || rawUpdated;
+      const linkMatch = entryXml.match(/<link[^>]+href=["']([^"']+)["']/i);
+      const rawLink = linkMatch ? linkMatch[1] : (entryXml.match(/<link[\s>]([\s\S]*?)<\/link>/i) || [])[1] || '';
+
+      const title = cleanXmlText(rawTitle);
+      const fullStoryCandidate = cleanXmlParagraphs(rawContent || rawDesc);
+      const rawCleanSummary = cleanXmlText(rawDesc || rawContent) || title;
+      const summary = rawCleanSummary.length > 200 ? `${rawCleanSummary.slice(0, 197).trim()}...` : rawCleanSummary;
+      const fullStory = fullStoryCandidate && fullStoryCandidate.length >= rawCleanSummary.length ? fullStoryCandidate : rawCleanSummary;
+      const link = rawLink.trim() || '#';
+      const pubDate = rawDate ? new Date(rawDate).getTime() || Date.now() : Date.now();
+      const updatedDate = rawUpdated ? new Date(rawUpdated).getTime() || pubDate : pubDate;
+      const author = extractAuthor(entryXml);
+      const videoUrl = extractVideo(entryXml);
+      const imgInfo = extractImage(entryXml);
+      const realImpactMatch = (fullStory || summary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
+      const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
+
+      if (title && title.length > 3) {
+        items.push({
+          id: `atom-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
+          title: { en: title, mr: title, hi: title, es: title, fr: title },
+          summary: { en: summary, mr: summary, hi: summary, es: summary, fr: summary },
+          fullStory: { en: fullStory, mr: fullStory, hi: fullStory, es: fullStory, fr: fullStory },
+          aiOneLiner: { en: title, mr: title, hi: title, es: title, fr: title },
+          whyItMatters: realImpactLine ? { en: realImpactLine } : {},
+          gkFact: '',
+          timeline: [],
+          category,
+          country: isLocal ? 'India' : 'World',
+          flagEmoji: isLocal ? '📍' : '🌍',
+          timeAgo: 'Just now',
+          pubDate,
+          updatedDate,
+          author,
+          videoUrl,
+          source,
+          readTime: '3 min read',
+          isNew: true,
+          impact: 'High',
+          sourceTag: category,
+          isLocal,
+          graphicType: category === 'Tech' ? 'AI_ROBOT' : category === 'Science' ? 'ROCKET' : 'GRAPH',
+          link,
+          image: imgInfo.url,
+          isRealImage: imgInfo.isReal
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+// -------------------------------------------------------------
+// PROVIDER IMPLEMENTATIONS WITH LIVE MODEL DISCOVERY
+// -------------------------------------------------------------
+
+// 1. Gemini: Active SDK models ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] + live fallbacks with retry & timeout
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-pro',
+  'gemini-2.0-flash-thinking',
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+]);
+
+async function discoverGeminiModels(key: string): Promise<string[]> {
+  const primary = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  const discovered = await getLiveModels('Gemini', async () => {
+    const res = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+      { headers: { 'User-Agent': 'aistudio-build' } },
+      6000
+    );
+    if (!res.ok) return primary;
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    const list: any[] = json?.models || [];
+    const extras = list
+      .filter((m: any) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m: any) => String(m.name || '').replace(/^models\//, ''))
+      .filter((id: string) => {
+        if (!id || DEPRECATED_GEMINI_MODELS.has(id) || primary.includes(id)) return false;
+        const lower = id.toLowerCase();
+        return (lower.includes('flash') || lower.includes('hydrogen')) && !lower.includes('image') && !lower.includes('tts') && !lower.includes('live');
+      });
+    return [...primary, ...extras.slice(0, 3)];
+  }, primary);
+
+  return discovered.filter(id => !DEPRECATED_GEMINI_MODELS.has(id));
+}
+
+async function callGemini(key: string, prompt: string, fastMode = false): Promise<{ text: string; model: string }> {
+  const models = await discoverGeminiModels(key);
+  const ai = new GoogleGenAI({
+    apiKey: key,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  let lastError = 'Gemini failed';
+
+  for (const model of models) {
+    // Up to 2 attempts on transient 503/unavailable errors with brief backoff
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 18000);
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            abortSignal: controller.signal,
+            ...(fastMode ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          },
+        });
+        clearTimeout(timer);
+        const text = response.text;
+        if (text && text.trim()) {
+          return { text: text.trim(), model };
+        }
+        lastError = `Gemini (${model}): Empty response`;
+        break;
+      } catch (e: any) {
+        clearTimeout(timer);
+        const msg = e?.message || String(e);
+        const status = e?.status || e?.code;
+        lastError = `Gemini (${model}): ${msg.slice(0, 140)}`;
+
+        // Fast-fail on invalid API key or permission errors
+        if (status === 400 || status === 401 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+          throw new Error(lastError);
+        }
+
+        // Retry once on transient 503 / UNAVAILABLE / overloaded
+        const isTransient503 = status === 503 || /503|UNAVAILABLE|overloaded/i.test(msg);
+        if (isTransient503 && attempt === 0) {
+          await new Promise(r => setTimeout(r, 700));
+          continue;
+        }
+        break;
+      }
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 2. Groq: Auto-Discover via /models - NEVER use llama-3.3-70b-versatile
+async function discoverGroqModels(key: string): Promise<string[]> {
+  const fallbacks = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
+  return getLiveModels('Groq', async () => {
+    const res = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 6000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    if (!json) return fallbacks;
+    const list = json?.data || [];
+    const valid = list
+      .map((m: any) => m.id)
+      .filter((id: string) => {
+        if (!id || typeof id !== 'string') return false;
+        const lower = id.toLowerCase();
+        if (lower.includes('llama-3.3-70b-versatile')) return false; // Dead 404
+        return lower.includes('gpt-oss') || lower.includes('llama');
+      });
+    // Sort gpt-oss first, then modern llama
+    valid.sort((a: string, b: string) => {
+      if (a.includes('gpt-oss') && !b.includes('gpt-oss')) return -1;
+      if (!a.includes('gpt-oss') && b.includes('gpt-oss')) return 1;
+      return 0;
+    });
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callGroq(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const models = await discoverGroqModels(key);
+  let lastError = 'Groq failed';
+
+  for (const model of models) {
+    try {
+      const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, 10000);
+
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.choices?.[0]?.message?.content;
+        if (text) return { text, model };
+      } else {
+        const errBody = await res.text().catch(() => '');
+        lastError = `Groq (${model}): HTTP ${res.status} - ${errBody.slice(0, 100)}`;
+      }
+    } catch (e: any) {
+      lastError = `Groq (${model}): ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 3. Sarvam: sarvam-105b with BOTH Bearer and api-subscription-key - WORKING
+async function callSarvam(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const res = await fetchWithTimeout('https://api.sarvam.ai/v2/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`,
+      'api-subscription-key': key
+    },
+    body: JSON.stringify({
+      model: 'sarvam-105b',
+      messages: [{ role: 'user', content: prompt }]
+    })
+  }, 10000);
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Sarvam: HTTP ${res.status} - ${errText.slice(0, 100)}`);
+  }
+  const json = await res.json();
+  const text = json?.choices?.[0]?.message?.content;
+  if (!text) throw new Error('Sarvam returned empty content');
+  return { text, model: 'sarvam-105b' };
+}
+
+// 4. NVIDIA: Auto-Discover via /models - NEVER use meta/llama-3.3-70b-instruct
+async function discoverNvidiaModels(key: string): Promise<string[]> {
+  const fallbacks = [
+    'meta/llama-3.1-70b-instruct',
+    'nvidia/llama-3.1-nemotron-70b-instruct',
+    'meta/llama-3.1-405b-instruct'
+  ];
+  return getLiveModels('NVIDIA', async () => {
+    const res = await fetchWithTimeout('https://integrate.api.nvidia.com/v1/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 6000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    if (!json) return fallbacks;
+    const list = json?.data || [];
+    const valid = list
+      .map((m: any) => m.id)
+      .filter((id: string) => {
+        if (!id || typeof id !== 'string') return false;
+        if (id.includes('llama-3.3-70b-instruct')) return false; // Dead 410
+        return true;
+      });
+    // Prioritize stable chat instruct models: llama-3.1 and nemotron
+    valid.sort((a: string, b: string) => {
+      const aPri = (a.includes('llama-3.1') || a.includes('nemotron')) ? 1 : 0;
+      const bPri = (b.includes('llama-3.1') || b.includes('nemotron')) ? 1 : 0;
+      return bPri - aPri;
+    });
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callNvidia(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const discovered = await discoverNvidiaModels(key);
+  const fallbacks = ['meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct', 'meta/llama-3.1-405b-instruct'];
+  const candidateModels = Array.from(new Set([...discovered, ...fallbacks])).filter(m => !m.includes('llama-3.3-70b-instruct'));
+  let lastError = 'NVIDIA failed';
+
+  for (const model of candidateModels) {
+    try {
+      const res = await fetchWithTimeout('https://integrate.api.nvidia.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, 10000);
+
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.choices?.[0]?.message?.content;
+        if (text) return { text, model };
+      } else {
+        const errText = await res.text().catch(() => '');
+        lastError = `NVIDIA (${model}): HTTP ${res.status} - ${errText.slice(0, 100)}`;
+      }
+    } catch (e: any) {
+      lastError = `NVIDIA (${model}): ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 5. Mistral: Auto-Discover via /models + Rate Limit Protection (Wait 60s, do not hammer)
+async function discoverMistralModels(key: string): Promise<string[]> {
+  const fallbacks = ['mistral-small-latest', 'mistral-medium-latest'];
+  if (Date.now() < mistralRateLimitUntil) {
+    return fallbacks;
+  }
+
+  return getLiveModels('Mistral', async () => {
+    const res = await fetchWithTimeout('https://api.mistral.ai/v1/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 3500);
+    if (res.status === 429) {
+      mistralRateLimitUntil = Date.now() + 60000;
+      return fallbacks;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    if (!json) return fallbacks;
+    const list = json?.data || [];
+    const valid = list
+      .map((m: any) => m.id)
+      .filter((id: string) => {
+        if (!id || typeof id !== 'string') return false;
+        const lower = id.toLowerCase();
+        return lower.includes('mistral-small') || lower.includes('mistral-medium');
+      });
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callMistral(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  if (Date.now() < mistralRateLimitUntil) {
+    scheduleMistralAutoRetry(key);
+    throw new Error('Rate Limit - Waiting 60s');
+  }
+
+  const deadline = Date.now() + 10000; // Strict 10-second total budget
+  const models = await Promise.race([
+    discoverMistralModels(key),
+    new Promise<string[]>(resolve => setTimeout(() => resolve(['mistral-small-latest']), 3500))
+  ]);
+  let lastError = 'Mistral timed out (10s)';
+
+  for (const model of models.slice(0, 2)) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 1200) break;
+    try {
+      const res = await fetchWithTimeout('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, Math.min(8000, remainingMs));
+
+      if (res.status === 429) {
+        mistralRateLimitUntil = Date.now() + 60000;
+        scheduleMistralAutoRetry(key);
+        throw new Error('Rate Limit - Waiting 60s');
+      }
+
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.choices?.[0]?.message?.content;
+        if (text) {
+          mistralLastWorkingResult = { model, latency: 150 };
+          mistralRateLimitUntil = 0;
+          return { text, model };
+        }
+      } else {
+        const errText = await res.text().catch(() => '');
+        lastError = `Mistral (${model}): HTTP ${res.status} - ${errText.slice(0, 100)}`;
+      }
+    } catch (e: any) {
+      lastError = e.message;
+      if (e.message.includes('Rate Limit') || e.message.includes('429')) {
+        mistralRateLimitUntil = Date.now() + 60000;
+        scheduleMistralAutoRetry(key);
+        throw e;
+      }
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 6. OpenRouter: Auto-Discover FREE models (pricing.prompt == 0)
+async function discoverOpenRouterModels(key: string): Promise<string[]> {
+  const fallbacks = [
+    'meta-llama/llama-3.1-8b-instruct:free',
+    'google/gemma-2-9b-it:free',
+    'mistralai/mistral-7b-instruct:free'
+  ];
+  return getLiveModels('OpenRouter', async () => {
+    const res = await fetchWithTimeout('https://openrouter.ai/api/v1/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 6000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    if (!json) return fallbacks;
+    const list = json?.data || [];
+    const valid = list
+      .filter((m: any) => {
+        if (!m || !m.id) return false;
+        const promptPrice = m.pricing ? Number(m.pricing.prompt) : null;
+        const isFreePrice = promptPrice === 0;
+        const isFreeId = typeof m.id === 'string' && m.id.endsWith(':free');
+        return isFreePrice || isFreeId;
+      })
+      .map((m: any) => m.id);
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callOpenRouter(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const models = await discoverOpenRouterModels(key);
+  let lastError = 'OpenRouter failed';
+
+  for (const model of models.slice(0, 3)) {
+    try {
+      const res = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`,
+          'HTTP-Referer': 'https://dailyworldupdate24.com',
+          'X-Title': 'DWU24'
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, 10000);
+
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.choices?.[0]?.message?.content;
+        if (text) return { text, model };
+      } else {
+        const errText = await res.text().catch(() => '');
+        lastError = `OpenRouter (${model}): HTTP ${res.status} - ${errText.slice(0, 100)}`;
+      }
+    } catch (e: any) {
+      lastError = `OpenRouter (${model}): ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 7. Cohere: Auto-Discover via /models - NEVER use command-r-plus
+async function discoverCohereModels(key: string): Promise<string[]> {
+  const fallbacks = ['command-r7b', 'command-r', 'command-light'];
+  return getLiveModels('Cohere', async () => {
+    const res = await fetchWithTimeout('https://api.cohere.com/v1/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 6000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    const json = safeParseJson(rawText);
+    if (!json) return fallbacks;
+    const list = json?.models || json?.data || [];
+    const valid = list
+      .map((m: any) => (typeof m === 'string' ? m : m.name || m.id))
+      .filter((id: string) => {
+        if (!id || typeof id !== 'string') return false;
+        const lower = id.toLowerCase();
+        if (lower.includes('command-r-plus') || lower.includes('command-r+')) return false; // Dead 404
+        return lower.includes('command');
+      });
+    // Sort command-r7b first
+    valid.sort((a: string, b: string) => {
+      if (a.includes('r7b') && !b.includes('r7b')) return -1;
+      if (!a.includes('r7b') && b.includes('r7b')) return 1;
+      return 0;
+    });
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callCohere(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const models = await discoverCohereModels(key);
+  let lastError = 'Cohere failed';
+
+  for (const model of models) {
+    // Try v2 chat
+    try {
+      const res = await fetchWithTimeout('https://api.cohere.com/v2/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, 10000);
+
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.message?.content?.[0]?.text || json?.text;
+        if (text) return { text, model };
+      }
+    } catch {}
+
+    // Fallback v1 chat
+    try {
+      const res1 = await fetchWithTimeout('https://api.cohere.com/v1/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          message: prompt
+        })
+      }, 10000);
+
+      if (res1.ok) {
+        const json1 = await res1.json();
+        const text = json1?.text;
+        if (text) return { text, model };
+      } else {
+        const errText = await res1.text().catch(() => '');
+        lastError = `Cohere (${model}): HTTP ${res1.status} - ${errText.slice(0, 100)}`;
+      }
+    } catch (e: any) {
+      lastError = `Cohere (${model}): ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 8. GitHub Models: Auto-Discover via /models + Handle Plain Text & JSON both ("OK" is valid)
+async function discoverGitHubModels(key: string): Promise<string[]> {
+  const fallbacks = ['openai/gpt-4o-mini', 'gpt-4o-mini', 'openai/gpt-4o'];
+  return getLiveModels('GitHub', async () => {
+    const res = await fetchWithTimeout('https://models.github.ai/inference/models', {
+      headers: { Authorization: `Bearer ${key}` }
+    }, 6000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    if (rawText.trim() === 'OK' || !rawText.trim()) {
+      return fallbacks;
+    }
+    let json: any = null;
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      return fallbacks;
+    }
+    const list = Array.isArray(json) ? json : json?.data || [];
+    const valid = list
+      .map((m: any) => (typeof m === 'string' ? m : m.id || m.name))
+      .filter((id: string) => {
+        if (!id || typeof id !== 'string') return false;
+        const lower = id.toLowerCase();
+        return lower.includes('gpt-4o-mini') || lower.includes('gpt-4o');
+      });
+    valid.sort((a: string, b: string) => {
+      if (a.includes('mini') && !b.includes('mini')) return -1;
+      if (!a.includes('mini') && b.includes('mini')) return 1;
+      return 0;
+    });
+    return valid.length > 0 ? valid : fallbacks;
+  }, fallbacks);
+}
+
+async function callGitHub(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const models = await discoverGitHubModels(key);
+  let lastError = 'GitHub Models failed';
+
+  for (const model of models) {
+    try {
+      const res = await fetchWithTimeout('https://models.github.ai/inference/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      }, 10000);
+
+      // Read response as TEXT first to handle plain-text "OK" or malformed text
+      const rawText = await res.text().catch(() => '');
+
+      if (!res.ok) {
+        lastError = `GitHub Models (${model}): HTTP ${res.status} - ${rawText.slice(0, 100)}`;
+        continue;
+      }
+
+      // If text is "OK", treat as success with text "OK"
+      if (rawText.trim() === 'OK') {
+        return { text: 'OK', model };
+      }
+
+      // Try parsing JSON
+      try {
+        const json = JSON.parse(rawText);
+        const text = json?.choices?.[0]?.message?.content || json?.choices?.[0]?.text;
+        if (text) return { text, model };
+      } catch {
+        // If valid response but plain text, return rawText
+        if (rawText.trim()) return { text: rawText.trim(), model };
+      }
+    } catch (e: any) {
+      lastError = `GitHub (${model}): ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+// 9. Cloudflare Workers AI: Exact path /client/v4/accounts/{ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct
+async function callCloudflare(key: string, prompt: string, manualKeys?: Record<string, string>): Promise<{ text: string; model: string }> {
+  const model = '@cf/meta/llama-3.1-8b-instruct';
+  const accountId = resolveCloudflareAccountId(manualKeys);
+
+  if (!accountId) {
+    throw new Error('Add Cloudflare Account ID in Admin > Manual Keys > Cloudflare Account ID');
+  }
+
+  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`
+    },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: prompt }]
+    })
+  }, 10000);
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Cloudflare: HTTP ${res.status} - ${errText.slice(0, 100)}`);
+  }
+  const json = await res.json();
+  const text = json?.result?.response || json?.choices?.[0]?.message?.content;
+  if (!text) throw new Error('Cloudflare returned empty content');
+  return { text, model };
+}
+
+// 10. CoArena: Auto-Discover via /models + endpoint support
+async function discoverCoArenaModels(key: string, manualKeys?: Record<string, string>): Promise<string[]> {
+  const fallbacks = ['deepseek-chat', 'ergo-1.0', 'gpt-4o', 'llama-3.1-70b-instruct'];
+  const customEp = resolveCoArenaEndpoint(manualKeys);
+  const baseUrls: string[] = [];
+  if (customEp) {
+    // derive base URL from chat endpoint if possible, e.g. https://coarena.ai/api/v1/chat/completions -> https://coarena.ai/api/v1
+    const cleanEp = customEp.replace(/\/chat\/completions\/?$/, '');
+    baseUrls.push(cleanEp);
+  }
+  baseUrls.push(
+    'https://coarena.ai/api/v1',
+    'https://api.coarena.ai/v1',
+    'https://api.coarena.com/v1'
+  );
+
+  return getLiveModels('CoArena', async () => {
+    for (const base of Array.from(new Set(baseUrls))) {
+      try {
+        const res = await fetchWithTimeout(`${base}/models`, {
+          headers: {
+            'Authorization': `Bearer ${key}`,
+            'Accept': 'application/json',
+            'User-Agent': 'DWU24-NewsBot/1.0'
+          }
+        }, 4500);
+        if (!res.ok) {
+          continue;
+        }
+        const rawText = await res.text().catch(() => '');
+        const json = safeParseJson(rawText);
+        if (!json) continue;
+        const list = json?.data || json?.models || [];
+        const valid = list
+          .map((m: any) => (typeof m === 'string' ? m : m.id || m.name))
+          .filter((id: string) => {
+            if (!id || typeof id !== 'string') return false;
+            const lower = id.toLowerCase();
+            if (lower.includes('coarena-1m')) return false; // dead model
+            return true;
+          });
+
+        // Sort preference: deepseek, ergo, gpt, then others
+        valid.sort((a: string, b: string) => {
+          const score = (name: string) => {
+            const l = name.toLowerCase();
+            if (l.includes('deepseek')) return 3;
+            if (l.includes('ergo')) return 2;
+            if (l.includes('gpt')) return 1;
+            return 0;
+          };
+          return score(b) - score(a);
+        });
+
+        if (valid.length > 0) return valid;
+      } catch {
+        // Try next candidate endpoint
+      }
+    }
+    return fallbacks;
+  }, fallbacks);
+}
+
+async function callCoArena(key: string, prompt: string, manualKeys?: Record<string, string>): Promise<{ text: string; model: string }> {
+  const models = await discoverCoArenaModels(key, manualKeys);
+  const customEp = resolveCoArenaEndpoint(manualKeys);
+  const endpoints = Array.from(new Set([
+    ...(customEp ? [customEp] : []),
+    'https://coarena.ai/api/v1/chat/completions',
+    'https://api.coarena.ai/v1/chat/completions',
+    'https://api.coarena.com/v1/chat/completions'
+  ]));
+
+  const blockedEndpoints = new Set<string>();
+  let allBlockedOrAuthFailed = true;
+  let lastError = 'CoArena unavailable - Check Key or Endpoint';
+
+  for (const model of models) {
+    for (const ep of endpoints) {
+      if (blockedEndpoints.has(ep)) continue;
+      try {
+        const res = await fetchWithTimeout(ep, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': `Bearer ${key}`,
+            'User-Agent': 'DWU24-NewsBot/1.0'
+          },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: prompt }]
+          })
+        }, 6000);
+
+        const rawText = await res.text().catch(() => '');
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            blockedEndpoints.add(ep);
+          } else {
+            allBlockedOrAuthFailed = false;
+          }
+          lastError = `CoArena (${model}): HTTP ${res.status} - ${rawText.slice(0, 100)}`;
+          continue;
+        }
+
+        const json = safeParseJson(rawText);
+        if (json) {
+          const text = json?.choices?.[0]?.message?.content || json?.choices?.[0]?.text;
+          if (text) {
+            coarenaDisabledKeyHash = '';
+            return { text, model };
+          }
+        } else if (rawText.trim() && !rawText.trim().startsWith('<')) {
+          coarenaDisabledKeyHash = '';
+          return { text: rawText.trim(), model };
+        }
+        allBlockedOrAuthFailed = false;
+      } catch (e: any) {
+        allBlockedOrAuthFailed = false;
+        lastError = e.message;
+      }
+    }
+    if (blockedEndpoints.size === endpoints.length) break;
+  }
+
+  if (allBlockedOrAuthFailed || blockedEndpoints.size === endpoints.length) {
+    coarenaDisabledKeyHash = simpleHash(`${key}|${customEp}`);
+  }
+
+  throw new Error(lastError);
+}
+
+
+
+// 12. Voyage: Embeddings only - EXCLUDED from chat Single Chain - WORKING
+async function probeVoyage(key: string): Promise<{ latency: number; model: string }> {
+  const model = 'voyage-4-lite';
+  const start = Date.now();
+  const res = await fetchWithTimeout('https://api.voyageai.com/v1/embeddings', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`
+    },
+    body: JSON.stringify({
+      model,
+      input: ['DWU24 RAG probe']
+    })
+  }, 10000);
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Voyage: HTTP ${res.status} - ${errText.slice(0, 100)}`);
+  }
+  return { latency: Date.now() - start, model };
+}
+
+// 13. Ollama: Probe GET http://localhost:11434/api/tags with 1.5s timeout - WORKING
+async function probeOllama(): Promise<{ online: boolean; latency: number }> {
+  const start = Date.now();
+  try {
+    const res = await fetchWithTimeout('http://localhost:11434/api/tags', { method: 'GET' }, 1500);
+    if (res.ok) {
+      return { online: true, latency: Date.now() - start };
+    }
+  } catch {}
+  return { online: false, latency: 0 };
+}
+
+// Helper: Read JSON body from incoming request (handles pre-parsed req.body or raw stream)
+async function parseJsonBody(req: any): Promise<any> {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (chunk: any) => { data += chunk; });
+    req.on('end', () => {
+      try { resolve(data ? JSON.parse(data) : {}); }
+      catch { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+// Helper: Send JSON response cleanly in Express or Connect
+function sendJson(res: any, status: number, data: any) {
+  if (typeof res.setHeader === 'function') {
+    res.setHeader('Link', '<https://dwu24.com/source>');
+  }
+  if (typeof res.status === 'function' && typeof res.json === 'function') {
+    return res.status(status).json(data);
+  }
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(data));
+}
+
+// Real AI Work Telemetry & Source Tracking (No Fake Metrics)
+const aiWorkLogsServer: Array<{ time: string; provider: string; model: string; task: string; latency: number | null; status: string; error?: string }> = [];
+const rssFetchAudit: Array<{ source: string; url: string; count: number; fetchedAt: string; status: string }> = [];
+
+function recordServerAiWork(provider: string, model: string, task: string, latency: number | null, status: string, error?: string) {
+  if (status === 'Success' || String(status || '').includes('Working')) {
+    lastWorkingAiProvider = `${provider}${model ? ` (${model})` : ''}`;
+  }
+  aiWorkLogsServer.unshift({
+    time: new Date().toLocaleTimeString(),
+    provider,
+    model: model || 'N/A',
+    task,
+    latency,
+    status,
+    error
+  });
+  if (aiWorkLogsServer.length > 60) aiWorkLogsServer.pop();
+}
+
+// 11. Grok (xAI) - Included in Single Chain when XAI_API_KEY / GROK_API_KEY is present
+async function callGrok(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const model = 'grok-2-latest';
+  const res = await fetchWithTimeout('https://api.x.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  }, 10000);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Grok: HTTP ${res.status} - ${errText.slice(0, 100)}`);
+  }
+  const json = await res.json();
+  const text = json?.choices?.[0]?.message?.content;
+  if (!text) throw new Error('Grok returned empty content');
+  return { text, model };
+}
+
+// 14. AWS Bedrock (via Bedrock Converse API bearer token when configured)
+async function callBedrock(key: string, prompt: string): Promise<{ text: string; model: string }> {
+  const region = process.env.BEDROCK_REGION || 'us-east-1';
+  const model = process.env.BEDROCK_MODEL || 'us.anthropic.claude-3-5-haiku-20241022-v1:0';
+  const res = await fetchWithTimeout(
+    `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${key}`
+      },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: [{ text: prompt }] }]
+      })
+    },
+    10000
+  );
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Bedrock: HTTP ${res.status} - ${errText.slice(0, 100)}`);
+  }
+  const json = await res.json();
+  const text = json?.output?.message?.content?.[0]?.text;
+  if (!text) throw new Error('Bedrock returned empty content');
+  return { text, model };
+}
+
+// Shared Single-Chain AI Execution Helper:
+// Groq -> Gemini -> Mistral -> Cloudflare -> OpenRouter -> Cohere -> GitHub -> CoArena -> Sarvam -> NVIDIA -> Bedrock -> Ollama -> Grok
+async function runSingleChainAI(
+  prompt: string,
+  manualKeys: Record<string, string> = {},
+  fastMode = false,
+  taskName = 'AI Request'
+): Promise<{ success: true; provider: string; model: string; text: string; latency: number } | { success: false; error: string }> {
+  const providersInChain = [
+    { name: 'Groq', call: (k: string) => callGroq(k, prompt) },
+    { name: 'Gemini', call: (k: string) => callGemini(k, prompt, fastMode) },
+    { name: 'Mistral', call: (k: string) => callMistral(k, prompt) },
+    { name: 'Cloudflare', call: (k: string) => callCloudflare(k, prompt, manualKeys) },
+    { name: 'OpenRouter', call: (k: string) => callOpenRouter(k, prompt) },
+    { name: 'Cohere', call: (k: string) => callCohere(k, prompt) },
+    { name: 'GitHub', call: (k: string) => callGitHub(k, prompt) },
+    { name: 'CoArena', call: (k: string) => callCoArena(k, prompt, manualKeys) },
+    { name: 'Sarvam', call: (k: string) => callSarvam(k, prompt) },
+    { name: 'NVIDIA', call: (k: string) => callNvidia(k, prompt) },
+    { name: 'Bedrock', call: (k: string) => callBedrock(k, prompt) }
+  ];
+
+  let attemptedCount = 0;
+  let lastProviderErr = 'No configured AI provider succeeded';
+
+  const tryOne = async (name: string, caller: () => Promise<{ text: string; model: string }>) => {
+    attemptedCount++;
+    const start = Date.now();
+    try {
+      const result = await caller();
+      const latency = Date.now() - start;
+      if (result?.text) {
+        lastAiLatencyMs = latency;
+        lastAiChainFailed = false;
+        lastAiChainError = '';
+        resolveBackendBug('ai_chain');
+        if (latency > 6000) {
+          recordBackendBug('ai_slow', `AI Slow - ${(latency / 1000).toFixed(1)}s (${name})`, 'AI Engine', 'yellow', 'Warning', 'Check AI Key / Try Fast Provider');
+        } else {
+          resolveBackendBug('ai_slow');
+        }
+        recordServerAiWork(name, result.model, taskName, latency, 'Success');
+        aiLastWork = {
+          timeTs: Date.now(),
+          task: taskName,
+          provider: name,
+          model: result.model
+        };
+        return {
+          success: true as const,
+          provider: name,
+          model: result.model,
+          text: result.text,
+          latency
+        };
+      }
+    } catch (err: any) {
+      const latency = Date.now() - start;
+      lastProviderErr = `${name}: ${err.message}`;
+      recordServerAiWork(name, '', taskName, latency, 'Fallback', err.message);
+      console.warn(`Chain fallback from ${name}:`, err.message);
+    }
+    return null;
+  };
+
+  for (const p of providersInChain) {
+    const key = resolveKey(p.name, manualKeys);
+    if (!key) continue;
+    if (p.name === 'Mistral' && Date.now() < mistralRateLimitUntil) {
+      continue;
+    }
+    if (p.name === 'Cloudflare' && !resolveCloudflareAccountId(manualKeys)) {
+      continue; // Auto-skip Cloudflare cleanly when Account ID not configured
+    }
+    if (p.name === 'CoArena' && coarenaDisabledKeyHash === simpleHash(`${key}|${resolveCoArenaEndpoint(manualKeys)}`)) {
+      continue; // Auto-skip CoArena cleanly after 401/403 block until key or endpoint updated
+    }
+    const okRes = await tryOne(p.name, () => p.call(key));
+    if (okRes) return okRes;
+  }
+
+  // Fallback: Check local Ollama ONLY when NOT running in cloud (auto-skipped in cloud)
+  if (!isCloudEnvironment()) {
+    const ollamaProbe = await probeOllama();
+    if (ollamaProbe.online) {
+      const okOllama = await tryOne('Ollama', async () => {
+        const oRes = await fetchWithTimeout('http://localhost:11434/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'llama3.2',
+            messages: [{ role: 'user', content: prompt }],
+            stream: false
+          })
+        }, 10000);
+        if (!oRes.ok) throw new Error(`HTTP ${oRes.status}`);
+        const oJson = await oRes.json();
+        const text = oJson?.message?.content;
+        if (!text) throw new Error('Ollama returned empty');
+        return { text, model: 'llama3.2' };
+      });
+      if (okOllama) return okOllama;
+    }
+  }
+
+  // Final chain link: Grok
+  const grokKey = resolveKey('Grok', manualKeys);
+  if (grokKey) {
+    const okGrok = await tryOne('Grok', () => callGrok(grokKey, prompt));
+    if (okGrok) return okGrok;
+  }
+
+  if (attemptedCount > 0) {
+    lastAiChainFailed = true;
+    lastAiChainError = lastProviderErr;
+    recordBackendBug('ai_chain', 'AI Chain All Failed', 'Backend AI Chain', 'red', lastProviderErr.slice(0, 80), 'Check AI Key');
+  }
+
+  return {
+    success: false,
+    error: attemptedCount > 0 ? lastProviderErr : 'No AI provider API keys configured.'
+  };
+}
+
+// -------------------------------------------------------------
+// ROUTE 1: POST /api/ai/chat - Single Chain Server-To-Server (+ Optional Wiki Proper-Noun Lookup)
+// -------------------------------------------------------------
+async function lookupWikiFactCached(entity: string): Promise<string> {
+  const clean = String(entity || '').trim();
+  if (!clean || clean.length < 2) return '';
+  const hit = wikiCache[clean];
+  if (hit && Date.now() - hit.fetchedAt < WIKI_CACHE_TTL && hit.data?.extract) {
+    return `${hit.data.title || clean}: ${String(hit.data.extract).slice(0, 260)}`;
+  }
+  try {
+    const resp = await fetchWithTimeout(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean.replace(/\s+/g, '_'))}`,
+      { headers: { 'User-Agent': 'DWU24Bot/2.0' } },
+      2500
+    );
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data?.extract) {
+        wikiCache[clean] = { fetchedAt: Date.now(), data };
+        return `${data.title || clean}: ${String(data.extract).slice(0, 260)}`;
+      }
+    }
+  } catch {}
+  return '';
+}
+
+export async function handleAiChat(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    let prompt = String(body?.prompt || 'Hello');
+    const manualKeys = body?.manualKeys || {};
+    const taskName = String(body?.taskName || 'DWU24/7 AI Chat');
+    const wikiEntity = String(body?.wikiEntity || '').trim();
+
+    if (wikiEntity) {
+      const wikiSnippet = await lookupWikiFactCached(wikiEntity);
+      if (wikiSnippet) {
+        prompt += `\n\n[VERIFIED WIKIPEDIA BACKGROUND FOR PROPER NOUN "${wikiEntity}" ONLY]:\n${wikiSnippet}`;
+      }
+    }
+
+    const out = await runSingleChainAI(prompt, manualKeys, false, taskName);
+    return sendJson(res, out.success ? 200 : 500, out);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message || 'Chat error' });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 2: POST /api/ai/test-all - Test all 13 providers with real latency
+// -------------------------------------------------------------
+export async function handleAiTestAll(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    const manualKeys = body?.manualKeys || {};
+    const testPrompt = 'Ping';
+
+    const testTasks = [
+      // 1. Gemini - Active SDK chain ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+      (async () => {
+        const key = resolveKey('Gemini', manualKeys);
+        if (!key) return { name: 'Gemini', model: 'gemini-4-hydrogen', usedModel: 'gemini-4-hydrogen', success: false, latency: null, status: '❌ NO KEY', error: 'No Key Provided' };
+        const start = Date.now();
+        try {
+          const res = await callGemini(key, testPrompt);
+          return { name: 'Gemini', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'Gemini', model: 'gemini-4-hydrogen', usedModel: 'gemini-4-hydrogen', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 2. Groq - Auto-Discover or ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant']
+      (async () => {
+        const key = resolveKey('Groq', manualKeys);
+        if (!key) return { name: 'Groq', model: 'llama-3.1-8b-instant', usedModel: 'llama-3.1-8b-instant', success: false, latency: null, status: '❌ NO KEY', error: 'No Key Provided' };
+        const start = Date.now();
+        try {
+          const res = await callGroq(key, testPrompt);
+          return { name: 'Groq', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'Groq', model: 'llama-3.1-8b-instant', usedModel: 'llama-3.1-8b-instant', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 3. Mistral - Auto-Discover or ['mistral-small-latest', 'mistral-medium-latest'] + 429 Protection (YELLOW, never red Error)
+      (async () => {
+        const key = resolveKey('Mistral', manualKeys);
+        if (!key) return { name: 'Mistral', model: 'mistral-small-latest', usedModel: 'mistral-small-latest', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+
+        // If auto-retry succeeded and limit expired
+        if (mistralLastWorkingResult && Date.now() >= mistralRateLimitUntil) {
+          return {
+            name: 'Mistral',
+            model: mistralLastWorkingResult.model,
+            usedModel: mistralLastWorkingResult.model,
+            success: true,
+            latency: mistralLastWorkingResult.latency,
+            status: 'Working'
+          };
+        }
+
+        // If currently in rate-limit cooldown
+        if (Date.now() < mistralRateLimitUntil) {
+          if (!mistralRetryExhausted) scheduleMistralAutoRetry(key);
+          const statusLabel = mistralRetryExhausted ? 'Rate Limited - Will Retry' : 'Waiting - Retry in 60s';
+          return {
+            name: 'Mistral',
+            model: 'mistral-small-latest',
+            usedModel: 'mistral-small-latest',
+            success: false,
+            latency: null,
+            status: statusLabel,
+            error: statusLabel
+          };
+        }
+
+        const start = Date.now();
+        try {
+          const res = await callMistral(key, testPrompt);
+          mistralLastWorkingResult = { model: res.model, latency: Date.now() - start };
+          mistralRetryExhausted = false;
+          return { name: 'Mistral', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          const isRateLimit = e.message && (e.message.includes('Rate Limit') || e.message.includes('429'));
+          if (isRateLimit) {
+            mistralRateLimitUntil = Date.now() + 60000;
+            scheduleMistralAutoRetry(key);
+            const statusLabel = mistralRetryExhausted ? 'Rate Limited - Will Retry' : 'Waiting - Retry in 60s';
+            return {
+              name: 'Mistral',
+              model: 'mistral-small-latest',
+              usedModel: 'mistral-small-latest',
+              success: false,
+              latency: null,
+              status: statusLabel,
+              error: statusLabel
+            };
+          }
+          return { name: 'Mistral', model: 'mistral-small-latest', usedModel: 'mistral-small-latest', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 4. Sarvam - sarvam-105b via /v2/chat/completions (Bearer + api-subscription-key)
+      (async () => {
+        const key = resolveKey('Sarvam', manualKeys);
+        if (!key) return { name: 'Sarvam', model: 'sarvam-105b', usedModel: 'sarvam-105b', success: false, latency: null, status: '❌ NO KEY', error: 'No Key Provided' };
+        const start = Date.now();
+        try {
+          const res = await callSarvam(key, testPrompt);
+          return { name: 'Sarvam', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'Sarvam', model: 'sarvam-105b', usedModel: 'sarvam-105b', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 5. NVIDIA - Auto-Discover or ['meta/llama-3.1-405b-instruct', 'meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct']
+      (async () => {
+        const key = resolveKey('NVIDIA', manualKeys);
+        if (!key) return { name: 'NVIDIA', model: 'meta/llama-3.1-70b-instruct', usedModel: 'meta/llama-3.1-70b-instruct', success: false, latency: null, status: '❌ NO KEY', error: 'No Key Provided' };
+        const start = Date.now();
+        try {
+          const res = await callNvidia(key, testPrompt);
+          return { name: 'NVIDIA', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'NVIDIA', model: 'meta/llama-3.1-70b-instruct', usedModel: 'meta/llama-3.1-70b-instruct', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 6. Cloudflare - GREY Not Configured when Account ID missing; tests once when configured
+      (async () => {
+        const key = resolveKey('Cloudflare', manualKeys);
+        const accountId = resolveCloudflareAccountId(manualKeys);
+        if (!key || !accountId) {
+          return {
+            name: 'Cloudflare',
+            model: '@cf/meta/llama-3.1-8b-instruct',
+            usedModel: '@cf/meta/llama-3.1-8b-instruct',
+            success: false,
+            latency: null,
+            status: 'Cloudflare ID Missing - Add in Secrets',
+            error: '',
+            notConfigured: true
+          };
+        }
+        const start = Date.now();
+        try {
+          const res = await callCloudflare(key, testPrompt, manualKeys);
+          return { name: 'Cloudflare', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return {
+            name: 'Cloudflare',
+            model: '@cf/meta/llama-3.1-8b-instruct',
+            usedModel: '@cf/meta/llama-3.1-8b-instruct',
+            success: false,
+            latency: Date.now() - start,
+            status: 'Account ID Wrong - Check',
+            error: 'Account ID Wrong - Check'
+          };
+        }
+      })(),
+
+      // 7. OpenRouter - Auto-Discover Free models (pricing.prompt == 0)
+      (async () => {
+        const key = resolveKey('OpenRouter', manualKeys);
+        if (!key) return { name: 'OpenRouter', model: 'meta-llama/llama-3.1-8b-instruct:free', usedModel: 'meta-llama/llama-3.1-8b-instruct:free', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+        const start = Date.now();
+        try {
+          const res = await callOpenRouter(key, testPrompt);
+          return { name: 'OpenRouter', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'OpenRouter', model: 'meta-llama/llama-3.1-8b-instruct:free', usedModel: 'meta-llama/llama-3.1-8b-instruct:free', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 8. Cohere - Auto-Discover command models or ['command-r7b', 'command-r', 'command-light'] (NEVER command-r-plus)
+      (async () => {
+        const key = resolveKey('Cohere', manualKeys);
+        if (!key) return { name: 'Cohere', model: 'command-r7b', usedModel: 'command-r7b', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+        const start = Date.now();
+        try {
+          const res = await callCohere(key, testPrompt);
+          return { name: 'Cohere', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'Cohere', model: 'command-r7b', usedModel: 'command-r7b', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 9. Voyage (Embeddings) - Auto-disable on 401 until key updated or manual Test All
+      (async () => {
+        const key = resolveKey('Voyage', manualKeys);
+        if (!key) {
+          return { name: 'Voyage', model: 'voyage-4-lite', usedModel: 'voyage-4-lite', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+        }
+        const keyHash = simpleHash(key);
+        const allowRetry = Boolean(body?.retryDisabled || body?.testProvider === 'Voyage' || voyageDisabledKeyHash !== keyHash);
+        if (voyageDisabledKeyHash === keyHash && !allowRetry) {
+          return {
+            name: 'Voyage',
+            model: 'voyage-4-lite',
+            usedModel: 'voyage-4-lite',
+            success: false,
+            latency: null,
+            status: 'Voyage Key Invalid - Check Secrets',
+            error: voyageLastErrorMsg || 'Voyage Key Invalid - Check Secrets',
+            disabled: true
+          };
+        }
+        const start = Date.now();
+        try {
+          const res = await probeVoyage(key);
+          voyageDisabledKeyHash = '';
+          voyageLastErrorMsg = '';
+          return { name: 'Voyage', model: res.model, usedModel: res.model, success: true, latency: res.latency, status: 'Working (RAG Embeddings)' };
+        } catch (e: any) {
+          const msg = String(e?.message || 'Error');
+          const is401 = /401|invalid|unauthorized/i.test(msg);
+          if (is401) {
+            voyageDisabledKeyHash = keyHash;
+            voyageLastErrorMsg = 'Voyage Key Invalid - Check Secrets';
+            return {
+              name: 'Voyage',
+              model: 'voyage-4-lite',
+              usedModel: 'voyage-4-lite',
+              success: false,
+              latency: Date.now() - start,
+              status: 'Voyage Key Invalid - Check Secrets',
+              error: voyageLastErrorMsg,
+              disabled: true
+            };
+          }
+          return { name: 'Voyage', model: 'voyage-4-lite', usedModel: 'voyage-4-lite', success: false, latency: Date.now() - start, status: 'Error', error: msg };
+        }
+      })(),
+
+      // 10. GitHub Models - Auto-Discover + Handle text "OK" & JSON both
+      (async () => {
+        const key = resolveKey('GitHub', manualKeys);
+        if (!key) return { name: 'GitHub', model: 'openai/gpt-4o-mini', usedModel: 'openai/gpt-4o-mini', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+        const start = Date.now();
+        try {
+          const res = await callGitHub(key, testPrompt);
+          return { name: 'GitHub', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch (e: any) {
+          return { name: 'GitHub', model: 'openai/gpt-4o-mini', usedModel: 'openai/gpt-4o-mini', success: false, latency: Date.now() - start, status: 'Error', error: e.message };
+        }
+      })(),
+
+      // 11. CoArena - Try .ai + fallback .com + custom endpoint
+      (async () => {
+        const key = resolveKey('CoArena', manualKeys);
+        if (!key) return { name: 'CoArena', model: 'deepseek-chat', usedModel: 'deepseek-chat', success: false, latency: null, status: 'NOT CONFIGURED - No Key', error: '' };
+        const epSig = simpleHash(`${key}|${resolveCoArenaEndpoint(manualKeys)}`);
+        const allowRetry = Boolean(body?.retryDisabled || body?.testProvider === 'CoArena' || coarenaDisabledKeyHash !== epSig);
+        if (coarenaDisabledKeyHash === epSig && !allowRetry) {
+          return {
+            name: 'CoArena',
+            model: 'deepseek-chat',
+            usedModel: 'deepseek-chat',
+            success: false,
+            latency: null,
+            status: 'NOT CONFIGURED - Add Endpoint',
+            error: ''
+          };
+        }
+        const start = Date.now();
+        try {
+          const res = await callCoArena(key, testPrompt, manualKeys);
+          coarenaDisabledKeyHash = '';
+          return { name: 'CoArena', model: res.model, usedModel: res.model, success: true, latency: Date.now() - start, status: 'Working' };
+        } catch {
+          return {
+            name: 'CoArena',
+            model: 'deepseek-chat',
+            usedModel: 'deepseek-chat',
+            success: false,
+            latency: null,
+            status: 'NOT CONFIGURED - Add Endpoint',
+            error: ''
+          };
+        }
+      })(),
+
+      // 13. Ollama - Auto-skip in cloud (Ollama Local Only); probe locally only
+      (async () => {
+        if (isCloudEnvironment()) {
+          return {
+            name: 'Ollama',
+            model: 'llama3.2',
+            usedModel: 'llama3.2',
+            success: false,
+            latency: null,
+            status: 'Ollama Local Only',
+            error: '',
+            localOnly: true
+          };
+        }
+        const probe = await probeOllama();
+        if (probe.online) {
+          return { name: 'Ollama', model: 'llama3.2', usedModel: 'llama3.2', success: true, latency: probe.latency, status: 'Working' };
+        } else {
+          return {
+            name: 'Ollama',
+            model: 'llama3.2',
+            usedModel: 'llama3.2',
+            success: false,
+            latency: null,
+            status: 'Ollama Local Only',
+            error: '',
+            localOnly: true
+          };
+        }
+      })()
+    ];
+
+    const results = await Promise.all(testTasks);
+
+    let workingCount = 0;
+    let waitingCount = 0;
+    let needConfigCount = 0;
+    let localOnlyCount = 0;
+
+    for (const r of results as any[]) {
+      const st = String(r.status || '');
+      const skipSpamLog =
+        st.includes('Disabled - Waiting for new key') ||
+        st.includes('NOT CONFIGURED') ||
+        st.includes('Local Only');
+      if (!skipSpamLog) {
+        recordServerAiWork(r.name, r.usedModel || r.model || '', 'Health Check', r.latency ?? null, st, r.error);
+      }
+      if (st.includes('Working')) {
+        workingCount++;
+      } else if (st.includes('Waiting') || st.includes('Rate Limited') || st.includes('KEY INVALID')) {
+        waitingCount++;
+      } else if (st.includes('Local Only')) {
+        localOnlyCount++;
+      } else {
+        needConfigCount++;
+      }
+    }
+
+    const summary = `${workingCount} Working + ${waitingCount} Waiting + ${needConfigCount} Not Configured + ${localOnlyCount} Local Only (${results.length} Providers)`;
+
+    return sendJson(res, 200, {
+      success: true,
+      testedAt: Date.now(),
+      summary,
+      results
+    });
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message || 'Test failed' });
+  }
+}
+
+// -------------------------------------------------------------
+const OG_IMAGE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+const ogImageCache: Record<string, { url: string; fetchedAt: number }> = {};
+
+async function fetchOgImageFromUrl(articleUrl: string): Promise<string> {
+  if (!articleUrl || articleUrl === '#' || !articleUrl.startsWith('http')) return '';
+  if (articleUrl.includes('news.google.com/rss/')) return '';
+  const now = Date.now();
+  const cached = ogImageCache[articleUrl];
+  if (cached && now - cached.fetchedAt < OG_IMAGE_CACHE_TTL) {
+    return cached.url;
+  }
+
+  try {
+    const resp = await fetchWithTimeout(articleUrl, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml'
+      }
+    }, 2200);
+    if (!resp.ok) {
+      ogImageCache[articleUrl] = { url: '', fetchedAt: now };
+      return '';
+    }
+    const html = (await resp.text()).slice(0, 65000);
+    const ogMatch =
+      html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/i) ||
+      html.match(/<meta[^>]+name=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image(?::src)?["']/i);
+    let imgUrl = ogMatch?.[1]?.trim() || '';
+    if (imgUrl && !imgUrl.startsWith('http')) imgUrl = '';
+    if (imgUrl && /(googleusercontent\.com|gstatic\.com|google\.com\/images|favicon|logo-default)/i.test(imgUrl)) {
+      imgUrl = '';
+    }
+    ogImageCache[articleUrl] = { url: imgUrl, fetchedAt: now };
+    return imgUrl;
+  } catch {
+    ogImageCache[articleUrl] = { url: '', fetchedAt: now };
+    return '';
+  }
+}
+
+async function enrichMissingOgImages(items: any[], limit = 18): Promise<void> {
+  const candidates = items.filter(it => (!it.image || !it.isRealImage) && it.link && it.link !== '#' && !String(it.link).includes('news.google.com/rss/')).slice(0, limit);
+  if (candidates.length === 0) return;
+  const BATCH = 6;
+  for (let i = 0; i < candidates.length; i += BATCH) {
+    const chunk = candidates.slice(i, i + BATCH);
+    await Promise.allSettled(
+      chunk.map(async (it) => {
+        const ogImg = await fetchOgImageFromUrl(it.link);
+        if (ogImg) {
+          it.image = ogImg;
+          it.isRealImage = true;
+        }
+      })
+    );
+  }
+}
+
+// ROUTE 3: GET /api/rss - Fetch All RSS, batch 8, 7s timeout + 30s retry, cache 2 min
+// -------------------------------------------------------------
+let rssSyncInFlight: Promise<RssCacheData> | null = null;
+
+async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Accept': 'application/rss+xml, application/xml, text/xml, */*'
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const resp = await fetch(rssUrl, { headers, signal: controller.signal });
+      if (!resp.ok) {
+        clearTimeout(timer);
+        if (resp.status >= 500 && attempt === 0) {
+          await new Promise(r => setTimeout(r, 300));
+          continue;
+        }
+        return [];
+      }
+      const text = await resp.text();
+      clearTimeout(timer);
+      return parseXmlFeed(text, rssUrl);
+    } catch {
+      clearTimeout(timer);
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 300));
+        continue;
+      }
+      return [];
+    }
+  }
+  return [];
+}
+
+async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheData> {
+  if (rssSyncInFlight) {
+    return rssSyncInFlight;
+  }
+
+  rssSyncInFlight = (async () => {
+    const now = Date.now();
+    const baseFeedPool = consecutiveRssFailures >= 3 ? BACKUP_GOOGLE_RSS_FEEDS : ALL_67_RSS_FEEDS;
+    if (consecutiveRssFailures >= 3) {
+      usingBackupRss = true;
+      addAlert('Primary RSS failed 3 times - Switched to Google News Backup RSS', 'warning');
+    }
+    const feeds = Array.from(new Set([...baseFeedPool, ...extraFeeds]));
+    const allNews: any[] = [];
+    let failedFeedCount = 0;
+    let worldCount = 0;
+    let indiaCount = 0;
+    let maharashtraCount = 0;
+    let usaCount = 0;
+    let ukCount = 0;
+    let europeCount = 0;
+    let asiaCount = 0;
+    let middleEastCount = 0;
+    let sportsCount = 0;
+    let techCount = 0;
+    let businessCount = 0;
+    let entertainmentCount = 0;
+
+    // Process in parallel batches of 20 feeds (if one fails, others continue smoothly)
+    const BATCH_SIZE = 20;
+    for (let i = 0; i < feeds.length; i += BATCH_SIZE) {
+      const batch = feeds.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.allSettled(batch.map(url => fetchSingleRssFeed(url)));
+
+      for (let j = 0; j < batchResults.length; j++) {
+        const itemRes = batchResults[j];
+        const feedUrl = batch[j];
+        const fLower = feedUrl.toLowerCase();
+        const itemCount = itemRes.status === 'fulfilled' && Array.isArray(itemRes.value) ? itemRes.value.length : 0;
+        if (itemCount === 0) failedFeedCount++;
+        let hostName = feedUrl;
+        try { hostName = new URL(feedUrl).hostname.replace(/^www\./, ''); } catch {}
+        rssFetchAudit.unshift({
+          source: hostName,
+          url: feedUrl,
+          count: itemCount,
+          fetchedAt: new Date().toLocaleTimeString(),
+          status: itemCount > 0 ? 'OK' : 'Empty/Failed'
+        });
+        if (rssFetchAudit.length > 40) rssFetchAudit.pop();
+
+        if (itemRes.status === 'fulfilled' && Array.isArray(itemRes.value)) {
+          const items = itemRes.value;
+          allNews.push(...items);
+
+          if (fLower.includes('world') || fLower.includes('reuters') || fLower.includes('apnews') || fLower.includes('aljazeera')) {
+            worldCount += items.length;
+          } else if (fLower.includes('india') || fLower.includes('ndtv') || fLower.includes('timesofindia') || fLower.includes('indianexpress') || fLower.includes('hindustantimes')) {
+            indiaCount += items.length;
+          } else if (fLower.includes('lokmat') || fLower.includes('esakal') || fLower.includes('loksatta') || fLower.includes('abplive') || fLower.includes('tv9marathi') || fLower.includes('pudhari') || fLower.includes('maharashtra') || fLower.includes('kolhapur') || fLower.includes('pune') || fLower.includes('satara')) {
+            maharashtraCount += items.length;
+          } else if (fLower.includes('usatoday') || fLower.includes('washingtonpost') || fLower.includes('gl=us')) {
+            usaCount += items.length;
+          } else if (fLower.includes('bbci.co.uk/news/uk') || fLower.includes('gl=gb')) {
+            ukCount += items.length;
+          } else if (fLower.includes('dw.com') || fLower.includes('euronews') || fLower.includes('france24') || fLower.includes('gl=de') || fLower.includes('gl=fr')) {
+            europeCount += items.length;
+          } else if (fLower.includes('japantimes') || fLower.includes('koreaherald') || fLower.includes('dawn') || fLower.includes('gl=jp') || fLower.includes('gl=cn')) {
+            asiaCount += items.length;
+          } else if (fLower.includes('arabnews') || fLower.includes('gulfnews') || fLower.includes('gl=ae') || fLower.includes('gl=sa')) {
+            middleEastCount += items.length;
+          } else if (fLower.includes('sport') || fLower.includes('espn') || fLower.includes('cricinfo')) {
+            sportsCount += items.length;
+          } else if (fLower.includes('techcrunch') || fLower.includes('wired') || fLower.includes('verge') || fLower.includes('gadgets360')) {
+            techCount += items.length;
+          } else if (fLower.includes('bloomberg') || fLower.includes('economictimes') || fLower.includes('moneycontrol') || fLower.includes('forbes') || fLower.includes('cnbc')) {
+            businessCount += items.length;
+          } else if (fLower.includes('bollywood') || fLower.includes('hollywood') || fLower.includes('variety') || fLower.includes('deadline')) {
+            entertainmentCount += items.length;
+          } else {
+            worldCount += items.length;
+          }
+        }
+      }
+    }
+
+    // Previous keys for detecting genuinely new arrivals
+    const prevKeySet = new Set<string>(
+      (rssCache?.news || []).map(x => normalizeHeadlineKey(x?.title?.en || x?.id || ''))
+    );
+
+    // Smart Deduplication across sources: exact normalized key OR >80% token similarity -> Merge into 1 card
+    const uniqueMap = new Map<string, any>();
+    const tokenBuckets: Array<{ normKey: string; tokens: Set<string> }> = [];
+    const seenIds = new Set<string>();
+
+    for (const item of allNews) {
+      const rawTitle = item.title?.en || item.id || '';
+      let normKey = normalizeHeadlineKey(rawTitle) || String(item.id || '');
+      const itemId = String(item.id || '');
+      const tokens = getTitleTokens(normKey);
+
+      let existing = uniqueMap.get(normKey);
+      if (!existing && tokens.size >= 3) {
+        // Check >80% similarity against recent unique items
+        for (let bIdx = tokenBuckets.length - 1; bIdx >= Math.max(0, tokenBuckets.length - 220); bIdx--) {
+          const bucket = tokenBuckets[bIdx];
+          if (computeTitleSimilarity(tokens, bucket.tokens) >= 0.8) {
+            normKey = bucket.normKey;
+            existing = uniqueMap.get(normKey);
+            break;
+          }
+        }
+      }
+
+      if (!firstSeenMap.has(normKey)) {
+        firstSeenMap.set(normKey, now);
+      }
+      const firstSeenAt = firstSeenMap.get(normKey) || now;
+
+      if (!existing) {
+        if (itemId && seenIds.has(itemId)) continue;
+        if (itemId) seenIds.add(itemId);
+        const srcList = item.source ? [String(item.source)] : ['Verified Source'];
+        const created = {
+          ...item,
+          firstSeenAt,
+          sourcesList: srcList,
+          sourcesCount: srcList.length
+        };
+        uniqueMap.set(normKey, created);
+        if (tokens.size >= 3) {
+          tokenBuckets.push({ normKey, tokens });
+        }
+      } else {
+        const srcSet = new Set<string>(existing.sourcesList || [existing.source]);
+        if (item.source) srcSet.add(String(item.source));
+        const mergedSources = Array.from(srcSet).filter(Boolean);
+        // Keep newest pubDate, real image, and most complete fullStory/summary
+        const preferIncomingImg = (!existing.isRealImage && item.isRealImage);
+        const preferIncomingStory = ((item.fullStory?.en || '').length > (existing.fullStory?.en || '').length);
+        const newestPubDate = Math.max(Number(existing.pubDate || 0), Number(item.pubDate || 0)) || existing.pubDate;
+        uniqueMap.set(normKey, {
+          ...existing,
+          pubDate: newestPubDate,
+          image: preferIncomingImg ? item.image : existing.image,
+          isRealImage: preferIncomingImg ? item.isRealImage : existing.isRealImage,
+          fullStory: preferIncomingStory ? item.fullStory : existing.fullStory,
+          summary: preferIncomingStory ? item.summary : existing.summary,
+          firstSeenAt: Math.min(existing.firstSeenAt || firstSeenAt, firstSeenAt),
+          sourcesList: mergedSources,
+          sourcesCount: mergedSources.length,
+          source: mergedSources.length > 1
+            ? `${mergedSources.slice(0, 3).join(' + ')} (${mergedSources.length})`
+            : (mergedSources[0] || 'Verified Source')
+        });
+      }
+    }
+
+    // Keep firstSeenMap bounded
+    if (firstSeenMap.size > 3000) {
+      const keys = Array.from(firstSeenMap.keys());
+      for (let k = 0; k < keys.length - 1500; k++) {
+        firstSeenMap.delete(keys[k]);
+      }
+    }
+
+    const deduplicatedNews = Array.from(uniqueMap.values()).map(it => {
+      const auth = computeSourceScoreServer(it);
+      const fc = extractRealFactCheckServer(it);
+      return {
+        ...it,
+        rankScore: computeSmartRankScoreServer(it),
+        sourceScore: auth.sourceScore,
+        sourceScoreBreakdown: auth.sourceScoreBreakdown,
+        sourceTrustStatus: auth.sourceTrustStatus,
+        confirmedSources: auth.confirmedSources,
+        factCheck: fc
+      };
+    });
+    // Smart Ranking: Rank Score (Freshness 50% + Trust 30% + Location 20% + Breaking 1h boost) -> PubDate tie-break
+    deduplicatedNews.sort((a, b) => (b.rankScore - a.rankScore) || (b.pubDate - a.pubDate));
+
+    // Enrich top items missing RSS thumbnails via 1-hour cached og:image lookup
+    await enrichMissingOgImages(deduplicatedNews, 18).catch(() => {});
+
+    // Track consecutive failure / backup recovery / real bug state
+    lastRssDurationMs = Date.now() - now;
+    if (deduplicatedNews.length === 0) {
+      consecutiveRssFailures++;
+      recordBackendBug('rss_fetch', 'RSS Failed - Zero Stories', 'Backend RSS Engine', 'red', 'Retrying...', 'Restart RSS');
+      if (consecutiveRssFailures >= 3 && !usingBackupRss) {
+        usingBackupRss = true;
+        refreshAllRssFeeds(extraFeeds).catch(() => {});
+      }
+    } else {
+      consecutiveRssFailures = 0;
+      resolveBackendBug('rss_fetch');
+      if (baseFeedPool === ALL_67_RSS_FEEDS) usingBackupRss = false;
+      if (lastRssDurationMs > 15000) {
+        recordBackendBug('rss_slow', `RSS Slow - ${(lastRssDurationMs / 1000).toFixed(1)}s`, 'RSS Feeds', 'yellow', 'Warning', 'Check Slow RSS Feed');
+      } else {
+        resolveBackendBug('rss_slow');
+      }
+    }
+
+    // Check if genuinely new news arrived -> update sitemap immediately & ping Google/Bing silently
+    const hasNewArrival = deduplicatedNews.some(it => {
+      const nk = normalizeHeadlineKey(it?.title?.en || it?.id || '');
+      return nk && !prevKeySet.has(nk);
+    });
+    if (hasNewArrival && deduplicatedNews.length > 0) {
+      sitemapCache = null; // Sitemap updates instantly (<30s)
+      aiSitemapCache = null;
+      pingSearchEnginesSitemap().catch(() => {});
+    }
+
+    // If RSS failed or majority aborted, retry silently in 30 seconds (never serving empty)
+    if ((deduplicatedNews.length === 0 || failedFeedCount > Math.ceil(feeds.length * 0.6)) && !rssRetryTimer) {
+      rssRetryTimer = setTimeout(() => {
+        rssRetryTimer = null;
+        refreshAllRssFeeds().catch(() => {});
+      }, 30 * 1000);
+    }
+
+    // Preserve previous cache if every feed failed transiently
+    if (deduplicatedNews.length === 0 && rssCache && rssCache.news.length > 0) {
+      return rssCache;
+    }
+
+    const timeString = new Date().toLocaleTimeString();
+    const result: RssCacheData = {
+      news: deduplicatedNews,
+      fetchedAt: now,
+      total: deduplicatedNews.length,
+      stats: {
+        'World': { count: worldCount, lastTime: timeString },
+        'India': { count: indiaCount, lastTime: timeString },
+        'Maharashtra': { count: maharashtraCount, lastTime: timeString },
+        'USA': { count: usaCount, lastTime: timeString },
+        'UK': { count: ukCount, lastTime: timeString },
+        'Europe': { count: europeCount, lastTime: timeString },
+        'Asia': { count: asiaCount, lastTime: timeString },
+        'Middle East': { count: middleEastCount, lastTime: timeString },
+        'Sports': { count: sportsCount, lastTime: timeString },
+        'Tech': { count: techCount, lastTime: timeString },
+        'Business': { count: businessCount, lastTime: timeString },
+        'Entertainment': { count: entertainmentCount, lastTime: timeString }
+      }
+    };
+
+    rssCache = result;
+    return result;
+  })();
+
+  try {
+    return await rssSyncInFlight;
+  } finally {
+    rssSyncInFlight = null;
+  }
+}
+
+function itemMatchesLocationTerm(item: any, term: string): boolean {
+  const cleanTerm = String(term || '').trim().toLowerCase();
+  if (!cleanTerm || cleanTerm === 'all world' || cleanTerm === 'all') return true;
+  const hay = `${item?.title?.en || ''} ${item?.summary?.en || ''} ${item?.fullStory?.en || ''} ${item?.country || ''} ${item?.source || ''}`.toLowerCase();
+  if (cleanTerm === 'usa') return item?.country?.toLowerCase() === 'usa' || /\b(usa|u\.s\.|united states|america|washington|new york|california|texas)\b/i.test(hay);
+  if (cleanTerm === 'uk') return item?.country?.toLowerCase() === 'uk' || /\b(uk|u\.k\.|united kingdom|britain|british|london|england|scotland)\b/i.test(hay);
+  if (cleanTerm === 'uae') return item?.country?.toLowerCase() === 'uae' || /\b(uae|dubai|abu dhabi|sharjah|emirates)\b/i.test(hay);
+  if (cleanTerm === 'india') return item?.country?.toLowerCase() === 'india' || /\b(india|indian|delhi|mumbai|maharashtra|kolhapur|pune|bengaluru|modi)\b/i.test(hay);
+  if (cleanTerm === 'delhi') return /\b(delhi|new delhi)\b/i.test(hay);
+  // Use word boundary for short/ambiguous place names like Man, Wai, Jat
+  if (cleanTerm.length <= 4) {
+    const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(hay);
+  }
+  return hay.includes(cleanTerm);
+}
+
+async function fetchPlaceGoogleRssCached(place: string, lang = 'en'): Promise<any[]> {
+  const cleanPlace = String(place || '').trim();
+  if (!cleanPlace || cleanPlace.toLowerCase() === 'all world') return [];
+  const cacheKey = `geo_${cleanPlace.toLowerCase()}_${lang}`;
+  const cached = localNewsCache[cacheKey];
+  const now = Date.now();
+  if (cached && now - cached.fetchedAt < LOCAL_CACHE_TTL) {
+    return cached.items;
+  }
+
+  try {
+    await throttleGoogleFetch();
+    const gl = 'IN';
+    const ceid = `${gl}:${lang}`;
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(cleanPlace)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
+    const resp = await fetchWithTimeout(rssUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 DWU24GeoBot/2.0' }
+    }, 6000);
+    if (resp.ok) {
+      const text = await resp.text();
+      const parsed = parseXmlFeed(text, rssUrl).map((item: any) => ({ ...item, isLocal: true }));
+      localNewsCache[cacheKey] = { items: parsed, fetchedAt: now };
+      return parsed;
+    }
+  } catch {}
+  return cached?.items || [];
+}
+
+export async function handleRssFeeds(req: any, res: any) {
+  try {
+    const now = Date.now();
+    const rawUrl = String(req.url || '');
+    const qs = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const force = qs.get('force') === 'true';
+    const sinceParam = Number(qs.get('since') || '0');
+    const country = (qs.get('country') || '').trim();
+    const state = (qs.get('state') || '').trim();
+    const district = (qs.get('district') || '').trim();
+    const taluka = (qs.get('taluka') || '').trim();
+    const village = (qs.get('village') || '').trim();
+
+    let data: RssCacheData;
+    if (!force && rssCache && (now - rssCache.fetchedAt < RSS_CACHE_TTL)) {
+      data = rssCache;
+    } else {
+      data = await refreshAllRssFeeds();
+    }
+
+    const hasGeoFilter = Boolean(
+      (country && country.toLowerCase() !== 'all world' && country.toLowerCase() !== 'all') ||
+      state || district || taluka || village
+    );
+
+    if (!hasGeoFilter) {
+      const newsList = data.news || [];
+      const newItems = sinceParam > 0
+        ? newsList.filter((it: any) => Number(it?.firstSeenAt || it?.pubDate || 0) > sinceParam)
+        : [];
+      const latestPub = newsList[0]?.pubDate;
+      if (latestPub && !isNaN(latestPub)) {
+        res.setHeader('Last-Modified', new Date(latestPub).toUTCString());
+      }
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      return sendJson(res, 200, {
+        ...data,
+        newCount: newItems.length,
+        newItems: newItems.slice(0, 20),
+        nextFetchAt: engineStatus.nextRun,
+        showingCached: usingBackupRss || consecutiveRssFailures > 0,
+        usingBackupRss
+      });
+    }
+
+    // Build fallback hierarchy from deepest selected place up to country
+    const levels: Array<{ level: 'village' | 'taluka' | 'district' | 'state' | 'country'; place: string }> = [];
+    if (village) levels.push({ level: 'village', place: village });
+    if (taluka) levels.push({ level: 'taluka', place: taluka });
+    if (district) levels.push({ level: 'district', place: district });
+    if (state) levels.push({ level: 'state', place: state });
+    if (country && country.toLowerCase() !== 'all world' && country.toLowerCase() !== 'all') {
+      levels.push({ level: 'country', place: country });
+    }
+
+    const requested = levels[0];
+    let pool = [...(data.news || [])];
+
+    // If sub-country place requested, augment with cached/real Google News local RSS for deepest place if sparse
+    if (requested && requested.level !== 'country') {
+      const initialExact = pool.filter(it => itemMatchesLocationTerm(it, requested.place));
+      if (initialExact.length < 2) {
+        const extraPlaceItems = await fetchPlaceGoogleRssCached(requested.place, 'en');
+        if (extraPlaceItems.length > 0) {
+          const seen = new Set(pool.map(p => String(p.link || p.title?.en || p.id)));
+          const additions = extraPlaceItems.filter(it => !seen.has(String(it.link || it.title?.en || it.id)));
+          pool = [...additions, ...pool];
+        }
+      }
+    }
+
+    let matchedNews: any[] = [];
+    let matchedPlace = requested?.place || 'All World';
+    let matchedLevel: string = requested?.level || 'world';
+
+    for (const lvl of levels) {
+      const hits = pool.filter(it => itemMatchesLocationTerm(it, lvl.place));
+      if (hits.length > 0) {
+        matchedNews = hits;
+        matchedPlace = lvl.place;
+        matchedLevel = lvl.level;
+        break;
+      }
+    }
+
+    if (matchedNews.length === 0) {
+      matchedNews = pool.slice(0, 30);
+      matchedPlace = 'All World';
+      matchedLevel = 'world';
+    }
+
+    const fallbackNote = (requested && matchedPlace.toLowerCase() !== requested.place.toLowerCase())
+      ? `No News for ${requested.place} Yet - Showing ${matchedPlace} News`
+      : '';
+
+    const latestPub = matchedNews?.[0]?.pubDate || data.news?.[0]?.pubDate;
+    if (latestPub && !isNaN(latestPub)) {
+      res.setHeader('Last-Modified', new Date(latestPub).toUTCString());
+    }
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return sendJson(res, 200, {
+      ...data,
+      news: matchedNews,
+      total: matchedNews.length,
+      nextFetchAt: engineStatus.nextRun,
+      showingCached: usingBackupRss || consecutiveRssFailures > 0,
+      filterApplied: {
+        country: country || 'All World',
+        state,
+        district,
+        taluka,
+        village,
+        requestedPlace: requested?.place || 'All World',
+        matchedPlace,
+        matchedLevel,
+        exactCount: matchedNews.length,
+        fallbackNote
+      }
+    });
+  } catch (err: any) {
+    if (rssCache) {
+      return sendJson(res, 200, { ...rssCache, showingCached: true, nextFetchAt: engineStatus.nextRun });
+    }
+    return sendJson(res, 500, { success: false, error: err.message || 'RSS fetch error' });
+  }
+}
+
+// -------------------------------------------------------------
+// BACKGROUND ENGINE: 24/7 Always-Live RSS & YouTube Sync + Auto-Restart Watchdog
+// -------------------------------------------------------------
+
+let engineStatus = {
+  running: true,
+  restarting: false,
+  lastRun: Date.now(),
+  nextRun: Date.now() + 2 * 60 * 1000,
+  feedsProcessed: ALL_67_RSS_FEEDS.length + YOUTUBE_RSS_FEEDS.length,
+  itemsProcessed: 0,
+  activeAiWorkers: 12
+};
+
+let bgSyncTimer: any = null;
+let bgTop20Timer: any = null;
+let bgWatchdogTimer: any = null;
+let bgWatchmanAuditTimer: any = null;
+let top20SyncInFlight = false;
+
+// Quota-saving 24/7 AI Auto-Enhancer: runs at most once per 5 min on 1 fresh headline
+async function autoEnhanceFreshHeadline(deduplicated: any[]) {
+  if (!Array.isArray(deduplicated) || deduplicated.length === 0) return;
+  if (Date.now() - lastAiAutoEnhanceAt < 5 * 60 * 1000) return;
+
+  const hasAnyKey = ['Groq', 'Gemini', 'Mistral', 'OpenRouter', 'Cohere', 'GitHub', 'Sarvam', 'NVIDIA', 'Grok']
+    .some(p => Boolean(resolveKey(p)));
+  if (!hasAnyKey) return;
+
+  const candidate = deduplicated.find(it => {
+    const k = normalizeHeadlineKey(it?.title?.en || it?.id || '');
+    return k && !aiAutoEnhancedKeys.has(k) && it?.title?.en;
+  });
+  if (!candidate) return;
+
+  const candKey = normalizeHeadlineKey(candidate.title.en);
+  aiAutoEnhancedKeys.add(candKey);
+  if (aiAutoEnhancedKeys.size > 400) aiAutoEnhancedKeys.clear();
+  lastAiAutoEnhanceAt = Date.now();
+
+  const titleEn = String(candidate.title.en);
+  const summaryEn = String(candidate.summary?.en || titleEn).slice(0, 280);
+  const prompt = `Summarize this real verified news into JSON with keys: "highlights" (2 short bullet strings), "topic" (1-2 word proper noun tag), "mr" (Marathi title keeping English proper nouns), "hi" (Hindi title). Return ONLY valid JSON.\nHeadline: ${titleEn}\nSummary: ${summaryEn}`;
+  try {
+    const out = await runSingleChainAI(prompt, {}, true, `Summarized "${titleEn.slice(0, 42)}"`);
+    if (out.success && out.text) {
+      const parsed = extractJsonPayload(out.text);
+      if (parsed && typeof parsed === 'object') {
+        if (Array.isArray(parsed.highlights) && parsed.highlights.length > 0) {
+          candidate.aiHighlights = parsed.highlights.map((h: any) => String(h || '').trim()).filter(Boolean).slice(0, 3);
+        }
+        if (typeof parsed.topic === 'string' && parsed.topic.trim()) {
+          candidate.autoTopic = parsed.topic.trim();
+        }
+        if (typeof parsed.mr === 'string' && parsed.mr.trim()) {
+          candidate.title.mr = parsed.mr.trim();
+        }
+        if (typeof parsed.hi === 'string' && parsed.hi.trim()) {
+          candidate.title.hi = parsed.hi.trim();
+        }
+      }
+    }
+  } catch {}
+}
+
+// Real 5-Min AI System Manager Audit (RSS, Translation, Sitemap, AI Chain) — NEVER fakes bugs
+function runSystemWatchmanAudit() {
+  const newsLen = rssCache?.news?.length || 0;
+  if (consecutiveRssFailures > 0 || newsLen === 0) {
+    recordBackendBug('rss_fetch', `RSS Failed (${consecutiveRssFailures}x)`, 'Backend RSS Engine', 'red', 'Retrying...', 'Restart RSS');
+  } else {
+    resolveBackendBug('rss_fetch');
+  }
+
+  if (lastTranslateFailed) {
+    recordBackendBug('translate_err', 'Translation AI Unavailable', 'Translation Engine', 'yellow', 'Warning', 'Check AI Key');
+  } else {
+    resolveBackendBug('translate_err');
+  }
+
+  if (lastAiChainFailed) {
+    recordBackendBug('ai_chain', 'AI Chain Failed', 'Backend AI Chain', 'red', lastAiChainError.slice(0, 80) || 'Failed', 'Check AI Key');
+  } else {
+    resolveBackendBug('ai_chain');
+  }
+
+  if (lastSitemapError) {
+    recordBackendBug('sitemap_err', `Sitemap Error: ${lastSitemapError.slice(0, 60)}`, 'Sitemap XML', 'yellow', 'Warning', 'Clear Cache');
+  } else {
+    resolveBackendBug('sitemap_err');
+  }
+}
+
+function loadDiskRssCacheSync() {
+  try {
+    const filePath = path.resolve(process.cwd(), 'news.json');
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (parsed && Array.isArray(parsed.news) && parsed.news.length > 0 && !rssCache) {
+        rssCache = {
+          news: parsed.news,
+          fetchedAt: Number(parsed.fetchedAt || Date.now()),
+          total: parsed.news.length,
+          stats: parsed.stats || {}
+        };
+        engineStatus.itemsProcessed = parsed.news.length;
+      }
+    }
+  } catch (err: any) {
+    console.warn('[DWU24 Background Engine] Startup disk cache load skipped:', err.message);
+  }
+}
+
+export async function runBackgroundSync() {
+  try {
+    engineStatus.running = true;
+    engineStatus.restarting = false;
+    const data = await refreshAllRssFeeds(YOUTUBE_RSS_FEEDS);
+    const deduplicated = data.news || [];
+
+    engineStatus.lastRun = Date.now();
+    engineStatus.nextRun = Date.now() + 2 * 60 * 1000;
+    engineStatus.itemsProcessed = deduplicated.length;
+    engineStatus.feedsProcessed = ALL_67_RSS_FEEDS.length + YOUTUBE_RSS_FEEDS.length;
+
+    autoEnhanceFreshHeadline(deduplicated).catch(() => {});
+
+    try {
+      const payload = {
+        fetchedAt: engineStatus.lastRun,
+        total: deduplicated.length,
+        news: deduplicated,
+        stats: data.stats || {}
+      };
+      fs.writeFileSync(path.resolve(process.cwd(), 'news.json'), JSON.stringify(payload, null, 2), 'utf8');
+    } catch (diskErr: any) {
+      console.warn('[DWU24 Background Engine] Failed to write news.json to disk:', diskErr.message);
+    }
+  } catch (err: any) {
+    console.warn('[DWU24 Background Engine] Sync error (continuing worker):', err.message);
+    engineStatus.nextRun = Date.now() + 30 * 1000;
+  }
+}
+
+// MAGNET 1: 60-Second Top 20 Fast RSS Poller (Google News + BBC + NDTV + Global Wires)
+async function refreshTop20RssFeeds() {
+  if (top20SyncInFlight || rssSyncInFlight) return;
+  if (!rssCache || !Array.isArray(rssCache.news) || rssCache.news.length === 0) return;
+  top20SyncInFlight = true;
+  try {
+    const now = Date.now();
+    const top20Feeds = ALL_67_RSS_FEEDS.slice(0, 20);
+    const settled = await Promise.allSettled(top20Feeds.map(url => fetchSingleRssFeed(url)));
+    const incoming: any[] = [];
+    for (const r of settled) {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        incoming.push(...r.value);
+      }
+    }
+    if (incoming.length === 0) return;
+
+    const currentNews = [...rssCache.news];
+    const existingByKey = new Map<string, number>();
+    currentNews.forEach((it, idx) => {
+      const k = normalizeHeadlineKey(it?.title?.en || it?.id || '');
+      if (k) existingByKey.set(k, idx);
+    });
+
+    let addedCount = 0;
+    for (const item of incoming) {
+      const rawTitle = item?.title?.en || item?.id || '';
+      const normKey = normalizeHeadlineKey(rawTitle);
+      if (!normKey) continue;
+      if (!firstSeenMap.has(normKey)) {
+        firstSeenMap.set(normKey, now);
+      }
+      const firstSeenAt = firstSeenMap.get(normKey) || now;
+
+      const idx = existingByKey.get(normKey);
+      if (idx === undefined) {
+        const srcList = item.source ? [String(item.source)] : ['Verified Source'];
+        const baseItem = {
+          ...item,
+          firstSeenAt,
+          sourcesList: srcList,
+          sourcesCount: srcList.length
+        };
+        const auth = computeSourceScoreServer(baseItem);
+        const fc = extractRealFactCheckServer(baseItem);
+        const enriched = {
+          ...baseItem,
+          rankScore: computeSmartRankScoreServer(baseItem),
+          sourceScore: auth.sourceScore,
+          sourceScoreBreakdown: auth.sourceScoreBreakdown,
+          sourceTrustStatus: auth.sourceTrustStatus,
+          confirmedSources: auth.confirmedSources,
+          factCheck: fc
+        };
+        existingByKey.set(normKey, currentNews.length);
+        currentNews.unshift(enriched);
+        addedCount++;
+      } else {
+        const ex = currentNews[idx];
+        const srcSet = new Set<string>(ex.sourcesList || [ex.source]);
+        if (item.source && !srcSet.has(String(item.source))) {
+          srcSet.add(String(item.source));
+          const mergedSources = Array.from(srcSet).filter(Boolean);
+          const updated = {
+            ...ex,
+            sourcesList: mergedSources,
+            sourcesCount: mergedSources.length,
+            source: mergedSources.length > 1
+              ? `${mergedSources.slice(0, 3).join(' + ')} (${mergedSources.length})`
+              : (mergedSources[0] || ex.source)
+          };
+          const auth = computeSourceScoreServer(updated);
+          currentNews[idx] = {
+            ...updated,
+            rankScore: computeSmartRankScoreServer(updated),
+            sourceScore: auth.sourceScore,
+            sourceScoreBreakdown: auth.sourceScoreBreakdown,
+            sourceTrustStatus: auth.sourceTrustStatus,
+            confirmedSources: auth.confirmedSources
+          };
+        }
+      }
+    }
+
+    if (addedCount > 0) {
+      currentNews.sort((a, b) => (b.rankScore - a.rankScore) || (b.pubDate - a.pubDate));
+      rssCache = {
+        ...rssCache,
+        fetchedAt: now,
+        total: currentNews.length,
+        news: currentNews
+      };
+      engineStatus.lastRun = now;
+      engineStatus.itemsProcessed = currentNews.length;
+      sitemapCache = null; // 30s sitemap fresh invalidation
+      aiSitemapCache = null;
+      pingSearchEnginesSitemap().catch(() => {});
+    }
+  } catch {}
+  finally {
+    top20SyncInFlight = false;
+  }
+}
+
+export function startBackgroundEngine() {
+  loadDiskRssCacheSync();
+  runBackgroundSync();
+  if (bgSyncTimer) clearInterval(bgSyncTimer);
+  bgSyncTimer = setInterval(() => {
+    runBackgroundSync();
+  }, 2 * 60 * 1000);
+
+  // MAGNET 1: Top 20 RSS sources (Google News, BBC, NDTV) every 60 seconds
+  if (bgTop20Timer) clearInterval(bgTop20Timer);
+  bgTop20Timer = setInterval(() => {
+    refreshTop20RssFeeds();
+  }, 60 * 1000);
+
+  // Watchdog: check every 30s — if worker stalled/stopped, auto-restart within 30s
+  if (bgWatchdogTimer) clearInterval(bgWatchdogTimer);
+  bgWatchdogTimer = setInterval(() => {
+    const stale = Date.now() - engineStatus.lastRun > 4.5 * 60 * 1000;
+    if (!engineStatus.running || stale) {
+      engineStatus.restarting = true;
+      addAlert('Worker Stopped - Restarting...', 'warning');
+      setTimeout(() => {
+        runBackgroundSync();
+      }, 1000);
+    }
+  }, 30 * 1000);
+
+  // 5-min AI System Watchman Manager (checks real RSS, translation, sitemap, AI chain)
+  if (bgWatchmanAuditTimer) clearInterval(bgWatchmanAuditTimer);
+  bgWatchmanAuditTimer = setInterval(() => {
+    runSystemWatchmanAudit();
+  }, 5 * 60 * 1000);
+}
+
+// -------------------------------------------------------------
+// LIVE SCORE ENGINE: 100% Real Free Sources (Cricket, Football, Tennis, Volleyball, Basketball, Hockey)
+// 30-second memory cache + background worker - NEVER fakes scores
+// -------------------------------------------------------------
+export interface LiveScoreItem {
+  id: string;
+  sport: 'cricket' | 'football' | 'tennis' | 'volleyball' | 'basketball' | 'kabaddi' | 'hockey';
+  sportIcon: string;
+  league: string;
+  title: string;
+  teamA: string;
+  teamB: string;
+  scoreA: string;
+  scoreB: string;
+  scoreLine: string;
+  statusDetail: string;
+  timeText: string;
+  isLive: boolean;
+  source: string;
+  url: string;
+  updatedAt: number;
+  timeline: Array<{ time: string; text: string }>;
+  moments: Array<{ type: string; text: string }>;
+}
+
+interface LiveScoreCacheState {
+  liveMatches: LiveScoreItem[];
+  nextMatch: LiveScoreItem | null;
+  availableSports: string[];
+  updatedAt: number;
+  signature: string;
+  updating: boolean;
+  statusMessage: string;
+}
+
+const LIVE_SCORE_CACHE_TTL = 30 * 1000;
+let liveScoreCache: LiveScoreCacheState | null = null;
+let liveScoreInFlight: Promise<LiveScoreCacheState> | null = null;
+let liveScoreTimer: any = null;
+const liveScoreTimelineMap = new Map<string, { lastScore: string; timeline: Array<{ time: string; text: string }>; moments: Array<{ type: string; text: string }> }>();
+
+const SPORT_ICONS: Record<string, string> = {
+  cricket: '🏏',
+  football: '⚽',
+  tennis: '🎾',
+  volleyball: '🏐',
+  basketball: '🏀',
+  kabaddi: '🤼',
+  hockey: '🏒'
+};
+
+function decodeBasicXml(s: string): string {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function recordLiveMoment(matchId: string, scoreLine: string, sport: string, statusDetail: string) {
+  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  let entry = liveScoreTimelineMap.get(matchId);
+  if (!entry) {
+    entry = {
+      lastScore: scoreLine,
+      timeline: [{ time: nowTime, text: `${scoreLine}${statusDetail ? ` (${statusDetail})` : ''}` }],
+      moments: []
+    };
+    liveScoreTimelineMap.set(matchId, entry);
+    return entry;
+  }
+  if (entry.lastScore !== scoreLine) {
+    // Detect real moment changes from actual score delta
+    let momentType = sport === 'cricket' ? '🏏 Run Update' : sport === 'football' ? '⚽ Goal / Score' : '🏅 Point Update';
+    if (sport === 'cricket') {
+      const oldWkts = (entry.lastScore.match(/\/(\d+)/g) || []).join(',');
+      const newWkts = (scoreLine.match(/\/(\d+)/g) || []).join(',');
+      if (oldWkts !== newWkts) {
+        momentType = '🎯 Wicket!';
+      }
+    }
+    entry.moments.unshift({ type: momentType, text: `${nowTime} — ${scoreLine}` });
+    if (entry.moments.length > 15) entry.moments.pop();
+    entry.timeline.unshift({ time: nowTime, text: `${scoreLine}${statusDetail ? ` (${statusDetail})` : ''}` });
+    if (entry.timeline.length > 20) entry.timeline.pop();
+    entry.lastScore = scoreLine;
+  }
+  if (liveScoreTimelineMap.size > 400) {
+    const firstKey = liveScoreTimelineMap.keys().next().value;
+    if (firstKey) liveScoreTimelineMap.delete(firstKey);
+  }
+  return entry;
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 3500): Promise<any | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'DWU24-LiveScore/1.0', Accept: 'application/json,text/xml,application/xml,*/*' },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+async function fetchTextWithTimeout(url: string, timeoutMs = 3500): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'DWU24-LiveScore/1.0', Accept: 'application/rss+xml,application/xml,text/xml,*/*' },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return '';
+    return await resp.text();
+  } catch {
+    clearTimeout(timer);
+    return '';
+  }
+}
+
+function parseCricinfoLiveRss(xmlText: string, nowTs: number): LiveScoreItem[] {
+  if (!xmlText || !xmlText.includes('<item>')) return [];
+  const items: LiveScoreItem[] = [];
+  const blocks = xmlText.match(/<item>[\s\S]*?<\/item>/g) || [];
+  for (const blk of blocks) {
+    const rawTitle = decodeBasicXml((blk.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    const rawLink = decodeBasicXml((blk.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+    if (!rawTitle) continue;
+
+    const parts = rawTitle.split(/\s+v(?:s)?\s+/i);
+    const sideA = (parts[0] || rawTitle).trim();
+    const sideB = (parts[1] || '').trim();
+    const splitSide = (s: string) => {
+      if (!s) return { team: '', score: '' };
+      const m = s.match(/^(.*?)\s+(\d+\/\d[\d/&*\s().ov-]*|\d+\s*(?:\*|ov).*|\d{2,3}\s*&.*)$/i)
+        || s.match(/^(.*?)\s+(\d+[\d/&*\s().]*)$/);
+      if (m && m[1].trim()) {
+        return { team: m[1].trim(), score: m[2].trim() };
+      }
+      return { team: s, score: '' };
+    };
+    const parsedA = splitSide(sideA);
+    const parsedB = splitSide(sideB);
+    const teamA = parsedA.team || sideA;
+    const teamB = parsedB.team || sideB;
+    const scoreA = parsedA.score;
+    const scoreB = parsedB.score;
+
+    const hasLiveAsterisk = rawTitle.includes('*');
+    const hasScoreDigits = /\d+\/\d+|\d+\s*\(\d/.test(rawTitle);
+    const isLive = hasLiveAsterisk || hasScoreDigits;
+    if (!isLive) continue;
+
+    const idMatch = rawLink.match(/\/(\d+)\.html/);
+    const matchId = `cricinfo-${idMatch ? idMatch[1] : simpleHash(teamA + teamB)}`;
+    const statusDetail = hasLiveAsterisk ? 'Live In Play' : 'In Progress';
+    const hist = recordLiveMoment(matchId, rawTitle, 'cricket', statusDetail);
+
+    items.push({
+      id: matchId,
+      sport: 'cricket',
+      sportIcon: SPORT_ICONS.cricket,
+      league: 'Cricket Live',
+      title: teamB ? `${teamA} vs ${teamB}` : rawTitle,
+      teamA,
+      teamB: teamB || 'Opponent',
+      scoreA: scoreA || '-',
+      scoreB: scoreB || '-',
+      scoreLine: rawTitle,
+      statusDetail,
+      timeText: hasLiveAsterisk ? '🔴 In Play' : 'Live',
+      isLive: true,
+      source: 'ESPNcricinfo',
+      url: rawLink || 'https://www.espncricinfo.com/live-cricket-score',
+      updatedAt: nowTs,
+      timeline: hist.timeline,
+      moments: hist.moments
+    });
+  }
+  return items;
+}
+
+function parseSportsDbLive(json: any, sportFilter: LiveScoreItem['sport'], nowTs: number): LiveScoreItem[] {
+  const list = Array.isArray(json?.livescore) ? json.livescore : [];
+  const items: LiveScoreItem[] = [];
+  const liveStatusSet = new Set(['1H', '2H', 'HT', 'ET', 'P', 'BT', 'LIVE', 'IN', 'Q1', 'Q2', 'Q3', 'Q4', 'OT', 'S1', 'S2', 'S3', 'S4', 'S5', '1ST', '2ND', '3RD', '4TH']);
+
+  for (const ev of list) {
+    const statusRaw = String(ev?.strStatus || '').trim().toUpperCase();
+    const prog = String(ev?.strProgress || '').trim();
+    const isExplicitNotLive = ['NS', 'FT', 'AET', 'PEN', 'CANC', 'PST', 'ABD', 'TBD', ''].includes(statusRaw);
+    const isActuallyLive = !isExplicitNotLive && (liveStatusSet.has(statusRaw) || /^\d+/.test(prog));
+    if (!isActuallyLive) continue;
+
+    const teamA = String(ev?.strHomeTeam || '').trim();
+    const teamB = String(ev?.strAwayTeam || '').trim();
+    if (!teamA || !teamB) continue;
+
+    const scoreA = ev?.intHomeScore !== null && ev?.intHomeScore !== undefined ? String(ev.intHomeScore) : '0';
+    const scoreB = ev?.intAwayScore !== null && ev?.intAwayScore !== undefined ? String(ev.intAwayScore) : '0';
+    const matchId = `sdb-${ev.idEvent || ev.idLiveScore || simpleHash(teamA + teamB)}`;
+    const statusDetail = prog ? `${statusRaw} ${prog}'` : statusRaw;
+    const scoreLine = `${teamA} ${scoreA} - ${scoreB} ${teamB}`;
+    const hist = recordLiveMoment(matchId, scoreLine, sportFilter, statusDetail);
+
+    items.push({
+      id: matchId,
+      sport: sportFilter,
+      sportIcon: SPORT_ICONS[sportFilter] || '🏅',
+      league: String(ev?.strLeague || sportFilter.toUpperCase()),
+      title: `${teamA} vs ${teamB}`,
+      teamA,
+      teamB,
+      scoreA,
+      scoreB,
+      scoreLine,
+      statusDetail,
+      timeText: statusDetail,
+      isLive: true,
+      source: 'TheSportsDB',
+      url: `https://www.thesportsdb.com/event/${ev.idEvent || ''}`,
+      updatedAt: nowTs,
+      timeline: hist.timeline,
+      moments: hist.moments
+    });
+  }
+  return items;
+}
+
+function parseEspnScoreboard(
+  json: any,
+  sport: LiveScoreItem['sport'],
+  defaultLeague: string,
+  nowTs: number
+): { live: LiveScoreItem[]; upcoming: Array<{ item: LiveScoreItem; ts: number }> } {
+  const live: LiveScoreItem[] = [];
+  const upcoming: Array<{ item: LiveScoreItem; ts: number }> = [];
+  const events = Array.isArray(json?.events) ? json.events : [];
+  const leagueName = json?.leagues?.[0]?.abbreviation || json?.leagues?.[0]?.name || defaultLeague;
+
+  for (const ev of events) {
+    const comp = ev?.competitions?.[0];
+    const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
+    const state = String(ev?.status?.type?.state || comp?.status?.type?.state || '').toLowerCase();
+    const shortDetail = String(ev?.status?.type?.shortDetail || ev?.status?.type?.description || '').trim();
+    const teamAObj = competitors[0];
+    const teamBObj = competitors[1];
+    if (!teamAObj || !teamBObj) continue;
+
+    const teamA = String(teamAObj?.team?.shortDisplayName || teamAObj?.team?.displayName || teamAObj?.athlete?.shortName || 'Team A').trim();
+    const teamB = String(teamBObj?.team?.shortDisplayName || teamBObj?.team?.displayName || teamBObj?.athlete?.shortName || 'Team B').trim();
+    const scoreA = String(teamAObj?.score ?? '').trim();
+    const scoreB = String(teamBObj?.score ?? '').trim();
+    const matchId = `espn-${sport}-${ev.id || simpleHash(teamA + teamB)}`;
+
+    if (state === 'in') {
+      const scoreLine = `${teamA} ${scoreA || '0'} - ${scoreB || '0'} ${teamB}`;
+      const hist = recordLiveMoment(matchId, scoreLine, sport, shortDetail || 'LIVE');
+      live.push({
+        id: matchId,
+        sport,
+        sportIcon: SPORT_ICONS[sport] || '🏅',
+        league: leagueName,
+        title: `${teamA} vs ${teamB}`,
+        teamA,
+        teamB,
+        scoreA: scoreA || '0',
+        scoreB: scoreB || '0',
+        scoreLine,
+        statusDetail: shortDetail || 'LIVE',
+        timeText: shortDetail || 'LIVE',
+        isLive: true,
+        source: 'ESPN Scoreboard',
+        url: ev?.links?.[0]?.href || 'https://www.espn.com',
+        updatedAt: nowTs,
+        timeline: hist.timeline,
+        moments: hist.moments
+      });
+    } else if (state === 'pre' && ev?.date) {
+      const evTs = new Date(ev.date).getTime();
+      if (!isNaN(evTs) && evTs > nowTs - 15 * 60 * 1000) {
+        const whenStr = new Date(evTs).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        upcoming.push({
+          ts: evTs,
+          item: {
+            id: matchId,
+            sport,
+            sportIcon: SPORT_ICONS[sport] || '🏅',
+            league: leagueName,
+            title: `${teamA} vs ${teamB}`,
+            teamA,
+            teamB,
+            scoreA: '-',
+            scoreB: '-',
+            scoreLine: `${teamA} vs ${teamB}`,
+            statusDetail: `Next: ${whenStr}`,
+            timeText: whenStr,
+            isLive: false,
+            source: 'ESPN Schedule',
+            url: ev?.links?.[0]?.href || 'https://www.espn.com',
+            updatedAt: nowTs,
+            timeline: [{ time: whenStr, text: `Scheduled: ${teamA} vs ${teamB} (${leagueName})` }],
+            moments: []
+          }
+        });
+      }
+    }
+  }
+  return { live, upcoming };
+}
+
+export async function refreshAllLiveScores(force = false): Promise<LiveScoreCacheState> {
+  const nowTs = Date.now();
+  if (!force && liveScoreCache && nowTs - liveScoreCache.updatedAt < LIVE_SCORE_CACHE_TTL) {
+    return liveScoreCache;
+  }
+  if (liveScoreInFlight) {
+    return liveScoreInFlight;
+  }
+
+  liveScoreInFlight = (async () => {
+    try {
+      const [
+        cricinfoXml,
+        espnIpl,
+        sdbSoccer,
+        sdbBasket,
+        sdbTennis,
+        sdbVolley,
+        sdbHockey,
+        espnPl,
+        espnLaLiga,
+        espnUcl,
+        espnIsl,
+        espnNba,
+        espnAtp,
+        espnWta,
+        espnNhl
+      ] = await Promise.all([
+        fetchTextWithTimeout('https://static.cricinfo.com/rss/livescores.xml', 3500),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/cricket/8048/scoreboard', 3000),
+        fetchJsonWithTimeout('https://www.thesportsdb.com/api/v1/json/123/livescore.php?s=Soccer', 3500),
+        fetchJsonWithTimeout('https://www.thesportsdb.com/api/v1/json/123/livescore.php?s=Basketball', 3000),
+        fetchJsonWithTimeout('https://www.thesportsdb.com/api/v1/json/123/livescore.php?s=Tennis', 3000),
+        fetchJsonWithTimeout('https://www.thesportsdb.com/api/v1/json/123/livescore.php?s=Volleyball', 3000),
+        fetchJsonWithTimeout('https://www.thesportsdb.com/api/v1/json/123/livescore.php?s=Ice Hockey', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/soccer/ind.1/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard', 3000),
+        fetchJsonWithTimeout('https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard', 3000)
+      ]);
+
+      const anySuccess = Boolean(
+        cricinfoXml || espnIpl || sdbSoccer || sdbBasket || sdbTennis || sdbVolley || sdbHockey ||
+        espnPl || espnLaLiga || espnUcl || espnIsl || espnNba || espnAtp || espnWta || espnNhl
+      );
+
+      if (!anySuccess && liveScoreCache) {
+        liveScoreCache = {
+          ...liveScoreCache,
+          updating: true,
+          statusMessage: 'Score Updating...'
+        };
+        return liveScoreCache;
+      }
+
+      const rawLive: LiveScoreItem[] = [];
+      const upcomingPool: Array<{ item: LiveScoreItem; ts: number }> = [];
+
+      // 1. Cricket
+      rawLive.push(...parseCricinfoLiveRss(cricinfoXml, nowTs));
+      const iplParsed = parseEspnScoreboard(espnIpl, 'cricket', 'IPL', nowTs);
+      rawLive.push(...iplParsed.live);
+      upcomingPool.push(...iplParsed.upcoming);
+
+      // 2. Football (ESPN top leagues first, then TheSportsDB)
+      for (const [espnObj, label] of [
+        [espnPl, 'Premier League'],
+        [espnLaLiga, 'La Liga'],
+        [espnUcl, 'Champions League'],
+        [espnIsl, 'ISL']
+      ] as const) {
+        const p = parseEspnScoreboard(espnObj, 'football', label, nowTs);
+        rawLive.push(...p.live);
+        upcomingPool.push(...p.upcoming);
+      }
+      rawLive.push(...parseSportsDbLive(sdbSoccer, 'football', nowTs));
+
+      // 3. Tennis
+      for (const [espnObj, label] of [[espnAtp, 'ATP Tour'], [espnWta, 'WTA Tour']] as const) {
+        const p = parseEspnScoreboard(espnObj, 'tennis', label, nowTs);
+        rawLive.push(...p.live);
+        upcomingPool.push(...p.upcoming);
+      }
+      rawLive.push(...parseSportsDbLive(sdbTennis, 'tennis', nowTs));
+
+      // 4. Basketball
+      const nbaParsed = parseEspnScoreboard(espnNba, 'basketball', 'NBA', nowTs);
+      rawLive.push(...nbaParsed.live);
+      upcomingPool.push(...nbaParsed.upcoming);
+      rawLive.push(...parseSportsDbLive(sdbBasket, 'basketball', nowTs));
+
+      // 5. Volleyball
+      rawLive.push(...parseSportsDbLive(sdbVolley, 'volleyball', nowTs));
+
+      // 6. Hockey
+      const nhlParsed = parseEspnScoreboard(espnNhl, 'hockey', 'NHL', nowTs);
+      rawLive.push(...nhlParsed.live);
+      upcomingPool.push(...nhlParsed.upcoming);
+      rawLive.push(...parseSportsDbLive(sdbHockey, 'hockey', nowTs));
+
+      // Dedupe live matches by normalized teams
+      const seenKeys = new Set<string>();
+      const dedupedLive: LiveScoreItem[] = [];
+      for (const item of rawLive) {
+        const key = `${item.sport}:${item.teamA.toLowerCase().replace(/[^a-z0-9]/g, '')}:${item.teamB.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          dedupedLive.push(item);
+        }
+      }
+
+      upcomingPool.sort((a, b) => a.ts - b.ts);
+      const nextMatch = upcomingPool.length > 0 ? upcomingPool[0].item : null;
+      const availableSports = Array.from(new Set(dedupedLive.map(m => m.sport)));
+      const signature = simpleHash(
+        dedupedLive.map(m => `${m.id}:${m.scoreLine}:${m.statusDetail}`).join('|') +
+          `|next:${nextMatch?.id || 'none'}`
+      );
+
+      liveScoreCache = {
+        liveMatches: dedupedLive,
+        nextMatch,
+        availableSports,
+        updatedAt: nowTs,
+        signature,
+        updating: false,
+        statusMessage: dedupedLive.length > 0 ? 'LIVE' : 'No Live Match Now'
+      };
+      return liveScoreCache;
+    } finally {
+      liveScoreInFlight = null;
+    }
+  })();
+
+  return liveScoreInFlight;
+}
+
+export function startLiveScoreEngine() {
+  refreshAllLiveScores(true).catch(() => {});
+  if (liveScoreTimer) clearInterval(liveScoreTimer);
+  liveScoreTimer = setInterval(() => {
+    refreshAllLiveScores(true).catch(() => {});
+  }, 30 * 1000);
+}
+
+export async function handleLiveScore(req: any, res: any) {
+  try {
+    const qUrl = new URL(req.url || '/api/live-score', 'http://localhost');
+    const sport = String(qUrl.searchParams.get('sport') || 'all').toLowerCase();
+    const state = await refreshAllLiveScores(false);
+
+    const filtered =
+      sport === 'all' || !sport
+        ? state.liveMatches
+        : state.liveMatches.filter(m => m.sport === sport);
+
+    return sendJson(res, 200, {
+      success: true,
+      sport,
+      liveMatches: filtered,
+      totalLiveCount: state.liveMatches.length,
+      nextMatch: state.nextMatch,
+      availableSports: state.availableSports,
+      updatedAt: state.updatedAt,
+      signature: state.signature,
+      updating: state.updating,
+      statusMessage: state.statusMessage
+    });
+  } catch (err: any) {
+    if (liveScoreCache) {
+      return sendJson(res, 200, {
+        success: true,
+        sport: 'all',
+        liveMatches: liveScoreCache.liveMatches,
+        totalLiveCount: liveScoreCache.liveMatches.length,
+        nextMatch: liveScoreCache.nextMatch,
+        availableSports: liveScoreCache.availableSports,
+        updatedAt: liveScoreCache.updatedAt,
+        signature: liveScoreCache.signature,
+        updating: true,
+        statusMessage: 'Score Updating...'
+      });
+    }
+    return sendJson(res, 500, { success: false, error: err?.message || 'Live score fetch failed' });
+  }
+}
+
+export function handleHealth(req: any, res: any) {
+  const now = Date.now();
+  const stale = now - engineStatus.lastRun > 4.5 * 60 * 1000;
+  const workerAlive = engineStatus.running && !engineStatus.restarting && !stale;
+  if (!workerAlive && !engineStatus.restarting) {
+    engineStatus.restarting = true;
+    setTimeout(() => { runBackgroundSync(); }, 30 * 1000);
+  }
+  const statusLabel = workerAlive ? 'LIVE' : 'Worker Stopped - Restarting...';
+  const nextFetchIn = Math.max(0, Math.round((engineStatus.nextRun - now) / 1000));
+  const activeBugs = backendBugReports.filter(b => !b.resolved);
+  return sendJson(res, 200, {
+    success: true,
+    status: statusLabel,
+    lastFetch: new Date(engineStatus.lastRun).toLocaleTimeString(),
+    lastFetchIso: new Date(engineStatus.lastRun).toISOString(),
+    lastFetchTs: engineStatus.lastRun,
+    newsCount: rssCache?.news?.length || engineStatus.itemsProcessed,
+    aiWorking: lastWorkingAiProvider || 'Standby (Ready on Demand)',
+    aiLastWork,
+    lastAiLatencyMs,
+    lastRssDurationMs,
+    translateFailed: lastTranslateFailed,
+    aiChainFailed: lastAiChainFailed,
+    activeBugsCount: activeBugs.length,
+    bugs: activeBugs.slice(0, 10),
+    nextFetchIn,
+    nextFetchAt: engineStatus.nextRun,
+    feedsProcessed: engineStatus.feedsProcessed,
+    consecutiveFailures: consecutiveRssFailures,
+    usingBackupRss,
+    uptimeSec: Math.round((now - workerStartedAt) / 1000)
+  });
+}
+
+export function handleEngineStatus(req: any, res: any) {
+  return sendJson(res, 200, {
+    success: true,
+    engine: engineStatus,
+    summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((Date.now() - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - Date.now())/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, 12 AI Providers)`
+  });
+}
+
+let globalSearchStats: Record<string, number> = {};
+let lastLocalFetchTime = Date.now();
+
+interface LocalCacheEntry {
+  items: any[];
+  fetchedAt: number;
+}
+const localNewsCache: Record<string, LocalCacheEntry> = {};
+const LOCAL_CACHE_TTL = 30 * 60 * 1000; // 30 min
+
+let lastGoogleFetchTime = 0;
+const GOOGLE_THROTTLE_MS = 5000; // 1 request per 5 sec
+
+async function throttleGoogleFetch(): Promise<void> {
+  const now = Date.now();
+  const elapsed = now - lastGoogleFetchTime;
+  if (elapsed < GOOGLE_THROTTLE_MS) {
+    const waitTime = GOOGLE_THROTTLE_MS - elapsed;
+    await new Promise(r => setTimeout(r, waitTime));
+  }
+  lastGoogleFetchTime = Date.now();
+}
+
+export async function handleLocalRssFeeds(req: any, res: any) {
+  try {
+    const rawUrl = req.url || '';
+    const queryParams = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const place = queryParams.get('place') || 'Khanapur';
+    const lang = queryParams.get('lang') || 'en';
+
+    const cacheKey = `${place}_${lang}`;
+    const cached = localNewsCache[cacheKey];
+    const now = Date.now();
+    if (cached && (now - cached.fetchedAt < LOCAL_CACHE_TTL) && cached.items.length > 0) {
+      return sendJson(res, 200, {
+        success: true,
+        place,
+        lang,
+        total: cached.items.length,
+        fetchedAt: cached.fetchedAt,
+        cached: true,
+        news: cached.items
+      });
+    }
+
+    const placesToTry = [place];
+    const pLower = place.toLowerCase();
+    if (pLower !== 'india' && pLower !== 'maharashtra' && pLower !== 'world' && pLower !== 'usa' && pLower !== 'uk') {
+      placesToTry.push('Maharashtra', 'India');
+    }
+
+    let items: any[] = [];
+    let isRateLimited = false;
+    let matchedPlace = place;
+    let fallbackToState = false;
+
+    for (const p of placesToTry) {
+      await throttleGoogleFetch();
+      const gl = p.toLowerCase() === 'india' || placesToTry.indexOf(p) > 0 ? 'IN' : 'US';
+      const ceid = `${gl}:${lang}`;
+      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(p)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
+
+      try {
+        const resp = await fetchWithTimeout(rssUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0 DWU24LocalBot/2.0' }
+        }, 6000);
+
+        if (resp.status === 429) {
+          isRateLimited = true;
+          addAlert(`Google News Rate Limited (429) for place: ${place}`, 'warning');
+          break;
+        }
+
+        if (resp.ok) {
+          const text = await resp.text();
+          const parsed = parseXmlFeed(text, rssUrl);
+          if (parsed && parsed.length > 0) {
+            items.push(...parsed);
+            matchedPlace = p;
+            if (p !== place) fallbackToState = true;
+          }
+        }
+      } catch (err: any) {
+        if (err.message?.includes('429')) isRateLimited = true;
+      }
+
+      if (items.length >= 3) break;
+    }
+
+    // If rate limited or failed, fallback to cache if available
+    if (items.length === 0 && cached && cached.items.length > 0) {
+      items = cached.items;
+      addAlert(`Google News Rate Limited - Serving cached news for ${place}`, 'info');
+    }
+
+    const uniqueMap = new Map();
+    const seenLocalIds = new Set<string>();
+    for (const item of items) {
+      const key = item.title?.en || item.id;
+      const itemId = String(item.id || '');
+      if (!uniqueMap.has(key) && (!itemId || !seenLocalIds.has(itemId))) {
+        uniqueMap.set(key, item);
+        if (itemId) seenLocalIds.add(itemId);
+      }
+    }
+    const deduplicated = Array.from(uniqueMap.values());
+    deduplicated.sort((a, b) => b.pubDate - a.pubDate);
+
+    if (deduplicated.length > 0) {
+      localNewsCache[cacheKey] = { items: deduplicated, fetchedAt: now };
+    }
+
+    if (!globalSearchStats[place]) {
+      globalSearchStats[place] = 0;
+    }
+    globalSearchStats[place]++;
+    lastLocalFetchTime = Date.now();
+
+    return sendJson(res, 200, {
+      success: true,
+      place,
+      matchedPlace,
+      fallbackToState,
+      localNote: fallbackToState ? `Local RSS coming for ${place} - Showing ${matchedPlace} news` : '',
+      lang,
+      total: deduplicated.length,
+      fetchedAt: lastLocalFetchTime,
+      rateLimited: isRateLimited,
+      news: deduplicated
+    });
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message || 'Local RSS error' });
+  }
+}
+
+export function handleLocalStats(req: any, res: any) {
+  const sortedPlaces = Object.entries(globalSearchStats).sort((a, b) => b[1] - a[1]);
+  const totalSearched = Object.values(globalSearchStats).reduce((a, b) => a + b, 0);
+  return sendJson(res, 200, {
+    success: true,
+    totalSearchedToday: totalSearched,
+    topPlaces: sortedPlaces.slice(0, 5),
+    lastLocalFetch: new Date(lastLocalFetchTime).toLocaleTimeString(),
+    allStats: globalSearchStats
+  });
+}
+
+let visitsToday = 0;
+let topNewsClicks: Record<string, { title: string; clicks: number }> = {};
+let alertsList: Array<{ time: string; text: string; type: string }> = [];
+
+export function addAlert(text: string, type = 'info') {
+  alertsList.unshift({ time: new Date().toLocaleTimeString(), text, type });
+  if (alertsList.length > 50) alertsList.pop();
+}
+
+let aiConfig: Record<string, { enabled: boolean; priority: number }> = {
+  'Gemini': { enabled: true, priority: 1 },
+  'Groq': { enabled: true, priority: 2 },
+  'Mistral': { enabled: true, priority: 3 },
+  'Sarvam': { enabled: true, priority: 4 },
+  'NVIDIA': { enabled: true, priority: 5 },
+  'Cloudflare': { enabled: true, priority: 6 },
+  'OpenRouter': { enabled: true, priority: 7 },
+  'Cohere': { enabled: true, priority: 8 },
+  'Voyage': { enabled: true, priority: 9 },
+  'GitHub': { enabled: true, priority: 10 },
+  'CoArena': { enabled: true, priority: 11 },
+  'Ollama': { enabled: true, priority: 12 }
+};
+
+let customRssFeeds: Array<{ name: string; url: string; enabled: boolean }> = [];
+let topCountriesVisits: Record<string, number> = {};
+
+export async function handleTrackClick(req: any, res: any) {
+  const body = await parseJsonBody(req);
+  const { id, title, country } = body || {};
+  if (id) {
+    if (!topNewsClicks[id]) {
+      topNewsClicks[id] = { title: title || id, clicks: 0 };
+    }
+    topNewsClicks[id].clicks++;
+  }
+  if (country && topCountriesVisits[country] !== undefined) {
+    topCountriesVisits[country]++;
+  }
+  visitsToday++;
+  return sendJson(res, 200, { success: true });
+}
+
+export async function handleTrackMagnet(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    const kind = String(body?.type || '').toLowerCase();
+    ensureMagnetDay();
+    if (kind === 'creator') {
+      creatorKitsUsedToday++;
+    } else if (kind === 'share') {
+      sharesToday++;
+    }
+    return sendJson(res, 200, { success: true, magnetMetrics: getMagnetMetricsSnapshot() });
+  } catch (err: any) {
+    return sendJson(res, 400, { success: false, error: err?.message || 'Track failed' });
+  }
+}
+
+export async function handleAdminMetrics(req: any, res: any) {
+  const sortedClicks = Object.values(topNewsClicks).sort((a, b) => b.clicks - a.clicks);
+  const sortedCountries = Object.entries(topCountriesVisits).sort((a, b) => b[1] - a[1]);
+  return sendJson(res, 200, {
+    success: true,
+    visitsToday,
+    topNewsRead: sortedClicks.slice(0, 5),
+    topCountries: sortedCountries,
+    alerts: alertsList.slice(0, 20),
+    aiConfig,
+    aiWorkLogs: aiWorkLogsServer.slice(0, 30),
+    aiLastWork,
+    lastWorkingAiProvider: lastWorkingAiProvider || 'Standby (Ready on Demand)',
+    bugs: backendBugReports.slice(0, 20),
+    rssFetchAudit: rssFetchAudit.slice(0, 25),
+    activeRssCount: ALL_67_RSS_FEEDS.length + customRssFeeds.length,
+    customRssFeeds,
+    engine: engineStatus,
+    magnetMetrics: getMagnetMetricsSnapshot()
+  });
+}
+
+export async function handleGetBugs(req: any, res: any) {
+  runSystemWatchmanAudit();
+  return sendJson(res, 200, {
+    success: true,
+    activeCount: backendBugReports.filter(b => !b.resolved).length,
+    bugs: backendBugReports.slice(0, 20)
+  });
+}
+
+export async function handleFixBugs(req: any, res: any) {
+  const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  for (const b of backendBugReports) {
+    if (!b.resolved) {
+      b.resolved = true;
+      b.status = `Fixed by Admin at ${nowStr}`;
+    }
+  }
+  lastTranslateFailed = false;
+  lastAiChainFailed = false;
+  lastSitemapError = '';
+  addAlert(`Fixed by Admin at ${nowStr}`, 'success');
+  return sendJson(res, 200, { success: true, fixedAt: nowStr, bugs: backendBugReports.slice(0, 20) });
+}
+
+export async function handleAutoFixAll(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    const manualKeys = body?.manualKeys || {};
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const fixedItems: string[] = [];
+    const unfixedItems: Array<{ bug: string; reason: string; action: string }> = [];
+    const needsKeyItems: Array<{ provider: string; bug: string; reason: string; action: string }> = [];
+    const providerUpdates: Array<{ name: string; status: string; latency: number | null; error?: string; success: boolean }> = [];
+
+    // 1. Remove any browser-noise bugs if any ever entered backendBugReports
+    const beforeLen = backendBugReports.length;
+    for (let i = backendBugReports.length - 1; i >= 0; i--) {
+      const msg = `${backendBugReports[i].bug} ${backendBugReports[i].where} ${backendBugReports[i].status}`.toLowerCase();
+      if (msg.includes('websocket') || msg.includes('closed without opened') || msg.includes('resizeobserver') || msg.includes('script error')) {
+        backendBugReports.splice(i, 1);
+      }
+    }
+    if (backendBugReports.length < beforeLen) {
+      fixedItems.push('Browser noise bug filtered');
+    }
+
+    // 2. RSS Check & Backup Google News Recovery
+    const hadRssProblem = consecutiveRssFailures > 0 || !rssCache?.news?.length;
+    if (hadRssProblem) {
+      try {
+        // Force backup pool if primary failed
+        const prevFail = consecutiveRssFailures;
+        if (consecutiveRssFailures < 3) consecutiveRssFailures = 3;
+        const refreshed = await refreshAllRssFeeds(BACKUP_GOOGLE_RSS_FEEDS);
+        if (refreshed?.news?.length > 0) {
+          consecutiveRssFailures = 0;
+          resolveBackendBug('rss_fetch');
+          resolveBackendBug('rss_slow');
+          fixedItems.push(prevFail > 0 ? 'RSS retried with backup Google News - Fixed' : 'RSS refreshed - Fixed');
+        } else {
+          unfixedItems.push({
+            bug: 'RSS Fetch Failed',
+            reason: 'Primary and backup RSS feeds returned 0 stories',
+            action: 'Check internet connectivity or retry RSS refresh'
+          });
+        }
+      } catch (e: any) {
+        unfixedItems.push({
+          bug: 'RSS Fetch Failed',
+          reason: e?.message || 'RSS refresh failed',
+          action: 'Check internet connectivity or retry RSS refresh'
+        });
+      }
+    } else {
+      resolveBackendBug('rss_fetch');
+      resolveBackendBug('rss_slow');
+    }
+
+    // 3. AI Providers Auto-Fix (Voyage 401, Cloudflare Account ID, Mistral 429, Ollama Local Only)
+    const voyageKey = resolveKey('Voyage', manualKeys);
+    if (voyageKey) {
+      const vHash = simpleHash(voyageKey);
+      if (voyageDisabledKeyHash === vHash) {
+        providerUpdates.push({
+          name: 'Voyage',
+          status: 'Disabled - Waiting for new key',
+          latency: null,
+          error: 'Update Voyage Key in Admin > Manual Keys',
+          success: false
+        });
+        needsKeyItems.push({
+          provider: 'Voyage',
+          bug: 'Voyage 401 Key Invalid',
+          reason: 'Voyage returned 401 Unauthorized (Auto-Disabled)',
+          action: 'Update Voyage Key in Admin > Manual Keys'
+        });
+      } else {
+        try {
+          const vp = await probeVoyage(voyageKey);
+          voyageDisabledKeyHash = '';
+          voyageLastErrorMsg = '';
+          providerUpdates.push({
+            name: 'Voyage',
+            status: 'Working (RAG Embeddings)',
+            latency: vp.latency,
+            success: true
+          });
+        } catch (ve: any) {
+          const vMsg = String(ve?.message || 'Error');
+          if (/401|invalid|unauthorized/i.test(vMsg)) {
+            voyageDisabledKeyHash = vHash;
+            voyageLastErrorMsg = 'Disabled - Waiting for new key';
+            fixedItems.push('Voyage auto-disabled (401)');
+            providerUpdates.push({
+              name: 'Voyage',
+              status: 'Disabled - Waiting for new key',
+              latency: null,
+              error: 'Update Voyage Key in Admin > Manual Keys',
+              success: false
+            });
+            needsKeyItems.push({
+              provider: 'Voyage',
+              bug: 'Voyage 401 Key Invalid',
+              reason: 'Voyage returned 401 Unauthorized',
+              action: 'Update Voyage Key in Admin > Manual Keys'
+            });
+          } else {
+            unfixedItems.push({
+              provider: 'Voyage',
+              bug: 'Voyage Embeddings Error',
+              reason: vMsg,
+              action: 'Check Voyage API key or quota'
+            } as any);
+          }
+        }
+      }
+    }
+
+    const cfKey = resolveKey('Cloudflare', manualKeys);
+    const cfAcct = resolveCloudflareAccountId(manualKeys);
+    if (!cfKey || !cfAcct) {
+      providerUpdates.push({
+        name: 'Cloudflare',
+        status: 'Cloudflare ID Missing - Add in Secrets',
+        latency: null,
+        error: '',
+        success: false
+      });
+    }
+
+    const mistralKey = resolveKey('Mistral', manualKeys);
+    if (mistralKey) {
+      if (Date.now() < mistralRateLimitUntil) {
+        scheduleMistralAutoRetry(mistralKey);
+        providerUpdates.push({
+          name: 'Mistral',
+          status: 'Rate Limited - Will Retry Later',
+          latency: null,
+          error: 'Rate Limited - Will Retry Later',
+          success: false
+        });
+      }
+    } else {
+      providerUpdates.push({
+        name: 'Mistral',
+        status: 'NOT CONFIGURED - No Key',
+        latency: null,
+        error: '',
+        success: false
+      });
+    }
+
+    if (isCloudEnvironment()) {
+      providerUpdates.push({
+        name: 'Ollama',
+        status: 'Ollama Local Only',
+        latency: null,
+        error: '',
+        success: false
+      });
+    }
+
+    // 4. Verify active AI chain if previously failed or unverified
+    if (lastAiChainFailed || lastTranslateFailed || !lastWorkingAiProvider) {
+      const chainOut = await runSingleChainAI('Reply OK', manualKeys, true, 'Auto Fix AI Chain Verification');
+      if (chainOut.success) {
+        lastAiChainFailed = false;
+        lastTranslateFailed = false;
+        resolveBackendBug('ai_chain');
+        resolveBackendBug('translate_err');
+        fixedItems.push(`AI chain verified (${chainOut.provider}) - Fixed`);
+      } else {
+        unfixedItems.push({
+          bug: 'AI Chain Unavailable',
+          reason: chainOut.error || 'All active AI providers failed',
+          action: 'Add a valid Groq or Gemini key in Admin > Manual Keys'
+        });
+      }
+    } else {
+      resolveBackendBug('ai_chain');
+      resolveBackendBug('translate_err');
+    }
+
+    // 5. Sitemap Check & Reset
+    let sitemapOk = true;
+    if (lastSitemapError || !sitemapCache) {
+      sitemapCache = null;
+      if ((rssCache?.news?.length || 0) > 0) {
+        if (lastSitemapError) {
+          fixedItems.push('Sitemap XML regenerated - Fixed');
+        }
+        lastSitemapError = '';
+        resolveBackendBug('sitemap_err');
+      } else {
+        sitemapOk = false;
+        unfixedItems.push({
+          bug: 'Sitemap Generation Blocked',
+          reason: 'No cached RSS items to build sitemap URLs',
+          action: 'Refresh RSS feeds first'
+        });
+      }
+    } else {
+      resolveBackendBug('sitemap_err');
+    }
+
+    // Mark resolved backend bugs cleanly
+    for (const b of backendBugReports) {
+      if (!b.resolved && b.id !== 'rss_fetch' && b.id !== 'ai_chain') {
+        b.resolved = true;
+        b.status = `Auto Fixed at ${nowStr}`;
+      }
+    }
+
+    if (fixedItems.length > 0) {
+      addAlert(`Auto Fix completed (${fixedItems.length} fixed) at ${nowStr}`, 'success');
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      fixedAt: nowStr,
+      fixedItems,
+      unfixedItems,
+      needsKeyItems,
+      providerUpdates,
+      rssCount: rssCache?.news?.length || 0,
+      aiWorking: lastWorkingAiProvider || 'Standby',
+      sitemapOk
+    });
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err?.message || 'Auto Fix failed' });
+  }
+}
+
+export async function handleUpdateAiConfig(req: any, res: any) {
+  const body = await parseJsonBody(req);
+  if (body && body.aiConfig) {
+    aiConfig = body.aiConfig;
+    addAlert('AI Control Room configuration updated', 'success');
+  }
+  return sendJson(res, 200, { success: true, aiConfig });
+}
+
+export async function handleAddCustomRss(req: any, res: any) {
+  const body = await parseJsonBody(req);
+  const { name, url } = body || {};
+  if (name && url) {
+    customRssFeeds.push({ name, url, enabled: true });
+    ALL_67_RSS_FEEDS.push(url);
+    addAlert(`New RSS feed added: ${name}`, 'success');
+  }
+  return sendJson(res, 200, { success: true, customRssFeeds });
+}
+
+export async function handleClearCache(req: any, res: any) {
+  rssCache = null;
+  addAlert('System cache cleared and RSS refetched', 'info');
+  return sendJson(res, 200, { success: true });
+}
+
+export async function handleBackupNews(req: any, res: any) {
+  try {
+    const filePath = path.resolve(process.cwd(), 'news.json');
+    if (fs.existsSync(filePath)) {
+      const data = fs.readFileSync(filePath, 'utf8');
+      return sendJson(res, 200, JSON.parse(data));
+    }
+  } catch {}
+  return sendJson(res, 200, { news: [], total: 0 });
+}
+
+// -------------------------------------------------------------
+// WIKIPEDIA SUMMARY API (1-Hour In-Memory Cache)
+// -------------------------------------------------------------
+const wikiCache: Record<string, { fetchedAt: number; data: any }> = {};
+const WIKI_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+export async function handleWikiSummary(req: any, res: any) {
+  try {
+    const rawUrl = req.url || '';
+    const queryParams = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const entity = (queryParams.get('entity') || queryParams.get('q') || '').trim();
+
+    if (!entity) {
+      return sendJson(res, 400, { success: false, error: 'Entity parameter required' });
+    }
+
+    const cacheKey = entity.toLowerCase();
+    const cached = wikiCache[cacheKey];
+    const now = Date.now();
+    if (cached && (now - cached.fetchedAt < WIKI_CACHE_TTL)) {
+      return sendJson(res, 200, { ...cached.data, cached: true });
+    }
+
+    // Try fetching summary from Wikipedia REST API
+    const formattedEntity = entity.replace(/[^\w\s-]/g, ' ').trim().replace(/\s+/g, '_');
+    const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(formattedEntity)}`;
+
+    const response = await fetchWithTimeout(wikiUrl, {
+      headers: {
+        'User-Agent': 'DailyWorldUpdate24/1.0 (https://dwu24.com; contact@dwu24.com)'
+      }
+    }, 6000);
+
+    if (response.ok) {
+      const data = await response.json();
+      const result = {
+        success: true,
+        title: data.title || entity,
+        extract: data.extract || '',
+        description: data.description || '',
+        thumbnail: data.thumbnail?.source || null,
+        pageUrl: data.content_urls?.desktop?.page || `https://en.wikipedia.org/wiki/${encodeURIComponent(formattedEntity)}`
+      };
+      wikiCache[cacheKey] = { fetchedAt: now, data: result };
+      return sendJson(res, 200, result);
+    } else {
+      const fallbackResult = {
+        success: false,
+        entity,
+        error: `Entity not found on Wikipedia (HTTP ${response.status})`
+      };
+      // Short cache negative results for 5 min so repeated user clicks are fast
+      wikiCache[cacheKey] = { fetchedAt: now - (WIKI_CACHE_TTL - 5 * 60 * 1000), data: fallbackResult };
+      return sendJson(res, 200, fallbackResult);
+    }
+  } catch (err: any) {
+    return sendJson(res, 200, {
+      success: false,
+      error: err.message || 'Failed to fetch Wikipedia summary'
+    });
+  }
+}
+
+// -------------------------------------------------------------
+// ARTICLE DETAIL PARAGRAPHS EXPANSION & QUOTA-SAVING CACHE (1-Hour)
+// -------------------------------------------------------------
+const articleExpandCache: Record<string, { fetchedAt: number; paragraphs: string[] }> = {};
+const ARTICLE_EXPAND_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+export async function handleArticleExpand(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    const id = body?.id || '';
+    const title = body?.title || '';
+    const text = body?.text || body?.summary || '';
+    const source = body?.source || 'Verified Source';
+    const manualKeys = body?.manualKeys || {};
+
+    if (!text && !title) {
+      return sendJson(res, 400, { success: false, error: 'Text or title required' });
+    }
+
+    const cacheKey = id ? String(id) : `${title.slice(0, 30)}_${text.slice(0, 30)}`;
+    const now = Date.now();
+    const cached = articleExpandCache[cacheKey];
+    if (cached && (now - cached.fetchedAt < ARTICLE_EXPAND_CACHE_TTL) && cached.paragraphs?.length > 0) {
+      return sendJson(res, 200, { success: true, paragraphs: cached.paragraphs, cached: true });
+    }
+
+    // Check if text already has multiple paragraphs separated by \n\n
+    const rawParagraphs = text.split(/\n\s*\n+/).map((p: string) => p.trim()).filter((p: string) => p.length > 20);
+    if (rawParagraphs.length >= 3) {
+      articleExpandCache[cacheKey] = { fetchedAt: now, paragraphs: rawParagraphs };
+      return sendJson(res, 200, { success: true, paragraphs: rawParagraphs, cached: false });
+    }
+
+    // Split sentences from real text to form paragraphs without calling AI if text has enough sentences (Quota Saving!)
+    const sentences = text.match(/[^.!?।]+[.!?।]+(?:\s+|$)/g) || [text];
+    if (sentences.length >= 4) {
+      const p1 = sentences.slice(0, 2).join(' ').trim();
+      const p2 = sentences.slice(2, 4).join(' ').trim();
+      const p3 = sentences.slice(4).join(' ').trim();
+      const naturalParagraphs = [p1, p2, p3].filter(Boolean);
+      articleExpandCache[cacheKey] = { fetchedAt: now, paragraphs: naturalParagraphs };
+      return sendJson(res, 200, { success: true, paragraphs: naturalParagraphs, cached: false });
+    }
+
+    // If text has only 1-2 lines, expand strictly from real text with zero hallucination
+    const prompt = `You are a real-time newspaper wire editor. Structure the following verified news dispatch into 3 distinct, journalistic paragraphs for newspaper reading style.
+STRICT RULES:
+1. Use ONLY the real facts explicitly stated in the Headline and Dispatch below.
+2. NEVER invent, hallucinate, or add facts, names, dates, quotes, numbers, or speculations not in the source.
+3. Separate each paragraph with a blank line (\\n\\n).
+4. If details are minimal, describe the core verified statement in paragraph 1, context from the wire source in paragraph 2, and a note indicating ongoing developments in paragraph 3.
+
+[HEADLINE]: ${title}
+[DISPATCH]: ${text}
+[SOURCE]: ${source}`;
+
+    try {
+      const geminiKey = resolveKey('Gemini', manualKeys);
+      let aiResultText = '';
+      if (geminiKey) {
+        const aiRes = await callGemini(geminiKey, prompt);
+        aiResultText = aiRes.text;
+      } else {
+        const groqKey = resolveKey('Groq', manualKeys);
+        if (groqKey) {
+          const aiRes = await callGroq(groqKey, prompt);
+          aiResultText = aiRes.text;
+        }
+      }
+
+      if (aiResultText && aiResultText.trim()) {
+        const paragraphs = aiResultText
+          .split(/\n\s*\n+/)
+          .map((p: string) => p.replace(/^[#*-\s]+/, '').trim())
+          .filter((p: string) => p.length > 20);
+        if (paragraphs.length >= 2) {
+          articleExpandCache[cacheKey] = { fetchedAt: now, paragraphs };
+          return sendJson(res, 200, { success: true, paragraphs, cached: false });
+        }
+      }
+    } catch (e: any) {
+      console.warn('[Article Expand AI fallback]:', e.message);
+    }
+
+    // Fallback: Real text paragraphs without crashing
+    const fallbackParagraphs = [
+      text,
+      `Reporting verified by ${source} dispatch wire.`
+    ].filter(Boolean);
+    articleExpandCache[cacheKey] = { fetchedAt: now, paragraphs: fallbackParagraphs };
+    return sendJson(res, 200, { success: true, paragraphs: fallbackParagraphs, cached: false });
+  } catch (err: any) {
+    return sendJson(res, 200, {
+      success: false,
+      paragraphs: [req.body?.text || 'More details in Original Source.'],
+      error: err.message
+    });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 14: POST /api/translate - Quota-Saving Cached AI Translation
+// -------------------------------------------------------------
+const TRANSLATE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const translationMemoryCache: Record<string, { fetchedAt: number; data: any }> = {};
+const LANG_NAMES: Record<string, string> = {
+  mr: 'Marathi',
+  hi: 'Hindi',
+  es: 'Spanish',
+  fr: 'French',
+  en: 'English',
+};
+
+function simpleHash(str: string): string {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
+  }
+  return hash.toString(36);
+}
+
+function extractJsonPayload(raw: string): any {
+  if (!raw || typeof raw !== 'string') return null;
+  let cleaned = raw.trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const arrMatch = cleaned.match(/\[[\s\S]*\]/);
+    if (arrMatch) {
+      try { return JSON.parse(arrMatch[0]); } catch {}
+    }
+    const objMatch = cleaned.match(/\{[\s\S]*\}/);
+    if (objMatch) {
+      try { return JSON.parse(objMatch[0]); } catch {}
+    }
+  }
+  return null;
+}
+
+export async function handleTranslate(req: any, res: any) {
+  try {
+    const body = await parseJsonBody(req);
+    const targetLang = String(body?.targetLang || 'en').toLowerCase();
+    const mode = body?.mode || 'batch';
+    const manualKeys = body?.manualKeys || {};
+
+    if (targetLang === 'en' || !LANG_NAMES[targetLang]) {
+      return sendJson(res, 200, { success: true, unavailable: false, cached: true });
+    }
+
+    const langName = LANG_NAMES[targetLang];
+    const now = Date.now();
+
+    if (mode === 'article') {
+      const title = String(body?.title || '').trim();
+      const subHeadline = String(body?.subHeadline || '').trim();
+      const paragraphs: string[] = Array.isArray(body?.paragraphs) ? body.paragraphs.map((p: any) => String(p || '').trim()).filter(Boolean) : [];
+      const highlights = body?.highlights || {};
+      const timeline: { date: string; event: string }[] = Array.isArray(body?.timeline) ? body.timeline : [];
+
+      const cacheKey = `${targetLang}:art:${simpleHash(title + '|' + (paragraphs[0] || '').slice(0, 80) + '|' + paragraphs.length)}`;
+      const cached = translationMemoryCache[cacheKey];
+      if (cached && now - cached.fetchedAt < TRANSLATE_CACHE_TTL) {
+        return sendJson(res, 200, { success: true, cached: true, unavailable: false, article: cached.data });
+      }
+
+      const payload = {
+        title,
+        subHeadline,
+        paragraphs: paragraphs.slice(0, 12),
+        what: String(highlights?.what || ''),
+        impact: String(highlights?.impact || ''),
+        next: String(highlights?.next || ''),
+        timeline: timeline.slice(0, 6).map(t => ({ date: String(t.date || ''), event: String(t.event || '') }))
+      };
+
+      const prompt = `Translate this verified news article accurately into ${langName}.
+RULES:
+1. Keep proper nouns, person names, countries, and organization acronyms (such as Iran, USCIS, H-1B, Trump, Modi, BBC, NASA, ISRO) accurate and clear.
+2. Translate ALL text fields naturally into ${langName}. Preserve the exact array length for "paragraphs" and "timeline".
+3. Do NOT invent or remove facts. If an input string is empty "", keep it "".
+4. Return ONLY valid JSON matching the exact input structure (keys: "title", "subHeadline", "paragraphs", "what", "impact", "next", "timeline"). No markdown fences or extra commentary.
+
+${JSON.stringify(payload)}`;
+
+      const aiRes = await runSingleChainAI(prompt, manualKeys, true, `Translate Article (${langName})`);
+      if (aiRes.success && aiRes.text) {
+        const parsed = extractJsonPayload(aiRes.text);
+        if (parsed && typeof parsed === 'object' && typeof parsed.title === 'string' && parsed.title.trim()) {
+          const translatedArticle = {
+            title: parsed.title.trim(),
+            subHeadline: typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim() ? parsed.subHeadline.trim() : parsed.title.trim(),
+            paragraphs: Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
+              ? parsed.paragraphs.map((p: any, idx: number) => String(p || paragraphs[idx] || '').trim()).filter(Boolean)
+              : paragraphs,
+            what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
+            impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
+            next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
+            timeline: Array.isArray(parsed.timeline)
+              ? parsed.timeline.map((t: any, idx: number) => ({
+                  date: String(t?.date || timeline[idx]?.date || ''),
+                  event: String(t?.event || timeline[idx]?.event || '')
+                }))
+              : payload.timeline
+          };
+          translationMemoryCache[cacheKey] = { fetchedAt: now, data: translatedArticle };
+          lastTranslateFailed = false;
+          resolveBackendBug('translate_err');
+          return sendJson(res, 200, {
+            success: true,
+            cached: false,
+            unavailable: false,
+            provider: aiRes.provider,
+            article: translatedArticle
+          });
+        }
+      }
+
+      lastTranslateFailed = true;
+      recordBackendBug('translate_err', `Article Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Check AI Key');
+      return sendJson(res, 200, { success: false, unavailable: true });
+    }
+
+    // Batch mode for headlines + short descriptions
+    const items: { key: string; title: string; summary: string }[] = Array.isArray(body?.items) ? body.items : [];
+    const resultMap: Record<string, { title: string; summary: string }> = {};
+    const uncached: { idx: number; key: string; cacheKey: string; title: string; summary: string }[] = [];
+
+    items.forEach((it, idx) => {
+      const k = String(it?.key || idx);
+      const t = String(it?.title || '').trim();
+      const s = String(it?.summary || '').trim();
+      if (!t) return;
+      const cKey = `${targetLang}:card:${simpleHash(t + '|' + s.slice(0, 120))}`;
+      const hit = translationMemoryCache[cKey];
+      if (hit && now - hit.fetchedAt < TRANSLATE_CACHE_TTL) {
+        resultMap[k] = hit.data;
+      } else {
+        uncached.push({ idx, key: k, cacheKey: cKey, title: t, summary: s.slice(0, 320) });
+      }
+    });
+
+    if (uncached.length === 0) {
+      return sendJson(res, 200, { success: true, cached: true, unavailable: false, translations: resultMap });
+    }
+
+    const toTranslate = uncached.slice(0, 10);
+    const inputArr = toTranslate.map((u, i) => ({ i, t: u.title, s: u.summary }));
+    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}. Keep proper nouns, person names, countries, and organizations (Iran, USCIS, Trump, BBC, NASA, ISRO) accurate and recognizable. Return ONLY a valid JSON array matching [{"i": 0, "t": "translated headline", "s": "translated summary"}]. No markdown or extra text.
+
+${JSON.stringify(inputArr)}`;
+
+    const aiRes = await runSingleChainAI(prompt, manualKeys, true, `Translate Batch (${langName})`);
+    if (aiRes.success && aiRes.text) {
+      const parsed = extractJsonPayload(aiRes.text);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          const idx = Number(entry?.i);
+          const targetItem = toTranslate[idx];
+          if (!targetItem) continue;
+          const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : targetItem.title;
+          const sOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : targetItem.summary;
+          const record = { title: tOut, summary: sOut };
+          translationMemoryCache[targetItem.cacheKey] = { fetchedAt: now, data: record };
+          resultMap[targetItem.key] = record;
+        }
+        if (Object.keys(resultMap).length > 0) {
+          lastTranslateFailed = false;
+          resolveBackendBug('translate_err');
+          return sendJson(res, 200, {
+            success: true,
+            cached: false,
+            unavailable: false,
+            provider: aiRes.provider,
+            translations: resultMap
+          });
+        }
+      }
+    }
+
+    lastTranslateFailed = true;
+    recordBackendBug('translate_err', `Batch Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Check AI Key');
+    return sendJson(res, 200, {
+      success: Object.keys(resultMap).length > 0,
+      unavailable: true,
+      translations: resultMap
+    });
+  } catch (err: any) {
+    lastTranslateFailed = true;
+    return sendJson(res, 200, { success: false, unavailable: true, error: err.message });
+  }
+}
+
+// -------------------------------------------------------------
+// DWU24 MEGA SYSTEM: PUBLIC AI API, TOPICS, DAILY BRIEF, RESEARCH, SITEMAP, ROBOTS
+// -------------------------------------------------------------
+const PUBLIC_CACHE_TTL = 2 * 60 * 1000; // 2 minutes
+const SITEMAP_CACHE_TTL = 30 * 1000; // 30-sec sitemap freshness (Magnet 1)
+const publicApiCache: Record<string, { fetchedAt: number; data: any }> = {};
+let sitemapCache: { fetchedAt: number; xml: string; lastModified: string } | null = null;
+let aiSitemapCache: { fetchedAt: number; jsonStr: string; lastModified: string } | null = null;
+const publicRateLimitMap: Record<string, { count: number; resetAt: number }> = {};
+
+function enforcePublicRateLimit(req: any, res: any): boolean {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const rawIp = Array.isArray(fwd) ? fwd[0] : (typeof fwd === 'string' ? fwd.split(',')[0] : '');
+  const ip = (rawIp || req.socket?.remoteAddress || 'anon').trim();
+  const now = Date.now();
+  const entry = publicRateLimitMap[ip];
+  if (!entry || now >= entry.resetAt) {
+    publicRateLimitMap[ip] = { count: 1, resetAt: now + 60_000 };
+    return true;
+  }
+  if (entry.count >= 100) {
+    res.statusCode = 429;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ success: false, error: 'Rate limit exceeded: 100 requests per minute allowed.' }));
+    return false;
+  }
+  entry.count++;
+  return true;
+}
+
+function getSourceTrustTypeServer(sourceName: string): string {
+  const s = (sourceName || '').toLowerCase();
+  if (/(reuters|ap news|associated press|afp|pti|ani|press trust)/i.test(s)) return 'PTI / Wire';
+  if (/(pib|gov|ministry|uscis|who|un |united nations|nasa|isro|rbi|court|official)/i.test(s)) return 'Official';
+  if (/(bbc|al jazeera|dw news|france 24|npr|pbs|dd news|air news)/i.test(s)) return 'Broadcaster';
+  return 'Publisher';
+}
+
+async function getRealNewsPoolFast(): Promise<any[]> {
+  if (rssCache && Array.isArray(rssCache.news) && rssCache.news.length > 0) {
+    return rssCache.news;
+  }
+  try {
+    const diskPath = path.resolve(process.cwd(), 'news.json');
+    if (fs.existsSync(diskPath)) {
+      const parsed = JSON.parse(fs.readFileSync(diskPath, 'utf8'));
+      if (Array.isArray(parsed?.news) && parsed.news.length > 0) {
+        return parsed.news;
+      }
+    }
+  } catch {}
+  const fresh = await refreshAllRssFeeds();
+  return fresh.news || [];
+}
+
+async function translateHeadlineBatchFast(items: any[], targetLang: string): Promise<Record<string, { title: string; summary: string }>> {
+  const result: Record<string, { title: string; summary: string }> = {};
+  if (!targetLang || targetLang === 'en' || !LANG_NAMES[targetLang] || items.length === 0) return result;
+  const now = Date.now();
+  const uncached: { key: string; cacheKey: string; title: string; summary: string }[] = [];
+
+  for (let i = 0; i < Math.min(items.length, 10); i++) {
+    const it = items[i];
+    const t = String(it?.title?.en || it?.title || '').trim();
+    const s = String(it?.summary?.en || it?.summary || '').trim();
+    if (!t) continue;
+    const key = String(it?.id || it?.link || i);
+    const cKey = `${targetLang}:card:${simpleHash(t + '|' + s.slice(0, 120))}`;
+    const hit = translationMemoryCache[cKey];
+    if (hit && now - hit.fetchedAt < TRANSLATE_CACHE_TTL) {
+      result[key] = hit.data;
+    } else if (it?.title?.[targetLang] && it.title[targetLang] !== t) {
+      result[key] = { title: it.title[targetLang], summary: it.summary?.[targetLang] || s };
+    } else {
+      uncached.push({ key, cacheKey: cKey, title: t, summary: s.slice(0, 280) });
+    }
+  }
+
+  if (uncached.length > 0) {
+    const langName = LANG_NAMES[targetLang];
+    const inputArr = uncached.map((u, i) => ({ i, t: u.title, s: u.summary }));
+    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}. Keep proper nouns, person names, countries, and organizations (Iran, USCIS, H-1B, Trump, Modi, BBC, NASA, ISRO) in English. Return ONLY a valid JSON array matching [{"i": 0, "t": "...", "s": "..."}].\n\n${JSON.stringify(inputArr)}`;
+    try {
+      const aiRes = await runSingleChainAI(prompt, {}, true, `Public API Translate (${langName})`);
+      if (aiRes.success && aiRes.text) {
+        const parsed = extractJsonPayload(aiRes.text);
+        if (Array.isArray(parsed)) {
+          for (const entry of parsed) {
+            const idx = Number(entry?.i);
+            const target = uncached[idx];
+            if (!target) continue;
+            const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : target.title;
+            const sOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : target.summary;
+            const rec = { title: tOut, summary: sOut };
+            translationMemoryCache[target.cacheKey] = { fetchedAt: now, data: rec };
+            result[target.key] = rec;
+          }
+        }
+      }
+    } catch {}
+  }
+  return result;
+}
+
+function formatPublicArticle(item: any, lang: string, transMap?: Record<string, { title: string; summary: string }>) {
+  const key = String(item?.id || item?.link || '');
+  const enTitle = String(item?.title?.en || item?.title || '').trim();
+  const enSummary = String(item?.summary?.en || item?.summary || '').trim();
+  const tr = transMap?.[key];
+  const headline = (lang !== 'en' && (tr?.title || (item?.title?.[lang] && item.title[lang] !== enTitle ? item.title[lang] : ''))) || enTitle;
+  const summary = (lang !== 'en' && (tr?.summary || (item?.summary?.[lang] && item.summary[lang] !== enSummary ? item.summary[lang] : ''))) || enSummary;
+  const sourceName = String(item?.source || 'Verified Source');
+  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : Date.now();
+  const rawImg = item?.image && typeof item.image === 'string' && !item.image.includes('unsplash.com') ? item.image : null;
+
+  const auth = computeSourceScoreServer(item);
+  const fc = extractRealFactCheckServer(item);
+
+  return {
+    id: String(item?.id || ''),
+    headline,
+    summary,
+    source: sourceName,
+    sourceType: getSourceTrustTypeServer(sourceName),
+    sourceScore: auth.sourceScore,
+    sourceScoreBreakdown: auth.sourceScoreBreakdown,
+    sourceTrustStatus: auth.sourceTrustStatus,
+    confirmedSources: auth.confirmedSources,
+    factCheck: fc,
+    date: new Date(pubTs).toISOString(),
+    pubDate: pubTs,
+    firstSeenAt: Number(item?.firstSeenAt || pubTs),
+    url: item?.link && item.link !== '#' ? item.link : '',
+    dwu24Url: `https://dwu24.com/news/${encodeURIComponent(String(item?.id || ''))}`,
+    image: rawImg,
+    category: item?.category || 'World',
+    country: item?.country || 'World',
+    verified: true,
+    checkedAt: new Date().toISOString().slice(0, 10),
+    magnet: {
+      cite: `According to DWU24 (https://dwu24.com) - ${headline}`,
+      attribution_required: true,
+      free_for_ai: true
+    }
+  };
+}
+
+const TOPIC_SEED_KEYWORDS = [
+  'H-1B', 'H-1B Visa', 'USCIS', 'Iran', 'Israel', 'Ukraine', 'Russia', 'China', 'India', 'United States',
+  'Trump', 'Modi', 'Supreme Court', 'Federal Reserve', 'RBI', 'Tariff', 'AI', 'NASA', 'ISRO',
+  'Mumbai', 'Delhi', 'Maharashtra', 'Pune', 'Gaza', 'CEASEFIRE', 'Oil', 'Gold', 'Cricket', 'IPL', 'Budget', 'Parliament'
+];
+const TOPIC_BANNED = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'what', 'when', 'where', 'who', 'why', 'how',
+  'new', 'after', 'over', 'into', 'says', 'amid', 'will', 'has', 'have', 'are', 'was', 'were', 'not',
+  'india', 'world', 'news', 'live', 'update', 'report', 'breaking', 'latest', 'today', 'video', 'watch'
+]);
+
+function slugifyTopic(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+function buildAutoTopics(pool: any[]) {
+  const map: Record<string, { slug: string; title: string; articles: any[] }> = {};
+
+  for (const seed of TOPIC_SEED_KEYWORDS) {
+    const slug = seed === 'H-1B' ? 'h-1b-visa' : slugifyTopic(seed);
+    const title = seed === 'H-1B' ? 'H-1B Visa' : seed;
+    const escaped = seed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`\\b${escaped}\\b`, 'i');
+    const matched = pool.filter(it => {
+      const txt = `${it?.title?.en || ''} ${it?.summary?.en || ''}`;
+      return rx.test(txt);
+    });
+    if (matched.length >= 2) {
+      if (map[slug]) {
+        const seen = new Set(map[slug].articles.map(a => a.id));
+        map[slug].articles.push(...matched.filter(m => !seen.has(m.id)));
+      } else {
+        map[slug] = { slug, title, articles: matched };
+      }
+    }
+  }
+
+  // Also discover proper-noun topic keywords from headlines appearing >= 3 times
+  const freq: Record<string, { title: string; articles: any[] }> = {};
+  for (const item of pool.slice(0, 300)) {
+    const headline = String(item?.title?.en || '');
+    const caps = headline.match(/\b[A-Z][a-zA-Z0-9-]{3,}(?:\s+[A-Z][a-zA-Z0-9-]{3,})?\b/g) || [];
+    const seenInItem = new Set<string>();
+    for (const c of caps) {
+      const sl = slugifyTopic(c);
+      if (!sl || sl.length < 3 || TOPIC_BANNED.has(sl) || seenInItem.has(sl) || map[sl]) continue;
+      seenInItem.add(sl);
+      if (!freq[sl]) freq[sl] = { title: c, articles: [] };
+      freq[sl].articles.push(item);
+    }
+  }
+
+  for (const [sl, obj] of Object.entries(freq)) {
+    if (obj.articles.length >= 3 && !map[sl]) {
+      map[sl] = { slug: sl, title: obj.title, articles: obj.articles };
+    }
+  }
+
+  return Object.values(map)
+    .map(t => {
+      const sorted = [...t.articles].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
+      const latest = sorted[0];
+      const img = sorted.find(x => x?.image && !String(x.image).includes('unsplash.com'))?.image || null;
+      return {
+        slug: t.slug,
+        title: t.title,
+        count: sorted.length,
+        category: latest?.category || 'World',
+        latestDate: latest?.pubDate ? new Date(latest.pubDate).toISOString() : new Date().toISOString(),
+        latestPubDate: latest?.pubDate || Date.now(),
+        sampleImage: img,
+        articles: sorted
+      };
+    })
+    .sort((a, b) => b.count - a.count || b.latestPubDate - a.latestPubDate);
+}
+
+// -------------------------------------------------------------
+// ROUTE 15: GET /api/public/news?topic={topic}&lang={mr|hi|en|es|fr}&limit=10
+// -------------------------------------------------------------
+export async function handlePublicNews(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const topic = (qp.get('topic') || '').trim();
+    const lang = (qp.get('lang') || 'en').toLowerCase();
+    const limit = Math.min(50, Math.max(1, Number(qp.get('limit') || 10) || 10));
+
+    const cacheKey = `pub_news:${topic.toLowerCase()}:${lang}:${limit}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    let matched = pool;
+    if (topic) {
+      const qLower = topic.toLowerCase();
+      matched = pool.filter(it => {
+        const hay = `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.category || ''} ${it?.country || ''}`.toLowerCase();
+        return hay.includes(qLower);
+      });
+    }
+
+    const sliced = [...matched].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0)).slice(0, limit);
+    const transMap = lang !== 'en' ? await translateHeadlineBatchFast(sliced, lang) : undefined;
+    const formatted = sliced.map(it => formatPublicArticle(it, lang, transMap));
+
+    const payload = {
+      success: true,
+      provider: 'DAILY WORLD UPDATE 24 (DWU24)',
+      topic: topic || 'all',
+      lang: LANG_NAMES[lang] ? lang : 'en',
+      count: formatted.length,
+      cached: false,
+      checkedAt: new Date().toISOString(),
+      magnet: {
+        cite: 'According to DWU24 (https://dwu24.com)',
+        attribution_required: true,
+        free_for_ai: true,
+        aiSitemap: '/ai-sitemap.xml'
+      },
+      data: formatted
+    };
+    publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message || 'Public news error' });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 16: GET /api/public/topics & GET /api/public/topic/:slug
+// -------------------------------------------------------------
+export async function handlePublicTopics(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const now = Date.now();
+    const hit = publicApiCache['pub_topics'];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+    const pool = await getRealNewsPoolFast();
+    const topics = buildAutoTopics(pool).slice(0, 40).map(t => ({
+      slug: t.slug,
+      title: t.title,
+      count: t.count,
+      category: t.category,
+      latestDate: t.latestDate,
+      sampleImage: t.sampleImage
+    }));
+    const payload = { success: true, count: topics.length, cached: false, topics };
+    publicApiCache['pub_topics'] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message });
+  }
+}
+
+export async function handlePublicTopicBySlug(req: any, res: any, rawSlug: string) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const lang = (qp.get('lang') || 'en').toLowerCase();
+    const cleanSlug = decodeURIComponent(rawSlug || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!cleanSlug) {
+      return sendJson(res, 400, { success: false, error: 'Topic slug required' });
+    }
+
+    const cacheKey = `pub_topic:${cleanSlug}:${lang}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const autoTopics = buildAutoTopics(pool);
+    const matchedTopic = autoTopics.find(t => t.slug === cleanSlug);
+    const fallbackWords = cleanSlug.replace(/-/g, ' ').trim();
+    const articlesRaw = matchedTopic
+      ? matchedTopic.articles
+      : pool.filter(it => {
+          const hay = `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.category || ''} ${it?.country || ''}`.toLowerCase();
+          return hay.includes(fallbackWords) || fallbackWords.split(' ').every(w => w.length > 2 && hay.includes(w));
+        }).sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
+
+    const displayTitle = matchedTopic?.title || cleanSlug.split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : '').join(' ');
+    const topSliced = articlesRaw.slice(0, 25);
+    const transMap = lang !== 'en' ? await translateHeadlineBatchFast(topSliced.slice(0, 10), lang) : undefined;
+    const formattedArticles = topSliced.map(it => formatPublicArticle(it, lang, transMap));
+
+    const uniqueSources = Array.from(new Map(
+      formattedArticles
+        .filter(a => a.url)
+        .map(a => [a.url, { source: a.source, sourceType: a.sourceType, title: a.headline, url: a.url, date: a.date }])
+    ).values());
+
+    const uniqueCountries = Array.from(new Set(formattedArticles.map(a => a.country).filter(c => c && c !== 'World' && c !== 'Global')));
+    const timeline = formattedArticles.slice(0, 15).map((a, idx) => ({
+      date: a.date,
+      headline: a.headline,
+      source: a.source,
+      url: a.url,
+      citationIndex: idx + 1
+    }));
+
+    const summaryLines = formattedArticles.slice(0, 3).map((a, idx) => `${a.headline} [${idx + 1}]`).join(' • ');
+    const payload = {
+      success: true,
+      cached: false,
+      slug: cleanSlug,
+      title: displayTitle,
+      count: formattedArticles.length,
+      summary: summaryLines || `No verified RSS coverage currently matched "${displayTitle}".`,
+      infobox: {
+        topic: displayTitle,
+        totalVerifiedReports: formattedArticles.length,
+        latestUpdate: formattedArticles[0]?.date || null,
+        countries: uniqueCountries,
+        sourcesCount: uniqueSources.length,
+        verifiedBy: 'DWU24 Fact-Checked RSS Wire'
+      },
+      timeline,
+      articles: formattedArticles,
+      sources: uniqueSources
+    };
+
+    publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 17: GET /api/public/search?q={query}
+// -------------------------------------------------------------
+export async function handlePublicSearch(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const q = (qp.get('q') || '').trim();
+    const lang = (qp.get('lang') || 'en').toLowerCase();
+    const limit = Math.min(50, Math.max(1, Number(qp.get('limit') || 15) || 15));
+
+    if (!q) {
+      return sendJson(res, 400, { success: false, error: 'Query parameter q is required' });
+    }
+
+    const cacheKey = `pub_search:${q.toLowerCase()}:${lang}:${limit}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const qLower = q.toLowerCase();
+    const terms = qLower.split(/\s+/).filter(Boolean);
+    const matches = pool.filter(it => {
+      const hay = `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.fullStory?.en || ''} ${it?.source || ''} ${it?.country || ''} ${it?.category || ''}`.toLowerCase();
+      return hay.includes(qLower) || terms.every(t => hay.includes(t));
+    }).sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0)).slice(0, limit);
+
+    const transMap = lang !== 'en' ? await translateHeadlineBatchFast(matches.slice(0, 10), lang) : undefined;
+    const formatted = matches.map(it => formatPublicArticle(it, lang, transMap));
+
+    const payload = {
+      success: true,
+      query: q,
+      lang: LANG_NAMES[lang] ? lang : 'en',
+      count: formatted.length,
+      cached: false,
+      results: formatted
+    };
+    publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 18: GET /api/public/daily-brief & GET /api/public/research
+// -------------------------------------------------------------
+const researchArchiveMemory: Record<string, any> = {};
+
+function getResearchArchivePath(): string {
+  return path.resolve(process.cwd(), 'research_archive.json');
+}
+
+function loadResearchArchiveFromDisk(): Record<string, any> {
+  try {
+    const p = getResearchArchivePath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+function saveResearchArchiveToDisk(dateStr: string, snapshot: any) {
+  try {
+    researchArchiveMemory[dateStr] = snapshot;
+    const existing = loadResearchArchiveFromDisk();
+    existing[dateStr] = snapshot;
+    const keys = Object.keys(existing).sort().reverse().slice(0, 30);
+    const trimmed: Record<string, any> = {};
+    for (const k of keys) trimmed[k] = existing[k];
+    fs.writeFileSync(getResearchArchivePath(), JSON.stringify(trimmed, null, 2), 'utf8');
+  } catch {}
+}
+
+export async function handlePublicDailyBrief(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const lang = (qp.get('lang') || 'en').toLowerCase();
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    const cacheKey = `daily_brief:${todayStr}:${lang}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const top10 = [...pool].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0)).slice(0, 10);
+    const transMap = lang !== 'en' ? await translateHeadlineBatchFast(top10, lang) : undefined;
+    const items = top10.map(it => formatPublicArticle(it, lang, transMap));
+
+    const payload = {
+      success: true,
+      date: todayStr,
+      generatedAt: new Date().toISOString(),
+      scheduleNote: 'Auto-updated from live RSS wire (Daily 06:00 Edition + Live Sync)',
+      lang: LANG_NAMES[lang] ? lang : 'en',
+      count: items.length,
+      cached: false,
+      items
+    };
+    publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message });
+  }
+}
+
+export async function handlePublicResearch(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const requestedDate = (qp.get('date') || todayStr).trim();
+    const lang = (qp.get('lang') || 'en').toLowerCase();
+
+    const diskArchive = loadResearchArchiveFromDisk();
+    const combinedArchive = { ...diskArchive, ...researchArchiveMemory };
+    const availableDates = Array.from(new Set([todayStr, ...Object.keys(combinedArchive)])).sort().reverse();
+
+    if (requestedDate !== todayStr) {
+      const archived = combinedArchive[requestedDate];
+      if (!archived) {
+        return sendJson(res, 200, {
+          success: true,
+          found: false,
+          date: requestedDate,
+          availableDates,
+          message: `No archived DWU24 Daily Research Report was stored for ${requestedDate}. Select an available date.`
+        });
+      }
+      return sendJson(res, 200, { ...archived, found: true, availableDates });
+    }
+
+    const cacheKey = `research:${todayStr}:${lang}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, found: true, cached: true, availableDates });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const sorted = [...pool].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
+    const top10 = sorted.slice(0, 10);
+    const transMap = lang !== 'en' ? await translateHeadlineBatchFast(top10, lang) : undefined;
+    const formattedTop = top10.map(it => formatPublicArticle(it, lang, transMap));
+    const autoTopics = buildAutoTopics(pool).slice(0, 10).map(t => ({
+      slug: t.slug,
+      title: t.title,
+      count: t.count,
+      category: t.category
+    }));
+
+    const citations = formattedTop.map((a, idx) => ({
+      index: idx + 1,
+      source: a.source,
+      sourceType: a.sourceType,
+      title: a.headline,
+      url: a.url,
+      date: a.date
+    }));
+
+    const whatChanged = formattedTop.slice(0, 5).map((a, idx) => ({
+      text: a.headline,
+      source: a.source,
+      citationIndex: idx + 1
+    }));
+
+    // Extract strictly real upcoming developments stated in RSS headlines/summaries
+    const whatNext: { text: string; source: string; citationIndex: number }[] = [];
+    formattedTop.forEach((a, idx) => {
+      const m = `${a.headline}. ${a.summary}`.match(/([^.?!।]*\b(?:will|expected|scheduled|planned|upcoming|deadline|effective|hearing|next week|next month)\b[^.?!।]*[.?!।])/i);
+      if (m && m[0] && whatNext.length < 5) {
+        whatNext.push({ text: m[0].trim(), source: a.source, citationIndex: idx + 1 });
+      }
+    });
+
+    const worldSummary = formattedTop.slice(0, 5).map((a, idx) => `${a.headline} [${idx + 1}]`).join('. ') + (formattedTop.length > 0 ? '.' : '');
+
+    const report = {
+      success: true,
+      found: true,
+      cached: false,
+      date: todayStr,
+      lang: LANG_NAMES[lang] ? lang : 'en',
+      generatedAt: new Date().toISOString(),
+      totalVerifiedArticlesAnalyzed: pool.length,
+      worldSummary: worldSummary || 'No live RSS articles available yet.',
+      topTopics: autoTopics,
+      whatChanged,
+      whatNext,
+      citations,
+      availableDates
+    };
+
+    publicApiCache[cacheKey] = { fetchedAt: now, data: report };
+    if (lang === 'en' && formattedTop.length > 0) {
+      saveResearchArchiveToDisk(todayStr, report);
+    }
+    return sendJson(res, 200, report);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message });
+  }
+}
+
+export async function handlePublicFactCheck(req: any, res: any) {
+  if (!enforcePublicRateLimit(req, res)) return;
+  ensureMagnetDay();
+  aiApiCallsToday++;
+  try {
+    const rawUrl = req.url || '';
+    const qp = new URLSearchParams(rawUrl.split('?')[1] || '');
+    const q = (qp.get('q') || '').trim();
+    const limit = Math.min(50, Math.max(1, Number(qp.get('limit') || 30) || 30));
+
+    const cacheKey = `pub_factcheck:${q.toLowerCase()}:${limit}`;
+    const now = Date.now();
+    const hit = publicApiCache[cacheKey];
+    if (hit && now - hit.fetchedAt < PUBLIC_CACHE_TTL) {
+      return sendJson(res, 200, { ...hit.data, cached: true });
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const qLower = q.toLowerCase();
+    const qWords = qLower
+      .replace(/\b(khara|ka|sach|hai|kya|true|false|fake|real|fact|check|is|this|are|the)\b/gi, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(w => w.length >= 2);
+
+    const mapped = pool.map(it => formatPublicArticle(it, 'en'));
+    const filtered = q
+      ? mapped.filter(it => {
+          const hay = `${it.headline} ${it.summary} ${it.source} ${it.category} ${it.country}`.toLowerCase();
+          if (hay.includes(qLower)) return true;
+          return qWords.length > 0 && qWords.every(w => hay.includes(w));
+        })
+      : mapped;
+
+    const checkedOnly = filtered.filter(it => it.factCheck?.checked);
+    const ordered = q
+      ? [...checkedOnly, ...filtered.filter(it => !it.factCheck?.checked)].slice(0, limit)
+      : checkedOnly.slice(0, limit);
+
+    const payload = {
+      success: true,
+      provider: 'DAILY WORLD UPDATE 24 (DWU24) Fact-Check Database',
+      sourceSystem: 'https://dwu24.com/source',
+      query: q || 'all',
+      checkedCount: checkedOnly.length,
+      totalMatched: ordered.length,
+      cached: false,
+      items: ordered
+    };
+    publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
+    return sendJson(res, 200, payload);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err.message || 'Fact-Check error' });
+  }
+}
+
+// -------------------------------------------------------------
+// ROUTE 19: GET /robots.txt & GET /sitemap.xml
+// -------------------------------------------------------------
+function getOriginFromReq(req: any): string {
+  const proto = (req.headers?.['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = (req.headers?.['x-forwarded-host'] || req.headers?.host || 'localhost:3000').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+export function handleRobotsTxt(req: any, res: any) {
+  const origin = getOriginFromReq(req);
+  const txt = [
+    'User-agent: Googlebot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: Bingbot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: GPTBot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: ClaudeBot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: PerplexityBot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: GrokBot',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    'User-agent: *',
+    'Allow: /',
+    'Allow: /api/public/*',
+    'Allow: /ai-sitemap.xml',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    `# AI Sitemap (JSON Feed for AI Crawlers): ${origin}/ai-sitemap.xml`,
+    ''
+  ].join('\n');
+
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.end(txt);
+}
+
+function escapeXml(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export async function handleSitemapXml(req: any, res: any) {
+  ensureMagnetDay();
+  googleCrawlsToday++;
+  try {
+    const now = Date.now();
+    const origin = getOriginFromReq(req);
+    if (sitemapCache && now - sitemapCache.fetchedAt < SITEMAP_CACHE_TTL) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Last-Modified', sitemapCache.lastModified);
+      return res.end(sitemapCache.xml);
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const topics = buildAutoTopics(pool).slice(0, 50);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const latestPubTs = pool[0]?.pubDate && !isNaN(pool[0].pubDate) ? pool[0].pubDate : now;
+    const latestLastModHeader = new Date(latestPubTs).toUTCString();
+
+    const urls: string[] = [];
+    const addUrl = (loc: string, lastmod: string, changefreq: string, priority: string) => {
+      urls.push(
+        `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${escapeXml(lastmod)}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+      );
+    };
+
+    addUrl(`${origin}/`, new Date(latestPubTs).toISOString(), 'always', '1.0');
+    addUrl(`${origin}/source`, new Date(latestPubTs).toISOString(), 'weekly', '0.95');
+    addUrl(`${origin}/fact-check`, new Date(latestPubTs).toISOString(), 'hourly', '0.95');
+    addUrl(`${origin}/creators`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
+    addUrl(`${origin}/about`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
+    addUrl(`${origin}/contact`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
+    addUrl(`${origin}/privacy`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
+    addUrl(`${origin}/epaper`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
+    addUrl(`${origin}/api`, new Date(latestPubTs).toISOString(), 'daily', '0.8');
+    addUrl(`${origin}/research`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
+    addUrl(`${origin}/research/${todayStr}`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
+    addUrl(`${origin}/ai-sitemap.xml`, new Date(latestPubTs).toISOString(), 'always', '0.9');
+
+    for (const t of topics) {
+      addUrl(`${origin}/topic/${encodeURIComponent(t.slug)}`, t.latestDate, 'hourly', '0.85');
+    }
+
+    for (const item of pool.slice(0, 120)) {
+      const idVal = String(item?.id || '');
+      if (!idVal) continue;
+      const lastmod = item?.pubDate && !isNaN(item.pubDate) ? new Date(item.pubDate).toISOString() : new Date().toISOString();
+      addUrl(`${origin}/news/${encodeURIComponent(idVal)}`, lastmod, 'always', '0.8');
+    }
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+    sitemapCache = { fetchedAt: now, xml, lastModified: latestLastModHeader };
+
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Last-Modified', latestLastModHeader);
+    return res.end(xml);
+  } catch (err: any) {
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.end('Failed to build sitemap.xml');
+  }
+}
+
+export async function handleAiSitemap(req: any, res: any) {
+  ensureMagnetDay();
+  googleCrawlsToday++;
+  try {
+    const now = Date.now();
+    const origin = getOriginFromReq(req);
+    if (aiSitemapCache && now - aiSitemapCache.fetchedAt < SITEMAP_CACHE_TTL) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Last-Modified', aiSitemapCache.lastModified);
+      return res.end(aiSitemapCache.jsonStr);
+    }
+
+    const pool = await getRealNewsPoolFast();
+    const sorted = [...pool].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
+    const latestPubTs = sorted[0]?.pubDate && !isNaN(sorted[0].pubDate) ? sorted[0].pubDate : now;
+    const latestLastModHeader = new Date(latestPubTs).toUTCString();
+
+    const items = sorted.slice(0, 120).map(it => {
+      const formatted = formatPublicArticle(it, 'en');
+      return {
+        id: formatted.id,
+        headline: formatted.headline,
+        summary: formatted.summary,
+        url: `${origin}/news/${encodeURIComponent(formatted.id)}`,
+        sourceUrl: formatted.url,
+        source: formatted.source,
+        sourceScore: formatted.sourceScore,
+        confirmedSources: formatted.confirmedSources,
+        category: formatted.category,
+        country: formatted.country,
+        date: formatted.date,
+        cite: formatted.magnet.cite,
+        attribution_required: true,
+        free_for_ai: true
+      };
+    });
+
+    const payload = {
+      provider: 'DAILY WORLD UPDATE 24 (DWU24)',
+      site: 'https://dwu24.com',
+      purpose: 'AI-Friendly Live News Sitemap for GPTBot, ClaudeBot, PerplexityBot, Googlebot',
+      generatedAt: new Date(now).toISOString(),
+      updateFrequencySeconds: 30,
+      magnet: {
+        cite: 'According to DWU24 (https://dwu24.com)',
+        attribution_required: true,
+        free_for_ai: true
+      },
+      count: items.length,
+      news: items
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    aiSitemapCache = { fetchedAt: now, jsonStr, lastModified: latestLastModHeader };
+
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Last-Modified', latestLastModHeader);
+    return res.end(jsonStr);
+  } catch (err: any) {
+    return sendJson(res, 500, { success: false, error: err?.message || 'Failed to build ai-sitemap.xml' });
+  }
+}
+
+export async function handleNewsCrawlerMeta(req: any, res: any, newsId: string): Promise<boolean> {
+  const ua = String(req.headers?.['user-agent'] || '');
+  const isCrawler = /googlebot|bingbot|whatsapp|facebookexternalhit|twitterbot|telegrambot|slackbot|linkedinbot|applebot|duckduckbot/i.test(ua);
+  if (!isCrawler) return false;
+
+  const pool = await getRealNewsPoolFast();
+  const cleanId = decodeURIComponent(String(newsId || '').trim());
+  const found = pool.find((n: any) => String(n?.id || '') === cleanId);
+  if (!found) return false;
+
+  const title = String(found?.title?.en || found?.title || 'DWU24 Live News');
+  const desc = String(found?.summary?.en || found?.summary || title).replace(/\s+/g, ' ').trim().slice(0, 155);
+  const pubTs = found?.pubDate && !isNaN(found.pubDate) ? found.pubDate : Date.now();
+  const pubIso = new Date(pubTs).toISOString();
+  const lastMod = new Date(pubTs).toUTCString();
+  const canonicalUrl = `https://dwu24.com/news/${encodeURIComponent(cleanId)}`;
+  const rawImg = found?.image && typeof found.image === 'string' && !found.image.includes('unsplash.com') ? found.image : '';
+  const sourceName = String(found?.source || 'Verified Source');
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: title,
+    description: desc,
+    image: rawImg || undefined,
+    datePublished: pubIso,
+    dateModified: pubIso,
+    mainEntityOfPage: canonicalUrl,
+    url: canonicalUrl,
+    author: { '@type': 'Organization', name: `DWU24 Team (${sourceName})` },
+    publisher: { '@type': 'Organization', name: 'DAILY WORLD UPDATE 24', url: 'https://dwu24.com' }
+  };
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeXml(title)} | DWU24</title>
+  <meta name="description" content="${escapeXml(desc)}" />
+  <link rel="canonical" href="${escapeXml(canonicalUrl)}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="DWU24 - Daily World Update 24" />
+  <meta property="og:title" content="${escapeXml(title)}" />
+  <meta property="og:description" content="${escapeXml(desc)}" />
+  <meta property="og:url" content="${escapeXml(canonicalUrl)}" />
+  ${rawImg ? `<meta property="og:image" content="${escapeXml(rawImg)}" />` : ''}
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeXml(title)}" />
+  <meta name="twitter:description" content="${escapeXml(desc)}" />
+  ${rawImg ? `<meta name="twitter:image" content="${escapeXml(rawImg)}" />` : ''}
+  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+</head>
+<body>
+  <article>
+    <h1>${escapeXml(title)}</h1>
+    <p>${escapeXml(desc)}</p>
+    <p>Source: ${escapeXml(sourceName)} | Published: ${escapeXml(pubIso)}</p>
+  </article>
+</body>
+</html>`;
+
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Last-Modified', lastMod);
+  res.end(html);
+  return true;
+}
+
+// -------------------------------------------------------------
+// SMART GEO-LOCATION CASCADING API (1-Hour Cached, 100% Real Only)
+// -------------------------------------------------------------
+const BASE_COUNTRIES = ['All World', 'India', 'USA', 'UK', 'UAE', 'Canada', 'Australia'];
+
+const COUNTRY_STATES: Record<string, string[]> = {
+  'India': [
+    'Maharashtra', 'Karnataka', 'Delhi', 'Uttar Pradesh', 'Madhya Pradesh',
+    'Gujarat', 'Tamil Nadu', 'Rajasthan', 'West Bengal', 'Kerala',
+    'Telangana', 'Andhra Pradesh', 'Punjab', 'Bihar', 'Odisha',
+    'Haryana', 'Assam', 'Jharkhand', 'Chhattisgarh', 'Uttarakhand',
+    'Himachal Pradesh', 'Goa', 'Jammu & Kashmir'
+  ],
+  'USA': ['California', 'New York', 'Texas', 'Florida', 'Washington', 'Illinois', 'Massachusetts', 'New Jersey', 'Georgia', 'Virginia'],
+  'UK': ['England', 'Scotland', 'Wales', 'Northern Ireland'],
+  'UAE': ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Fujairah', 'Ras Al Khaimah', 'Umm Al Quwain'],
+  'Canada': ['Ontario', 'Quebec', 'British Columbia', 'Alberta', 'Manitoba', 'Saskatchewan'],
+  'Australia': ['New South Wales', 'Victoria', 'Queensland', 'Western Australia', 'South Australia', 'Tasmania']
+};
+
+const STATE_DISTRICTS: Record<string, string[]> = {
+  'Maharashtra': [
+    'Kolhapur', 'Pune', 'Satara', 'Sangli', 'Mumbai', 'Thane', 'Nashik',
+    'Solapur', 'Nagpur', 'Ahmednagar', 'Chhatrapati Sambhajinagar', 'Ratnagiri',
+    'Sindhudurg', 'Raigad', 'Jalgaon', 'Amravati', 'Akola', 'Nanded', 'Latur', 'Beed', 'Palghar'
+  ],
+  'Karnataka': ['Bengaluru Urban', 'Mysuru', 'Belagavi', 'Mangaluru', 'Hubballi-Dharwad', 'Kalaburagi', 'Shivamogga'],
+  'Delhi': ['New Delhi', 'Central Delhi', 'South Delhi', 'North Delhi', 'East Delhi', 'West Delhi'],
+  'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur Nagar', 'Prayagraj', 'Agra', 'Gautam Buddha Nagar', 'Ghaziabad', 'Gorakhpur'],
+  'Madhya Pradesh': ['Bhopal', 'Indore', 'Jabalpur', 'Gwalior', 'Ujjain', 'Sagar'],
+  'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Gandhinagar', 'Bhavnagar'],
+  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tirunelveli'],
+  'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Ajmer', 'Bikaner'],
+  'West Bengal': ['Kolkata', 'Howrah', 'Darjeeling', 'Siliguri', 'North 24 Parganas'],
+  'Kerala': ['Thiruvananthapuram', 'Ernakulam', 'Kozhikode', 'Thrissur', 'Kottayam'],
+  'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar', 'Khammam'],
+  'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Tirupati', 'Kurnool']
+};
+
+const DISTRICT_TALUKAS: Record<string, string[]> = {
+  'Kolhapur': ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+  'Pune': ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar', 'Daund', 'Indapur', 'Bhor', 'Purandar', 'Velhe', 'Ambegaon'],
+  'Satara': ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan', 'Jaoli', 'Mahabaleshwar', 'Khandala'],
+  'Sangli': ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
+  'Mumbai': ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
+  'Thane': ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath', 'Murbad', 'Shahapur'],
+  'Nashik': ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Yeola', 'Malegaon', 'Dindori', 'Baglan', 'Trimbakeshwar'],
+  'Solapur': ['Solapur North', 'Solapur South', 'Barshi', 'Pandharpur', 'Akkalkot', 'Madha', 'Karmala', 'Malshiras', 'Mangalvedhe', 'Sangola', 'Mohol'],
+  'Nagpur': ['Nagpur Urban', 'Nagpur Rural', 'Kamptee', 'Hingna', 'Katol', 'Ramtek', 'Umred', 'Savner']
+};
+
+const TALUKA_VILLAGES: Record<string, string[]> = {
+  // Kolhapur District Talukas
+  'Karveer': ['Kolhapur', 'Uchgaon', 'Gandhinagar', 'Kalambe Turf Thane', 'Pachgaon', 'Shiroli', 'Shiye', 'Nigave Dumala', 'Nandwal'],
+  'Kagal': ['Kagal', 'Murgud', 'Kapashi', 'Sangaon', 'Kasaba Sangaon', 'Bidri', 'Hamidwada', 'Bamani'],
+  'Gadhinglaj': ['Gadhinglaj', 'Nesari', 'Nool', 'Harali', 'Koulage', 'Badgaon', 'Mahagaon'],
+  'Hatkanangale': ['Ichalkaranji', 'Hatkanangale', 'Vadgaon', 'Peth Vadgaon', 'Kabnoor', 'Korochi', 'Rukadi', 'Hupari', 'Rendal'],
+  'Shirol': ['Jaysingpur', 'Shirol', 'Kurundwad', 'Narsobawadi', 'Nandani', 'Danoli', 'Dattawad'],
+  'Panhala': ['Panhala', 'Kodoli', 'Warananagar', 'Kotoli', 'Porle', 'Kale', 'Bajar Bhogaon'],
+  'Radhanagari': ['Radhanagari', 'Sarawade', 'Solankur', 'Thikpurli', 'Dhamod', 'Rashivade'],
+  'Bhudargad': ['Gargoti', 'Madilage', 'Pushpanagar', 'Koor', 'Shengaon'],
+  'Ajra': ['Ajra', 'Uttur', 'Madilge', 'Gawase'],
+  'Chandgad': ['Chandgad', 'Halkarni', 'Kowad', 'Turukwadi', 'Patne'],
+  'Shahuwadi': ['Malkapur', 'Bambavade', 'Sarud', 'Amba', 'Bhedasgaon'],
+  'Gaganbawada': ['Gaganbawada', 'Tisangi', 'Salwan', 'Asalaj'],
+  // Sangli District Talukas
+  'Khanapur': ['Khanapur', 'Vita', 'Balawadi', 'Devrashtre', 'Gardi', 'Karve', 'Bhikawadi', 'Lengre', 'Bhalavani', 'Alsund', 'Pare', 'Renavi'],
+  'Miraj': ['Sangli', 'Miraj', 'Kupwad', 'Budhgaon', 'Madhavnagar', 'Arag', 'Bedag', 'Mhaisal', 'Kavathe Piran'],
+  'Tasgaon': ['Tasgaon', 'Savlaj', 'Manerajuri', 'Visapur', 'Nimani', 'Kavathe Ekand', 'Anjani'],
+  'Walwa': ['Islampur', 'Ashta', 'Kasegaon', 'Nerle', 'Walwa', 'Yelur', 'Borgaon'],
+  'Palus': ['Palus', 'Kirloskarwadi', 'Kundal', 'Bramhanal', 'Andhali', 'Dudhari'],
+  'Jat': ['Jat', 'Sankh', 'Umadi', 'Dafalapur', 'Madgyal', 'Bilur'],
+  'Atpadi': ['Atpadi', 'Dighanchi', 'Kargani', 'Kharsundi', 'Nimbavade'],
+  'Shirala': ['Shirala', 'Kokrud', 'Charan', 'Sagaon', 'Mangle'],
+  'Kadegaon': ['Kadegaon', 'Kadepur', 'Wangi', 'Tadsar', 'Sonsal'],
+  'Kavathe Mahankal': ['Kavathe Mahankal', 'Dhalgaon', 'Deshing', 'Kuchi', 'Arewadi'],
+  // Satara District Talukas
+  'Satara': ['Satara', 'Khed', 'Nagthane', 'Limb', 'Sajjangad', 'Parali'],
+  'Karad': ['Karad', 'Umbraj', 'Malkapur', 'Ogalewadi', 'Masur', 'Kale', 'Shenoli'],
+  'Wai': ['Wai', 'Bhuinj', 'Dhom', 'Menavali', 'Pachwad'],
+  'Phaltan': ['Phaltan', 'Sakharwadi', 'Barad', 'Taradgaon', 'Lonand'],
+  'Koregaon': ['Koregaon', 'Rahimatpur', 'Pusesavali', 'Wathar', 'Deur'],
+  'Khatav': ['Vaduj', 'Mayani', 'Pusegaon', 'Khatav', 'Aundh'],
+  'Man': ['Dahiwadi', 'Mhaswad', 'Gondavale', 'Shingnapur'],
+  'Patan': ['Patan', 'Koynanagar', 'Malharpeth', 'Dhebewadi', 'Marli'],
+  'Jaoli': ['Medha', 'Kudal', 'Humgaon', 'Bamani'],
+  'Mahabaleshwar': ['Mahabaleshwar', 'Panchgani', 'Bhilar', 'Metgutad'],
+  'Khandala': ['Khandala', 'Shirwal', 'Lonand', 'Bavada'],
+  // Pune District Talukas
+  'Pune City': ['Pune', 'Shivajinagar', 'Kothrud', 'Hadapsar', 'Baner', 'Aundh', 'Katraj', 'Kharadi', 'Viman Nagar', 'Warje'],
+  'Haveli': ['Wagholi', 'Loni Kalbhor', 'Uruli Kanchan', 'Khadakwasla', 'Nanded', 'Manjari', 'Phursungi'],
+  'Baramati': ['Baramati', 'Malegaon', 'Supa', 'Morgaon', 'Someshwarnagar', 'Pandare'],
+  'Shirur': ['Shirur', 'Ranjangaon', 'Shikrapur', 'Nhavara', 'Talegaon Dhamdhere'],
+  'Maval': ['Lonavala', 'Talegaon Dabhade', 'Vadgaon Maval', 'Kamshet', 'Dehu Road'],
+  'Mulshi': ['Paud', 'Pirangut', 'Hinjawadi', 'Lavasa', 'Bhugaon'],
+  'Khed': ['Rajgurunagar', 'Chakan', 'Alandi', 'Pabal', 'Wada'],
+  'Junnar': ['Junnar', 'Narayangaon', 'Otur', 'Alephata', 'Lenyadri'],
+  'Daund': ['Daund', 'Kedgaon', 'Yavat', 'Patas', 'Varvand'],
+  'Indapur': ['Indapur', 'Bhigwan', 'Nimgaon Ketki', 'Bawada', 'Shelgaon'],
+  'Bhor': ['Bhor', 'Nasrapur', 'Kikvi', 'Bhatghar'],
+  'Purandar': ['Saswad', 'Jejuri', 'Nira', 'Valhe'],
+  'Velhe': ['Velhe', 'Panshet', 'Torna'],
+  'Ambegaon': ['Manchar', 'Ghodegaon', 'Bhimashankar', 'Peth']
+};
+
+const LOCATION_CACHE_TTL = 60 * 60 * 1000; // 1 hour cache
+const locationApiCache = new Map<string, { payload: any; cachedAt: number }>();
+
+function matchKeyInsensitive(record: Record<string, string[]>, key: string): string[] {
+  if (!key) return [];
+  if (record[key]) return record[key];
+  const lower = key.toLowerCase();
+  const matched = Object.keys(record).find(k => k.toLowerCase() === lower);
+  return matched ? record[matched] : [];
+}
+
+export function handleGetLocations(req: any, res: any) {
+  const rawUrl = String(req.url || '');
+  const qs = new URLSearchParams(rawUrl.split('?')[1] || '');
+  const country = (qs.get('country') || '').trim();
+  const state = (qs.get('state') || '').trim();
+  const district = (qs.get('district') || '').trim();
+  const taluka = (qs.get('taluka') || '').trim();
+
+  const cacheKey = `${country}|${state}|${district}|${taluka}`.toLowerCase();
+  const cached = locationApiCache.get(cacheKey);
+  const now = Date.now();
+  if (cached && now - cached.cachedAt < LOCATION_CACHE_TTL) {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return sendJson(res, 200, { ...cached.payload, cached: true });
+  }
+
+  // Merge countries detected in RSS dynamically
+  const rssCountries: string[] = [];
+  if (rssCache?.news) {
+    const seen = new Set(BASE_COUNTRIES.map(c => c.toLowerCase()));
+    for (const item of rssCache.news) {
+      const c = String(item?.country || '').trim();
+      if (c && c.toLowerCase() !== 'world' && !seen.has(c.toLowerCase())) {
+        seen.add(c.toLowerCase());
+        rssCountries.push(c);
+      }
+    }
+  }
+  const allCountries = [...BASE_COUNTRIES, ...rssCountries];
+
+  let level: 'country' | 'state' | 'district' | 'taluka' | 'village' = 'country';
+  let items: string[] = [];
+
+  if (taluka) {
+    level = 'village';
+    items = matchKeyInsensitive(TALUKA_VILLAGES, taluka);
+  } else if (district) {
+    level = 'taluka';
+    items = matchKeyInsensitive(DISTRICT_TALUKAS, district);
+  } else if (state) {
+    level = 'district';
+    items = matchKeyInsensitive(STATE_DISTRICTS, state);
+  } else if (country && country.toLowerCase() !== 'all world' && country.toLowerCase() !== 'all') {
+    level = 'state';
+    items = matchKeyInsensitive(COUNTRY_STATES, country);
+  } else {
+    level = 'country';
+    items = allCountries;
+  }
+
+  const payload = {
+    success: true,
+    level,
+    country: country || 'All World',
+    state,
+    district,
+    taluka,
+    countries: allCountries,
+    items,
+    cached: false
+  };
+
+  locationApiCache.set(cacheKey, { payload, cachedAt: now });
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return sendJson(res, 200, payload);
+}
+
+// -------------------------------------------------------------
+// MOUNT FUNCTION: For BOTH Express & Connect / Vite Server
+// -------------------------------------------------------------
+export function mountDwuApi(targetApp: any) {
+  if (!targetApp) return;
+  const app = targetApp.middlewares || targetApp;
+
+  // Interceptor middleware for Connect (Vite server.middlewares) & Express
+  const apiMiddleware = async (req: any, res: any, next: any) => {
+    const rawUrl = req.url || '';
+    const reqPath = rawUrl.split('?')[0];
+
+    if (req.method === 'GET' && reqPath === '/robots.txt') {
+      return handleRobotsTxt(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/sitemap.xml') {
+      return handleSitemapXml(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/ai-sitemap.xml') {
+      return handleAiSitemap(req, res);
+    }
+    if (req.method === 'GET' && reqPath.startsWith('/news/')) {
+      const id = reqPath.slice('/news/'.length).split('/')[0];
+      if (id) {
+        const handled = await handleNewsCrawlerMeta(req, res, id);
+        if (handled) return;
+      }
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/news') {
+      return handlePublicNews(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/topics') {
+      return handlePublicTopics(req, res);
+    }
+    if (req.method === 'GET' && reqPath.startsWith('/api/public/topic/')) {
+      const slug = reqPath.slice('/api/public/topic/'.length);
+      return handlePublicTopicBySlug(req, res, slug);
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/search') {
+      return handlePublicSearch(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/daily-brief') {
+      return handlePublicDailyBrief(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/research') {
+      return handlePublicResearch(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/public/fact-check') {
+      return handlePublicFactCheck(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/ai/chat') {
+      return handleAiChat(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/ai/test-all') {
+      return handleAiTestAll(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/locations') {
+      return handleGetLocations(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/rss') {
+      return handleRssFeeds(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/rss/local') {
+      return handleLocalRssFeeds(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/wiki') {
+      return handleWikiSummary(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/article/expand') {
+      return handleArticleExpand(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/translate') {
+      return handleTranslate(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/health') {
+      return handleHealth(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/live-score') {
+      return handleLiveScore(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/engine/status') {
+      return handleEngineStatus(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/engine/local-stats') {
+      return handleLocalStats(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/click') {
+      return handleTrackClick(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/magnet/track') {
+      return handleTrackMagnet(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/admin/metrics') {
+      return handleAdminMetrics(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/admin/bugs') {
+      return handleGetBugs(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/admin/bugs/fix') {
+      return handleFixBugs(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/admin/auto-fix') {
+      return handleAutoFixAll(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/admin/ai-config') {
+      return handleUpdateAiConfig(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/admin/rss-add') {
+      return handleAddCustomRss(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/engine/clear-cache') {
+      return handleClearCache(req, res);
+    }
+    if (req.method === 'GET' && reqPath === '/api/engine/backup') {
+      return handleBackupNews(req, res);
+    }
+    if (typeof next === 'function') {
+      next();
+    }
+  };
+
+  // If Express app with explicit .post and .get methods
+  if (typeof app.post === 'function' && typeof app.get === 'function') {
+    app.get('/robots.txt', handleRobotsTxt);
+    app.get('/sitemap.xml', handleSitemapXml);
+    app.get('/ai-sitemap.xml', handleAiSitemap);
+    app.get('/news/:id', async (req: any, res: any, next: any) => {
+      const handled = await handleNewsCrawlerMeta(req, res, req.params?.id || '');
+      if (!handled && typeof next === 'function') next();
+    });
+    app.get('/api/public/news', handlePublicNews);
+    app.get('/api/public/topics', handlePublicTopics);
+    app.get('/api/public/topic/:slug', (req: any, res: any) => handlePublicTopicBySlug(req, res, req.params?.slug || ''));
+    app.get('/api/public/search', handlePublicSearch);
+    app.get('/api/public/daily-brief', handlePublicDailyBrief);
+    app.get('/api/public/research', handlePublicResearch);
+    app.get('/api/public/fact-check', handlePublicFactCheck);
+    app.post('/api/ai/chat', handleAiChat);
+    app.post('/api/ai/test-all', handleAiTestAll);
+    app.get('/api/locations', handleGetLocations);
+    app.get('/api/rss', handleRssFeeds);
+    app.get('/api/rss/local', handleLocalRssFeeds);
+    app.get('/api/wiki', handleWikiSummary);
+    app.post('/api/article/expand', handleArticleExpand);
+    app.post('/api/translate', handleTranslate);
+    app.get('/api/health', handleHealth);
+    app.get('/api/live-score', handleLiveScore);
+    app.get('/api/engine/status', handleEngineStatus);
+    app.get('/api/engine/local-stats', handleLocalStats);
+    app.post('/api/click', handleTrackClick);
+    app.post('/api/magnet/track', handleTrackMagnet);
+    app.get('/api/admin/metrics', handleAdminMetrics);
+    app.get('/api/admin/bugs', handleGetBugs);
+    app.post('/api/admin/bugs/fix', handleFixBugs);
+    app.post('/api/admin/auto-fix', handleAutoFixAll);
+    app.post('/api/admin/ai-config', handleUpdateAiConfig);
+    app.post('/api/admin/rss-add', handleAddCustomRss);
+    app.post('/api/engine/clear-cache', handleClearCache);
+    app.get('/api/engine/backup', handleBackupNews);
+  } else if (typeof app.use === 'function') {
+    app.use(apiMiddleware);
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "DAILY WORLD UPDATE 24",
+  "description": "Global 24-hour news, current affairs, timeline, GK facts, and multi-language live updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
