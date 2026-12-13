@@ -35,7 +35,7 @@ const STATE_DISTRICTS = {
 };
 
 const DISTRICT_TALUKAS = {
-  Kolhapur: ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+  Kolhapur: ['Karveer', 'Khanapur', 'Kadegaon', 'Vita', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
   Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar', 'Daund', 'Indapur', 'Bhor', 'Purandar', 'Velhe', 'Ambegaon'],
   Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan', 'Jaoli', 'Mahabaleshwar', 'Khandala'],
   Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
@@ -60,6 +60,7 @@ const TALUKA_VILLAGES = {
   Shahuwadi: ['Malkapur', 'Bambavade', 'Sarud', 'Amba', 'Bhedasgaon'],
   Gaganbawada: ['Gaganbawada', 'Tisangi', 'Salwan', 'Asalaj'],
   Khanapur: ['Khanapur', 'Vita', 'Balawadi', 'Devrashtre', 'Gardi', 'Karve', 'Bhikawadi', 'Lengre', 'Bhalavani', 'Alsund', 'Pare', 'Renavi'],
+  Vita: ['Vita', 'Khanapur', 'Karve', 'Alsund', 'Gardi', 'Pare', 'Renavi', 'Bhalavani'],
   Miraj: ['Sangli', 'Miraj', 'Kupwad', 'Budhgaon', 'Madhavnagar', 'Arag', 'Bedag', 'Mhaisal', 'Kavathe Piran'],
   Tasgaon: ['Tasgaon', 'Savlaj', 'Manerajuri', 'Visapur', 'Nimani', 'Kavathe Ekand', 'Anjani'],
   Walwa: ['Islampur', 'Ashta', 'Kasegaon', 'Nerle', 'Walwa', 'Yelur', 'Borgaon'],
@@ -67,7 +68,7 @@ const TALUKA_VILLAGES = {
   Jat: ['Jat', 'Sankh', 'Umadi', 'Dafalapur', 'Madgyal', 'Bilur'],
   Atpadi: ['Atpadi', 'Dighanchi', 'Kargani', 'Kharsundi', 'Nimbavade'],
   Shirala: ['Shirala', 'Kokrud', 'Charan', 'Sagaon', 'Mangle'],
-  Kadegaon: ['Kadegaon', 'Kadepur', 'Wangi', 'Tadsar', 'Sonsal'],
+  Kadegaon: ['Kadegaon', 'Kadepur', 'Wangi', 'Tadsar', 'Sonsal', 'Hingangaon'],
   'Kavathe Mahankal': ['Kavathe Mahankal', 'Dhalgaon', 'Deshing', 'Kuchi', 'Arewadi'],
   Satara: ['Satara', 'Khed', 'Nagthane', 'Limb', 'Sajjangad', 'Parali'],
   Karad: ['Karad', 'Umbraj', 'Malkapur', 'Ogalewadi', 'Masur', 'Kale', 'Shenoli'],

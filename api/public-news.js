@@ -78,6 +78,7 @@ async function fetchRss(url) {
       const srcTag = cleanText((blk.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
       const source = defSource === 'Google News' && srcTag ? srcTag : defSource;
       const country = fLower.includes('india') || fLower.includes('maharashtra') || fLower.includes('ndtv') ? 'India' : 'World';
+      const rawImg = extractImg(blk);
       const id = `pub-${simpleHash(headline + link)}`;
       items.push({
         id,
@@ -95,7 +96,8 @@ async function fetchRss(url) {
         firstSeenAt: pubDate,
         url: link || '',
         dwu24Url: `https://dwu24.vercel.app/news/${encodeURIComponent(id)}`,
-        image: extractImg(blk),
+        image: rawImg ? `/api/public-news?img=${encodeURIComponent(rawImg)}` : '',
+        originalImage: rawImg || '',
         category,
         country,
         verified: true,
@@ -173,6 +175,50 @@ export default async function handler(req, res) {
 
   const u = new URL(req.url || '/api/public/news', 'https://dwu24.vercel.app');
   const qp = (k) => String(req.query?.[k] ?? u.searchParams.get(k) ?? '').trim();
+
+  // Image proxy handler (?img=https://...) — bypasses hotlink/referrer blocking with CORS headers
+  const imgTarget = qp('img');
+  if (imgTarget) {
+    try {
+      const parsedImg = new URL(imgTarget);
+      const host = parsedImg.hostname.toLowerCase();
+      const isPrivateHost =
+        host === 'localhost' ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        host.startsWith('169.254.') ||
+        host === '::1';
+      if ((parsedImg.protocol !== 'http:' && parsedImg.protocol !== 'https:') || isPrivateHost) {
+        return res.status(400).json({ success: false, error: 'Invalid image URL' });
+      }
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      const imgResp = await fetch(parsedImg.toString(), {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+        },
+        signal: ctrl.signal
+      });
+      clearTimeout(t);
+      const ct = String(imgResp.headers.get('content-type') || '').toLowerCase();
+      if (!imgResp.ok || !ct.startsWith('image/')) {
+        return res.status(404).json({ success: false, error: 'Image unavailable' });
+      }
+      const buf = Buffer.from(await imgResp.arrayBuffer());
+      if (buf.byteLength < 200) {
+        return res.status(404).json({ success: false, error: 'Image too small' });
+      }
+      res.setHeader('Content-Type', ct);
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.status(200).send(buf);
+    } catch {
+      return res.status(404).json({ success: false, error: 'Image proxy failed' });
+    }
+  }
+
   let mode = qp('mode') || qp('action');
   if (!mode) {
     if (u.pathname.includes('daily-brief')) mode = 'daily-brief';
@@ -274,6 +320,20 @@ export default async function handler(req, res) {
       totalMatched: filtered.length,
       cached: false,
       items: filtered.slice(0, 30)
+    });
+  }
+
+  const idParam = qp('id');
+  if (idParam) {
+    const cleanId = decodeURIComponent(idParam);
+    const hit = pool.find(it => String(it.id) === cleanId || it.headline.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') === cleanId.toLowerCase());
+    return res.status(200).json({
+      success: true,
+      provider: 'DAILY WORLD UPDATE 24 (DWU24)',
+      found: Boolean(hit),
+      item: hit || null,
+      count: hit ? 1 : 0,
+      data: hit ? [hit] : []
     });
   }
 

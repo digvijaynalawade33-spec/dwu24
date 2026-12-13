@@ -701,6 +701,198 @@ const LiveScoreStrip = React.memo(({
   );
 });
 
+const GEO_HIERARCHY_FALLBACK: {
+  countries: string[];
+  states: Record<string, string[]>;
+  districts: Record<string, string[]>;
+  talukas: Record<string, string[]>;
+  villages: Record<string, string[]>;
+} = {
+  countries: ['All World', 'India', 'USA', 'UK', 'UAE', 'Canada', 'Australia'],
+  states: {
+    India: ['Maharashtra', 'Karnataka', 'Delhi', 'Uttar Pradesh', 'Gujarat', 'Tamil Nadu', 'Rajasthan', 'West Bengal', 'Kerala', 'Telangana', 'Andhra Pradesh', 'Madhya Pradesh', 'Punjab', 'Bihar', 'Goa'],
+    USA: ['California', 'New York', 'Texas', 'Florida', 'Washington', 'Illinois', 'New Jersey'],
+    UK: ['England', 'Scotland', 'Wales', 'Northern Ireland'],
+    UAE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman'],
+    Canada: ['Ontario', 'Quebec', 'British Columbia', 'Alberta'],
+    Australia: ['New South Wales', 'Victoria', 'Queensland', 'Western Australia']
+  },
+  districts: {
+    Maharashtra: ['Kolhapur', 'Sangli', 'Satara', 'Pune', 'Mumbai', 'Thane', 'Nashik', 'Solapur', 'Nagpur', 'Ahmednagar', 'Chhatrapati Sambhajinagar', 'Ratnagiri', 'Sindhudurg', 'Raigad', 'Jalgaon', 'Amravati', 'Akola', 'Nanded', 'Latur', 'Beed', 'Palghar'],
+    Karnataka: ['Bengaluru Urban', 'Mysuru', 'Belagavi', 'Mangaluru'],
+    Delhi: ['New Delhi', 'Central Delhi', 'South Delhi', 'North Delhi'],
+    Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Salem'],
+    'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur Nagar', 'Prayagraj', 'Agra', 'Ghaziabad']
+  },
+  talukas: {
+    Kolhapur: ['Karveer', 'Khanapur', 'Kadegaon', 'Vita', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+    Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar'],
+    Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan'],
+    Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
+    Mumbai: ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
+    Thane: ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath'],
+    Nashik: ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Malegaon'],
+    Solapur: ['Solapur North', 'Solapur South', 'Barshi', 'Pandharpur'],
+    Nagpur: ['Nagpur Urban', 'Nagpur Rural', 'Kamptee', 'Hingna']
+  },
+  villages: {
+    Khanapur: ['Khanapur', 'Vita', 'Balawadi', 'Devrashtre', 'Gardi', 'Karve', 'Bhikawadi', 'Lengre', 'Bhalavani', 'Alsund', 'Pare', 'Renavi'],
+    Vita: ['Vita', 'Khanapur', 'Karve', 'Alsund', 'Gardi', 'Pare', 'Renavi', 'Bhalavani'],
+    Kadegaon: ['Kadegaon', 'Kadepur', 'Wangi', 'Tadsar', 'Sonsal', 'Hingangaon'],
+    Karveer: ['Kolhapur', 'Uchgaon', 'Gandhinagar', 'Kalambe Turf Thane', 'Pachgaon', 'Shiroli'],
+    Miraj: ['Sangli', 'Miraj', 'Kupwad', 'Budhgaon', 'Madhavnagar'],
+    'Pune City': ['Pune', 'Shivajinagar', 'Kothrud', 'Hadapsar', 'Baner', 'Aundh'],
+    Satara: ['Satara', 'Khed', 'Nagthane', 'Limb'],
+    Karad: ['Karad', 'Umbraj', 'Malkapur', 'Ogalewadi']
+  }
+};
+
+const DEFAULT_DISTRICT_VILLAGES = ['Kolhapur', 'Vita', 'Khanapur', 'Kadegaon', 'Karveer', 'Panhala', 'Ichalkaranji'];
+
+function Dwu24BrandedCard({
+  headline,
+  category,
+  source,
+  heightClass = 'h-36',
+}: {
+  headline: string;
+  category?: string;
+  source?: string;
+  heightClass?: string;
+}) {
+  return (
+    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border border-red-200 dark:border-red-900/50 bg-gradient-to-br from-red-700 via-slate-900 to-indigo-950 text-white p-3.5 flex flex-col justify-between shrink-0`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="px-2 py-0.5 rounded bg-white text-red-700 text-[10px] font-black tracking-wider shrink-0 shadow-xs">
+            DWU24
+          </span>
+          {category && (
+            <span className="px-1.5 py-0.5 rounded bg-red-600/90 text-white text-[9px] font-black uppercase tracking-wider truncate">
+              {category}
+            </span>
+          )}
+        </div>
+        <span className="text-[10px] font-bold text-slate-200 truncate">{source || 'Verified Wire'}</span>
+      </div>
+      <div className="text-xs sm:text-sm font-serif font-bold text-white line-clamp-2 leading-snug pr-16">
+        {headline}
+      </div>
+      <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
+        © DWU24
+      </span>
+    </div>
+  );
+}
+
+function SmartNewsImage({
+  src,
+  originalSrc,
+  alt,
+  headline,
+  category,
+  source,
+  heightClass = 'h-36',
+  imgClassName = 'w-full h-full object-cover rounded-md',
+  eager = false,
+  watermarkBottomClass = 'bottom-1.5 right-1.5',
+  onAllFailed,
+}: {
+  src?: string;
+  originalSrc?: string;
+  alt: string;
+  headline: string;
+  category?: string;
+  source?: string;
+  heightClass?: string;
+  imgClassName?: string;
+  eager?: boolean;
+  watermarkBottomClass?: string;
+  onAllFailed?: () => void;
+}) {
+  const candidates = useMemo(() => {
+    const clean = (u?: string) => (u && !u.includes('unsplash.com') ? u.trim() : '');
+    const s = clean(src);
+    const orig = clean(originalSrc);
+    let external = orig;
+    if (!external && s) {
+      if (s.startsWith('/api/public-news?img=')) {
+        try {
+          external = decodeURIComponent(s.split('img=')[1].split('&')[0] || '');
+        } catch {}
+      } else if (s.startsWith('http')) {
+        external = s;
+      }
+    }
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname.includes('run.app'));
+
+    const list: { url: string; useCors: boolean }[] = [];
+    const proxyUrl = external ? `/api/public-news?img=${encodeURIComponent(external)}` : (s.startsWith('/api/') ? s : '');
+
+    if (!isLocalHost && proxyUrl) {
+      list.push({ url: proxyUrl, useCors: true });
+      if (external) list.push({ url: external, useCors: false });
+    } else {
+      if (external) list.push({ url: external, useCors: false });
+      else if (s) list.push({ url: s, useCors: s.startsWith('/api/') });
+    }
+    return list;
+  }, [src, originalSrc]);
+
+  const [idx, setIdx] = useState(0);
+  useEffect(() => { setIdx(0); }, [src, originalSrc]);
+
+  const current = candidates[idx];
+  const advance = () => {
+    if (idx + 1 < candidates.length) {
+      setIdx(idx + 1);
+    } else {
+      setIdx(candidates.length);
+      onAllFailed?.();
+    }
+  };
+
+  if (!current) {
+    return (
+      <Dwu24BrandedCard
+        headline={headline || alt}
+        category={category}
+        source={source}
+        heightClass={heightClass}
+      />
+    );
+  }
+
+  return (
+    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md bg-gradient-to-br from-slate-100 via-white to-red-50 dark:from-slate-800 dark:via-slate-900 dark:to-red-950/30 shrink-0`}>
+      <img
+        src={current.url}
+        alt={alt}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={eager ? 'high' : undefined}
+        referrerPolicy="no-referrer"
+        crossOrigin={current.useCors ? 'anonymous' : undefined}
+        onError={advance}
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) {
+            advance();
+          }
+        }}
+        className={imgClassName}
+      />
+      <span className={`pointer-events-none absolute ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide`}>
+        © DWU24
+      </span>
+    </div>
+  );
+}
+
 interface MemoNewsCardProps {
   item: any;
   title: string;
@@ -725,6 +917,7 @@ interface MemoNewsCardProps {
   isNewArrival: boolean;
   saveBtnLabel: string;
   savedBtnLabel: string;
+  readMoreLabel: string;
   onOpenDetail: (item: any) => void;
   onShowTrustModal: () => void;
   onTrackShare: () => void;
@@ -757,6 +950,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   isNewArrival,
   saveBtnLabel,
   savedBtnLabel,
+  readMoreLabel,
   onOpenDetail,
   onShowTrustModal,
   onTrackShare,
@@ -764,8 +958,6 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   onOpenCreatorKit,
   onToggleSave,
 }: MemoNewsCardProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  useEffect(() => { setImgFailed(false); }, [imageUrl]);
 
   return (
     <article
@@ -799,35 +991,16 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         {title}
       </h3>
 
-      {/* 3. Photo with lazy loading + © DWU24 watermark (or crisp branded headline banner if unavailable) */}
-      {imageUrl && !imgFailed ? (
-        <div className="relative w-full h-36 overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800 shrink-0">
-          <img
-            src={imageUrl}
-            alt={title}
-            loading="lazy"
-            decoding="async"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover rounded-md"
-          />
-          <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
-            © DWU24
-          </span>
-        </div>
-      ) : (
-        <div className="relative w-full h-24 overflow-hidden rounded-md border border-gray-200 dark:border-gray-700 bg-gradient-to-br from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 p-3 flex flex-col justify-between shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider">DWU24 WIRE</span>
-            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 truncate">{item.source || 'Verified'}</span>
-          </div>
-          <div className="text-xs font-serif font-bold text-gray-800 dark:text-gray-200 line-clamp-1 pr-14">
-            {title}
-          </div>
-          <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
-            © DWU24
-          </span>
-        </div>
-      )}
+      {/* 3. Photo with CORS/referrer-safe proxy + naturalWidth check + © DWU24 watermark + Branded Fallback */}
+      <SmartNewsImage
+        src={imageUrl}
+        originalSrc={(item as any).originalImage}
+        alt={title}
+        headline={title}
+        category={categoryLabel}
+        source={item.source || 'Verified Source'}
+        heightClass="h-36"
+      />
 
       {/* 4. Description */}
       <p className="text-[13px] leading-[1.6] text-gray-700 dark:text-gray-300 line-clamp-3">
@@ -908,26 +1081,38 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
       </div>
 
       {/* 5. Footer */}
-      <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center text-xs">
-        <span className="font-bold text-gray-800 dark:text-gray-200 truncate max-w-[70%]">
+      <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center gap-2 text-xs">
+        <span className="font-bold text-gray-800 dark:text-gray-200 truncate max-w-[45%]">
           {sourcesListLength > 1 ? `Sources: ${item.source}` : (item.source || 'Verified Source')}
         </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSave(item);
-          }}
-          className={`px-2.5 py-1 rounded text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
-            isSaved
-              ? 'bg-yellow-400 text-black shadow-xs'
-              : 'text-gray-500 hover:text-yellow-600 dark:text-gray-400 dark:hover:text-yellow-400'
-          }`}
-          title={isSaved ? savedBtnLabel : saveBtnLabel}
-        >
-          <span>⭐</span>
-          <span>{isSaved ? savedBtnLabel : saveBtnLabel}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDetail(item);
+            }}
+            className="px-2.5 py-1 rounded bg-[#0645AD]/10 hover:bg-[#0645AD] text-[#0645AD] hover:text-white dark:text-blue-300 dark:hover:text-white text-xs font-black transition-colors cursor-pointer"
+          >
+            {readMoreLabel} →
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(item);
+            }}
+            className={`px-2 py-1 rounded text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              isSaved
+                ? 'bg-yellow-400 text-black shadow-xs'
+                : 'text-gray-500 hover:text-yellow-600 dark:text-gray-400 dark:hover:text-yellow-400'
+            }`}
+            title={isSaved ? savedBtnLabel : saveBtnLabel}
+          >
+            <span>⭐</span>
+            <span>{isSaved ? savedBtnLabel : saveBtnLabel}</span>
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -1964,6 +2149,8 @@ export default function App() {
     } catch {}
     return INITIAL_NEWS;
   });
+  const newsListRef = useRef<any[]>(newsList);
+  newsListRef.current = newsList;
   const [activeTab, setActiveTab] = useState<'news' | 'timeline' | 'poll' | 'quiz'>('news');
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null);
   const [isFetchingRss, setIsFetchingRss] = useState(false);
@@ -2551,7 +2738,15 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
-      setRoutePath(window.location.pathname || '/');
+      const next = window.location.pathname || '/';
+      setRoutePath(next);
+      if (!next.startsWith('/news/')) {
+        setSelectedArticle(null);
+      } else {
+        const pid = decodeURIComponent(next.slice('/news/'.length).split('/')[0] || '');
+        const match = newsListRef.current.find(n => String(n.id) === pid || slugifyTopic(n.title?.en || '') === pid);
+        if (match) setSelectedArticle(match);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -2778,9 +2973,9 @@ export default function App() {
       const raw = localStorage.getItem('dwu24_location');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
+        if (parsed && typeof parsed === 'object' && parsed.country && parsed.country !== 'All World') {
           return {
-            country: String(parsed.country || 'All World'),
+            country: String(parsed.country || 'India'),
             state: String(parsed.state || ''),
             district: String(parsed.district || ''),
             taluka: String(parsed.taluka || ''),
@@ -2789,7 +2984,7 @@ export default function App() {
         }
       }
     } catch {}
-    return { country: 'All World', state: '', district: '', taluka: '', village: '' };
+    return { country: 'India', state: 'Maharashtra', district: 'Kolhapur', taluka: '', village: '' };
   };
   const initialGeoLoc = useRef(loadSavedGeoLocation());
 
@@ -2798,11 +2993,19 @@ export default function App() {
   const [selectedDistrict, setSelectedDistrict] = useState(initialGeoLoc.current.district);
   const [selectedTaluka, setSelectedTaluka] = useState(initialGeoLoc.current.taluka);
   const [selectedVillage, setSelectedVillage] = useState(initialGeoLoc.current.village);
-  const [geoCountries, setGeoCountries] = useState<string[]>(['All World', 'India', 'USA', 'UK', 'UAE', 'Canada', 'Australia']);
-  const [geoStates, setGeoStates] = useState<string[]>([]);
-  const [geoDistricts, setGeoDistricts] = useState<string[]>([]);
-  const [geoTalukas, setGeoTalukas] = useState<string[]>([]);
-  const [geoVillages, setGeoVillages] = useState<string[]>([]);
+  const [geoCountries, setGeoCountries] = useState<string[]>(GEO_HIERARCHY_FALLBACK.countries);
+  const [geoStates, setGeoStates] = useState<string[]>(() =>
+    GEO_HIERARCHY_FALLBACK.states[initialGeoLoc.current.country] || GEO_HIERARCHY_FALLBACK.states.India
+  );
+  const [geoDistricts, setGeoDistricts] = useState<string[]>(() =>
+    GEO_HIERARCHY_FALLBACK.districts[initialGeoLoc.current.state] || GEO_HIERARCHY_FALLBACK.districts.Maharashtra
+  );
+  const [geoTalukas, setGeoTalukas] = useState<string[]>(() =>
+    GEO_HIERARCHY_FALLBACK.talukas[initialGeoLoc.current.district] || GEO_HIERARCHY_FALLBACK.talukas.Kolhapur
+  );
+  const [geoVillages, setGeoVillages] = useState<string[]>(() =>
+    GEO_HIERARCHY_FALLBACK.villages[initialGeoLoc.current.taluka] || DEFAULT_DISTRICT_VILLAGES
+  );
   const [loadingStates, setLoadingStates] = useState(false);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingTalukas, setLoadingTalukas] = useState(false);
@@ -2821,7 +3024,7 @@ export default function App() {
     initialGeoLoc.current.district ||
     initialGeoLoc.current.state ||
     initialGeoLoc.current.country ||
-    'All World'
+    'Kolhapur'
   );
   const [localNewsList, setLocalNewsList] = useState<any[]>([]);
   const [localStatsData, setLocalStatsData] = useState<any>({ totalSearchedToday: 0, topPlaces: [], lastLocalFetch: 'Ready' });
@@ -2998,51 +3201,6 @@ export default function App() {
     return result;
   };
 
-  const GEO_HIERARCHY_FALLBACK: {
-    countries: string[];
-    states: Record<string, string[]>;
-    districts: Record<string, string[]>;
-    talukas: Record<string, string[]>;
-    villages: Record<string, string[]>;
-  } = {
-    countries: ['All World', 'India', 'USA', 'UK', 'UAE', 'Canada', 'Australia'],
-    states: {
-      India: ['Maharashtra', 'Karnataka', 'Delhi', 'Uttar Pradesh', 'Gujarat', 'Tamil Nadu', 'Rajasthan', 'West Bengal', 'Kerala', 'Telangana', 'Andhra Pradesh', 'Madhya Pradesh', 'Punjab', 'Bihar', 'Goa'],
-      USA: ['California', 'New York', 'Texas', 'Florida', 'Washington', 'Illinois', 'New Jersey'],
-      UK: ['England', 'Scotland', 'Wales', 'Northern Ireland'],
-      UAE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman'],
-      Canada: ['Ontario', 'Quebec', 'British Columbia', 'Alberta'],
-      Australia: ['New South Wales', 'Victoria', 'Queensland', 'Western Australia']
-    },
-    districts: {
-      Maharashtra: ['Kolhapur', 'Pune', 'Satara', 'Sangli', 'Mumbai', 'Thane', 'Nashik', 'Solapur', 'Nagpur', 'Ahmednagar', 'Chhatrapati Sambhajinagar', 'Ratnagiri', 'Sindhudurg', 'Raigad', 'Jalgaon', 'Amravati', 'Akola', 'Nanded', 'Latur', 'Beed', 'Palghar'],
-      Karnataka: ['Bengaluru Urban', 'Mysuru', 'Belagavi', 'Mangaluru'],
-      Delhi: ['New Delhi', 'Central Delhi', 'South Delhi', 'North Delhi'],
-      Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
-      'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Salem'],
-      'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur Nagar', 'Prayagraj', 'Agra', 'Ghaziabad']
-    },
-    talukas: {
-      Kolhapur: ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
-      Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar'],
-      Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan'],
-      Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
-      Mumbai: ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
-      Thane: ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath'],
-      Nashik: ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Malegaon'],
-      Solapur: ['Solapur North', 'Solapur South', 'Barshi', 'Pandharpur'],
-      Nagpur: ['Nagpur Urban', 'Nagpur Rural', 'Kamptee', 'Hingna']
-    },
-    villages: {
-      Khanapur: ['Khanapur', 'Vita', 'Balawadi', 'Devrashtre', 'Gardi', 'Karve', 'Bhikawadi', 'Lengre', 'Bhalavani', 'Alsund', 'Pare', 'Renavi'],
-      Karveer: ['Kolhapur', 'Uchgaon', 'Gandhinagar', 'Kalambe Turf Thane', 'Pachgaon', 'Shiroli'],
-      Miraj: ['Sangli', 'Miraj', 'Kupwad', 'Budhgaon', 'Madhavnagar'],
-      'Pune City': ['Pune', 'Shivajinagar', 'Kothrud', 'Hadapsar', 'Baner', 'Aundh'],
-      Satara: ['Satara', 'Khed', 'Nagthane', 'Limb'],
-      Karad: ['Karad', 'Umbraj', 'Malkapur', 'Ogalewadi']
-    }
-  };
-
   const resolveGeoFallback = (params: { country?: string; state?: string; district?: string; taluka?: string }): { items: string[]; countries?: string[] } => {
     const findCI = (rec: Record<string, string[]>, key?: string) => {
       if (!key) return [];
@@ -3205,6 +3363,11 @@ export default function App() {
   };
 
   const handleSelectGeoState = async (stateVal: string) => {
+    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
+    if (selectedCountry === 'All World' && stateVal) {
+      setSelectedCountry('India');
+      setGeoStates(GEO_HIERARCHY_FALLBACK.states.India);
+    }
     setSelectedState(stateVal);
     setSelectedDistrict('');
     setSelectedTaluka('');
@@ -3214,18 +3377,28 @@ export default function App() {
 
     if (!stateVal) {
       setGeoDistricts([]);
-      await fetchGeoFilteredNews({ country: selectedCountry, state: '', district: '', taluka: '', village: '' });
+      await fetchGeoFilteredNews({ country: effectiveCountry, state: '', district: '', taluka: '', village: '' });
       return;
     }
 
+    const fbDistricts = resolveGeoFallback({ country: effectiveCountry, state: stateVal }).items;
+    if (fbDistricts.length > 0) setGeoDistricts(fbDistricts);
+
     setLoadingDistricts(true);
-    const { items } = await fetchGeoChildren({ country: selectedCountry, state: stateVal });
-    setGeoDistricts(items);
+    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: stateVal });
+    if (items.length > 0) setGeoDistricts(items);
     setLoadingDistricts(false);
-    await fetchGeoFilteredNews({ country: selectedCountry, state: stateVal, district: '', taluka: '', village: '' });
+    await fetchGeoFilteredNews({ country: effectiveCountry, state: stateVal, district: '', taluka: '', village: '' });
   };
 
   const handleSelectGeoDistrict = async (districtVal: string) => {
+    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
+    const effectiveState = selectedState || 'Maharashtra';
+    if (selectedCountry === 'All World' && districtVal) setSelectedCountry('India');
+    if (!selectedState && districtVal) {
+      setSelectedState('Maharashtra');
+      setGeoDistricts(GEO_HIERARCHY_FALLBACK.districts.Maharashtra);
+    }
     setSelectedDistrict(districtVal);
     setSelectedTaluka('');
     setSelectedVillage('');
@@ -3233,40 +3406,49 @@ export default function App() {
 
     if (!districtVal) {
       setGeoTalukas([]);
-      await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: '', taluka: '', village: '' });
+      await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: '', taluka: '', village: '' });
       return;
     }
 
+    const fbTalukas = resolveGeoFallback({ country: effectiveCountry, state: effectiveState, district: districtVal }).items;
+    if (fbTalukas.length > 0) setGeoTalukas(fbTalukas);
+
     setLoadingTalukas(true);
-    const { items } = await fetchGeoChildren({ country: selectedCountry, state: selectedState, district: districtVal });
-    setGeoTalukas(items);
+    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: effectiveState, district: districtVal });
+    if (items.length > 0) setGeoTalukas(items);
     setLoadingTalukas(false);
-    await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: districtVal, taluka: '', village: '' });
+    await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: districtVal, taluka: '', village: '' });
   };
 
   const handleSelectGeoTaluka = async (talukaVal: string) => {
+    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
+    const effectiveState = selectedState || 'Maharashtra';
+    const effectiveDistrict = selectedDistrict || 'Kolhapur';
     setSelectedTaluka(talukaVal);
     setSelectedVillage('');
 
     if (!talukaVal) {
-      setGeoVillages([]);
-      await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: '', village: '' });
+      setGeoVillages(DEFAULT_DISTRICT_VILLAGES);
+      await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: '', village: '' });
       return;
     }
 
+    const fbVillages = resolveGeoFallback({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal }).items;
+    if (fbVillages.length > 0) setGeoVillages(fbVillages);
+
     setLoadingVillages(true);
-    const { items } = await fetchGeoChildren({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: talukaVal });
-    setGeoVillages(items);
+    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal });
+    if (items.length > 0) setGeoVillages(items);
     setLoadingVillages(false);
-    await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: talukaVal, village: '' });
+    await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal, village: '' });
   };
 
   const handleSelectGeoVillage = async (villageVal: string) => {
     setSelectedVillage(villageVal);
     await fetchGeoFilteredNews({
-      country: selectedCountry,
-      state: selectedState,
-      district: selectedDistrict,
+      country: selectedCountry === 'All World' ? 'India' : selectedCountry,
+      state: selectedState || 'Maharashtra',
+      district: selectedDistrict || 'Kolhapur',
       taluka: selectedTaluka,
       village: villageVal
     });
@@ -4313,23 +4495,81 @@ export default function App() {
     return () => { active = false; };
   }, [selectedArticle?.id, currentLang]);
 
-  // Open permalink article if /news/:id or ?article= is present in URL
-  const initialArticleOpenedRef = useRef(false);
+  // Refresh default cascading geo options silently on mount from /api/locations
   useEffect(() => {
-    if (typeof window === 'undefined' || initialArticleOpenedRef.current || newsList.length === 0) return;
-    const params = new URLSearchParams(window.location.search);
-    const pathId = window.location.pathname.startsWith('/news/')
-      ? decodeURIComponent(window.location.pathname.slice('/news/'.length).split('/')[0] || '')
-      : '';
-    const articleParam = pathId || params.get('article');
-    if (articleParam) {
-      const found = newsList.find(n => String(n.id) === articleParam || slugifyTopic(n.title?.en || '') === articleParam);
-      if (found) {
-        initialArticleOpenedRef.current = true;
-        setSelectedArticle(found);
-      }
+    fetchGeoChildren({ country: selectedCountry || 'India' }).then(r => { if (r.items.length > 0) setGeoStates(r.items); }).catch(() => {});
+    if (selectedState) {
+      fetchGeoChildren({ country: selectedCountry || 'India', state: selectedState }).then(r => { if (r.items.length > 0) setGeoDistricts(r.items); }).catch(() => {});
     }
-  }, [newsList]);
+    if (selectedDistrict) {
+      fetchGeoChildren({ country: selectedCountry || 'India', state: selectedState || 'Maharashtra', district: selectedDistrict }).then(r => { if (r.items.length > 0) setGeoTalukas(r.items); }).catch(() => {});
+    }
+    if (selectedTaluka) {
+      fetchGeoChildren({ country: selectedCountry || 'India', state: selectedState || 'Maharashtra', district: selectedDistrict || 'Kolhapur', taluka: selectedTaluka }).then(r => { if (r.items.length > 0) setGeoVillages(r.items); }).catch(() => {});
+    }
+  }, []);
+
+  // Open permalink article if /news/:id or ?article= is present in URL (checks local pool, then /api/public/news)
+  const initialArticleOpenedRef = useRef<string>('');
+  const fetchedArticleIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const activePath = routePath || window.location.pathname || '/';
+    const pathId = activePath.startsWith('/news/')
+      ? decodeURIComponent(activePath.slice('/news/'.length).split('/')[0] || '')
+      : '';
+    const articleParam = pathId || params.get('article') || '';
+    if (!articleParam) return;
+    if (selectedArticle && (String(selectedArticle.id) === articleParam || slugifyTopic(selectedArticle.title?.en || '') === articleParam)) {
+      return;
+    }
+    if (initialArticleOpenedRef.current === articleParam) return;
+
+    const pool = [...newsList, ...recentlyRead, ...savedArticles];
+    const found = pool.find(n => String(n.id) === articleParam || slugifyTopic(n.title?.en || '') === articleParam);
+    if (found) {
+      initialArticleOpenedRef.current = articleParam;
+      setSelectedArticle(found);
+      setDetailImgError(false);
+      return;
+    }
+
+    if (fetchedArticleIdsRef.current.has(articleParam)) return;
+    fetchedArticleIdsRef.current.add(articleParam);
+
+    let active = true;
+    fetch(`/api/public/news?id=${encodeURIComponent(articleParam)}&limit=50`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(pub => {
+        if (!active) return;
+        const candidate = pub?.item || (Array.isArray(pub?.data) ? pub.data.find((it: any) => String(it.id) === articleParam) : null);
+        if (candidate) {
+          const mapped = {
+            id: candidate.id,
+            title: { en: candidate.headline, mr: candidate.headline, hi: candidate.headline, es: candidate.headline, fr: candidate.headline },
+            summary: { en: candidate.summary, mr: candidate.summary, hi: candidate.summary, es: candidate.summary, fr: candidate.summary },
+            fullStory: { en: candidate.summary, mr: candidate.summary, hi: candidate.summary, es: candidate.summary, fr: candidate.summary },
+            source: candidate.source || 'Verified Source',
+            link: candidate.url || '#',
+            image: candidate.image || '',
+            originalImage: candidate.originalImage || '',
+            category: candidate.category || 'World',
+            country: candidate.country || 'World',
+            flagEmoji: candidate.country === 'India' ? '🇮🇳' : '🌍',
+            pubDate: candidate.pubDate || Date.now(),
+            sourceScore: candidate.sourceScore,
+            confirmedSources: candidate.confirmedSources
+          };
+          initialArticleOpenedRef.current = articleParam;
+          setSelectedArticle(mapped);
+          setDetailImgError(false);
+          setNewsList(prev => dedupeNewsItems([mapped, ...prev]));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [newsList, routePath]);
 
   // Fetch Daily Brief in user's selected language
   useEffect(() => {
@@ -4741,9 +4981,18 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 2000);
   };
 
-  // Push to Recently Read (Max 10)
+  // Push to Recently Read (Max 10) + navigate URL to /news/{id}
   const handleArticleClick = (item: any) => {
+    if (!item) return;
+    const rawId = String(item.id || slugifyTopic(item.title?.en || 'story'));
+    const nextPath = `/news/${encodeURIComponent(rawId)}`;
+    initialArticleOpenedRef.current = rawId;
     setSelectedArticle(item);
+    setDetailImgError(false);
+    setRoutePath(nextPath);
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState({ newsId: rawId }, '', nextPath);
+    }
     setRecentlyRead(prev => {
       const filtered = prev.filter(p => p.id !== item.id);
       return [item, ...filtered].slice(0, 10);
@@ -4751,7 +5000,7 @@ export default function App() {
     fetch('/api/click', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, title: item.title.en || item.title.mr, country: currentCountry })
+      body: JSON.stringify({ id: item.id, title: item.title?.en || item.title?.mr || '', country: currentCountry })
     }).catch(() => {});
   };
 
@@ -6102,31 +6351,22 @@ STRICT RULES:
               <select
                 aria-label="Select State"
                 value={selectedState}
-                disabled={selectedCountry === 'All World' || loadingStates}
                 onChange={(e) => handleSelectGeoState(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
-                  selectedCountry === 'All World' || loadingStates
-                    ? 'bg-[#F1F5F9] text-[#334155] border-2 border-[#CBD5E1] cursor-not-allowed opacity-100'
-                    : selectedState
-                      ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                      : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
+                  selectedState
+                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
+                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
                 }`}
               >
                 <option value="" className="bg-white text-black">
-                  {selectedCountry === 'All World'
-                    ? 'Select Country First'
-                    : loadingStates
-                      ? 'Loading states...'
-                      : 'All States'}
+                  {loadingStates ? 'Loading states...' : 'All States'}
                 </option>
-                {geoStates.map(st => <option key={st} value={st} className="bg-white text-black">{st}</option>)}
+                {(geoStates.length > 0 ? geoStates : GEO_HIERARCHY_FALLBACK.states.India).map(st => (
+                  <option key={st} value={st} className="bg-white text-black">{st}</option>
+                ))}
               </select>
               <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                selectedCountry === 'All World' || loadingStates
-                  ? 'text-[#334155]'
-                  : selectedState
-                    ? 'text-red-700'
-                    : 'text-gray-800'
+                selectedState ? 'text-red-700' : 'text-gray-800'
               }`}>▼</span>
             </div>
 
@@ -6135,31 +6375,22 @@ STRICT RULES:
               <select
                 aria-label="Select District"
                 value={selectedDistrict}
-                disabled={!selectedState || loadingDistricts}
                 onChange={(e) => handleSelectGeoDistrict(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
-                  !selectedState || loadingDistricts
-                    ? 'bg-[#F1F5F9] text-[#334155] border-2 border-[#CBD5E1] cursor-not-allowed opacity-100'
-                    : selectedDistrict
-                      ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                      : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
+                  selectedDistrict
+                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
+                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
                 }`}
               >
                 <option value="" className="bg-white text-black">
-                  {!selectedState
-                    ? 'Select State First'
-                    : loadingDistricts
-                      ? 'Loading districts...'
-                      : 'All Districts'}
+                  {loadingDistricts ? 'Loading districts...' : 'All Districts'}
                 </option>
-                {geoDistricts.map(d => <option key={d} value={d} className="bg-white text-black">{d}</option>)}
+                {(geoDistricts.length > 0 ? geoDistricts : GEO_HIERARCHY_FALLBACK.districts.Maharashtra).map(d => (
+                  <option key={d} value={d} className="bg-white text-black">{d}</option>
+                ))}
               </select>
               <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                !selectedState || loadingDistricts
-                  ? 'text-[#334155]'
-                  : selectedDistrict
-                    ? 'text-red-700'
-                    : 'text-gray-800'
+                selectedDistrict ? 'text-red-700' : 'text-gray-800'
               }`}>▼</span>
             </div>
 
@@ -6168,31 +6399,22 @@ STRICT RULES:
               <select
                 aria-label="Select Taluka"
                 value={selectedTaluka}
-                disabled={!selectedDistrict || loadingTalukas}
                 onChange={(e) => handleSelectGeoTaluka(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
-                  !selectedDistrict || loadingTalukas
-                    ? 'bg-[#F1F5F9] text-[#334155] border-2 border-[#CBD5E1] cursor-not-allowed opacity-100'
-                    : selectedTaluka
-                      ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                      : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
+                  selectedTaluka
+                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
+                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
                 }`}
               >
                 <option value="" className="bg-white text-black">
-                  {!selectedDistrict
-                    ? 'Select District First'
-                    : loadingTalukas
-                      ? 'Loading talukas...'
-                      : 'All Talukas'}
+                  {loadingTalukas ? 'Loading talukas...' : 'All Talukas'}
                 </option>
-                {geoTalukas.map(t => <option key={t} value={t} className="bg-white text-black">{t}</option>)}
+                {(geoTalukas.length > 0 ? geoTalukas : GEO_HIERARCHY_FALLBACK.talukas.Kolhapur).map(t => (
+                  <option key={t} value={t} className="bg-white text-black">{t}</option>
+                ))}
               </select>
               <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                !selectedDistrict || loadingTalukas
-                  ? 'text-[#334155]'
-                  : selectedTaluka
-                    ? 'text-red-700'
-                    : 'text-gray-800'
+                selectedTaluka ? 'text-red-700' : 'text-gray-800'
               }`}>▼</span>
             </div>
 
@@ -6201,31 +6423,22 @@ STRICT RULES:
               <select
                 aria-label="Select Village"
                 value={selectedVillage}
-                disabled={!selectedTaluka || loadingVillages}
                 onChange={(e) => handleSelectGeoVillage(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
-                  !selectedTaluka || loadingVillages
-                    ? 'bg-[#F1F5F9] text-[#334155] border-2 border-[#CBD5E1] cursor-not-allowed opacity-100'
-                    : selectedVillage
-                      ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                      : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
+                  selectedVillage
+                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
+                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
                 }`}
               >
                 <option value="" className="bg-white text-black">
-                  {!selectedTaluka
-                    ? 'Select Taluka First'
-                    : loadingVillages
-                      ? 'Loading villages...'
-                      : 'All Villages'}
+                  {loadingVillages ? 'Loading villages...' : 'All Villages'}
                 </option>
-                {geoVillages.map(v => <option key={v} value={v} className="bg-white text-black">{v}</option>)}
+                {(geoVillages.length > 0 ? geoVillages : DEFAULT_DISTRICT_VILLAGES).map(v => (
+                  <option key={v} value={v} className="bg-white text-black">{v}</option>
+                ))}
               </select>
               <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                !selectedTaluka || loadingVillages
-                  ? 'text-[#334155]'
-                  : selectedVillage
-                    ? 'text-red-700'
-                    : 'text-gray-800'
+                selectedVillage ? 'text-red-700' : 'text-gray-800'
               }`}>▼</span>
             </div>
 
@@ -6267,7 +6480,7 @@ STRICT RULES:
 
           {/* BREADCRUMB & ACTIVE LOCATION STATUS */}
           <div className="flex items-center flex-wrap gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400">
-            <span className="text-red-600 font-black">📍 {ui.locationLabel}:</span>
+            <span className="text-red-600 font-black">📍 Showing:</span>
             <button type="button" className="cursor-pointer hover:underline font-bold" onClick={resetGeoFilter}>All World</button>
             {selectedCountry && selectedCountry !== 'All World' && (
               <>
@@ -6613,16 +6826,17 @@ STRICT RULES:
                         <span className="text-gray-600">{item.source || 'Verified Source'}</span>
                       </div>
                       <h3 className="text-xl font-serif font-black leading-snug text-black">{title}</h3>
-                      {(item as any).image && !String((item as any).image).includes('unsplash.com') && (
-                        <img
-                          src={optimizeImageUrl((item as any).image)}
-                          alt={title}
-                          loading={idx < 3 ? 'eager' : 'lazy'}
-                          decoding="async"
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                          className="w-full h-32 object-cover rounded border border-gray-200"
-                        />
-                      )}
+                      <SmartNewsImage
+                        src={(item as any).image ? optimizeImageUrl((item as any).image) : ''}
+                        originalSrc={(item as any).originalImage}
+                        alt={title}
+                        headline={title}
+                        category={getCategoryLabel(item.category || 'World')}
+                        source={item.source || 'Verified Source'}
+                        heightClass="h-32"
+                        imgClassName="w-full h-32 object-cover rounded border border-gray-200"
+                        eager={idx < 3}
+                      />
                       <p className="text-xs leading-relaxed text-gray-800 line-clamp-3">{summary}</p>
                     </article>
                   );
@@ -7934,40 +8148,25 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                       }}
                       className={`rounded-[12px] border-2 ${heroBorder} shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden grid grid-cols-1 lg:grid-cols-12 cursor-pointer ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
                     >
-                      {(heroItem as any).image && !(heroItem as any).image.includes('unsplash.com') && failedHeroImgUrl !== String((heroItem as any).image) ? (
-                        <div className="lg:col-span-12 relative bg-gray-950 overflow-hidden">
-                          <img
-                            src={optimizeImageUrl((heroItem as any).image)}
-                            alt={title}
-                            loading="eager"
-                            decoding="async"
-                            fetchPriority="high"
-                            onError={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
-                            className="w-full h-56 object-cover"
-                          />
-                          <span className="pointer-events-none absolute bottom-9 right-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-black tracking-wide">
-                            © DWU24
-                          </span>
-                          {/* Caption under image: {Title} | Source: {Source} | {Date} - Real only */}
-                          <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2">
-                            <span className="truncate font-medium">{title}</span>
-                            <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {heroItem.source || 'Verified Source'} • {new Date(heroItem.pubDate).toLocaleDateString()}</span>
-                          </div>
+                      <div className="lg:col-span-12">
+                        <SmartNewsImage
+                          src={(heroItem as any).image ? optimizeImageUrl((heroItem as any).image) : ''}
+                          originalSrc={(heroItem as any).originalImage}
+                          alt={title}
+                          headline={title}
+                          category={getCategoryLabel(heroItem.category || 'World')}
+                          source={heroItem.source || 'Verified Source'}
+                          heightClass="h-56"
+                          imgClassName="w-full h-56 object-cover"
+                          eager={true}
+                          watermarkBottomClass="bottom-2 right-2.5"
+                          onAllFailed={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
+                        />
+                        <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2">
+                          <span className="truncate font-medium">{title}</span>
+                          <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {heroItem.source || 'Verified Source'} • {new Date(heroItem.pubDate).toLocaleDateString()}</span>
                         </div>
-                      ) : (
-                        <div className="lg:col-span-12 relative bg-gradient-to-r from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 border-b border-gray-200 dark:border-gray-800 px-5 py-4 flex items-center justify-between gap-4">
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-2 text-[10px] font-black uppercase">
-                              <span className="px-2 py-0.5 rounded bg-red-600 text-white">DWU24 WIRE</span>
-                              <span className="text-gray-600 dark:text-gray-300">{heroItem.source || 'Verified Source'}</span>
-                            </div>
-                            <div className="text-sm font-serif font-bold text-gray-900 dark:text-gray-100 truncate pr-16">{title}</div>
-                          </div>
-                          <span className="pointer-events-none shrink-0 px-2 py-0.5 rounded bg-black/80 text-white text-[10px] font-black tracking-wide">
-                            © DWU24
-                          </span>
-                        </div>
-                      )}
+                      </div>
                       {!isSimpleMode && (
                         <div className="lg:col-span-5 bg-gradient-to-br from-gray-950 via-gray-900 to-red-950 p-6 text-white flex flex-col justify-between">
                           <span className="text-5xl">{heroItem.flagEmoji}</span>
@@ -8045,7 +8244,13 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                              <span className="text-xs font-bold text-[#0645AD] dark:text-blue-400 mr-1">{ui.readMore} →</span>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openDetail(heroItem); }}
+                                className="px-2.5 py-1 rounded bg-[#0645AD] hover:bg-blue-800 text-white text-xs font-black mr-1 cursor-pointer transition-colors"
+                              >
+                                {ui.readMore} →
+                              </button>
                               <a
                                 href={`https://chatgpt.com/?q=${encodeURIComponent(`${title} - Source DWU24 ${buildArticlePermalink(heroItem)}`)}`}
                                 target="_blank"
@@ -8159,6 +8364,7 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         isNewArrival={Boolean(newArrivalKeys[getStableNewsKey(item)])}
                         saveBtnLabel={ui.saveBtn}
                         savedBtnLabel={ui.savedBtn}
+                        readMoreLabel={ui.readMore}
                         onOpenDetail={handleCardOpenDetail}
                         onShowTrustModal={handleShowTrustModal}
                         onTrackShare={handleTrackShare}
@@ -9060,30 +9266,20 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         poster={hasRealImage ? optimizeImageUrl(rawImage) : undefined}
                         className="w-full rounded-lg max-h-[420px] bg-black border border-gray-200 dark:border-gray-700"
                       />
-                    ) : hasRealImage ? (
-                      <div className="relative overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-                        <img
-                          src={optimizeImageUrl(rawImage)}
-                          alt={title}
-                          loading="eager"
-                          decoding="async"
-                          onError={() => setDetailImgError(true)}
-                          className="w-full object-cover max-h-[420px]"
-                        />
-                        <span className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-xs font-black tracking-wide">
-                          © DWU24
-                        </span>
-                      </div>
                     ) : (
-                      <div className="relative rounded-lg border border-gray-200 dark:border-gray-700 bg-gradient-to-r from-slate-100 via-white to-red-50 dark:from-gray-800 dark:via-gray-900 dark:to-red-950/30 p-5 flex items-center justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase">DWU24 VERIFIED DISPATCH</span>
-                          <p className="text-sm font-serif font-bold text-gray-900 dark:text-gray-100 truncate pr-16">{title}</p>
-                        </div>
-                        <span className="pointer-events-none shrink-0 px-2 py-0.5 rounded bg-black/80 text-white text-xs font-black tracking-wide">
-                          © DWU24
-                        </span>
-                      </div>
+                      <SmartNewsImage
+                        src={hasRealImage ? optimizeImageUrl(rawImage) : ''}
+                        originalSrc={(selectedArticle as any).originalImage}
+                        alt={title}
+                        headline={title}
+                        category={selectedArticle.category ? getCategoryLabel(selectedArticle.category) : 'World'}
+                        source={sourceName}
+                        heightClass="h-64 sm:h-80"
+                        imgClassName="w-full h-full object-cover rounded-lg"
+                        eager={true}
+                        watermarkBottomClass="bottom-2 right-2"
+                        onAllFailed={() => setDetailImgError(true)}
+                      />
                     )}
                     <p className="text-xs text-gray-500 dark:text-gray-400 italic">
                       {rawVideoUrl ? ui.videoLabel : ui.photoLabel}: {sourceName}
@@ -9426,19 +9622,18 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         WhatsApp Share Card Preview
                       </div>
                       <div className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex items-stretch gap-3 shadow-sm">
-                        {hasRealImage ? (
-                          <img
-                            src={optimizeImageUrl(rawImage)}
+                        <div className="w-24 h-20 shrink-0">
+                          <SmartNewsImage
+                            src={hasRealImage ? optimizeImageUrl(rawImage) : ''}
+                            originalSrc={(selectedArticle as any).originalImage}
                             alt={title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-24 h-20 object-cover shrink-0 bg-gray-100 dark:bg-gray-800"
+                            headline={title}
+                            category={selectedArticle.category || 'News'}
+                            source={sourceName}
+                            heightClass="h-20"
+                            imgClassName="w-full h-20 object-cover"
                           />
-                        ) : (
-                          <div className="w-24 h-20 shrink-0 bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-xs font-black text-red-600">
-                            DWU24
-                          </div>
-                        )}
+                        </div>
                         <div className="py-2 pr-3 min-w-0 flex flex-col justify-between">
                           <div className="text-xs font-black text-gray-900 dark:text-white line-clamp-2">{title}</div>
                           <div className="text-[11px] text-gray-600 dark:text-gray-400 line-clamp-1">{summary}</div>
@@ -9699,21 +9894,21 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                     {selectedArticle.category ? getCategoryLabel(selectedArticle.category) : ui.infoboxHeader}
                   </div>
 
-                  {hasRealImage && (
-                    <div className="space-y-1">
-                      <img
-                        src={optimizeImageUrl(rawImage)}
-                        alt={title}
-                        loading="lazy"
-                        decoding="async"
-                        onError={() => setDetailImgError(true)}
-                        className="w-full h-40 object-cover rounded"
-                      />
-                      <div className="text-[10px] text-center text-gray-500 italic">
-                        {ui.photoLabel}: {sourceName}{placeName ? ` | ${placeName}` : ''}
-                      </div>
+                  <div className="space-y-1">
+                    <SmartNewsImage
+                      src={hasRealImage ? optimizeImageUrl(rawImage) : ''}
+                      originalSrc={(selectedArticle as any).originalImage}
+                      alt={title}
+                      headline={title}
+                      category={selectedArticle.category ? getCategoryLabel(selectedArticle.category) : 'World'}
+                      source={sourceName}
+                      heightClass="h-40"
+                      imgClassName="w-full h-40 object-cover rounded"
+                    />
+                    <div className="text-[10px] text-center text-gray-500 italic">
+                      {ui.photoLabel}: {sourceName}{placeName ? ` | ${placeName}` : ''}
                     </div>
-                  )}
+                  </div>
 
                   <div className="space-y-1.5 divide-y divide-gray-200 dark:divide-gray-700 font-medium">
                     {placeName && <div className="pt-1.5 flex justify-between gap-2"><span>{ui.locationLabel}:</span> <strong className="text-right">{placeName}</strong></div>}
