@@ -234,6 +234,21 @@ export default async function handler(req, res) {
   const lang = (qp('lang') || 'en').toLowerCase();
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  if (mode === 'ai-sitemap') {
+    const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const corePaths = ['/', '/about', '/source', '/fact-check', '/creators', '/privacy', '/contact', '/research', '/epaper', '/topic', '/api'];
+    const coreEntries = corePaths.map((p) =>
+      `  <url>\n    <loc>https://dwu24.vercel.app${p}</loc>\n    <lastmod>${todayStr}</lastmod>\n    <changefreq>hourly</changefreq>\n    <priority>${p === '/' ? '1.0' : '0.8'}</priority>\n  </url>`
+    );
+    const newsEntries = pool.slice(0, 10).map((it) => {
+      const lm = it.date ? String(it.date).slice(0, 10) : todayStr;
+      return `  <url>\n    <loc>${escXml(it.dwu24Url || `https://dwu24.vercel.app/news/${encodeURIComponent(it.id)}`)}</loc>\n    <lastmod>${escXml(lm)}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>`;
+    });
+    const xmlOut = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...coreEntries, ...newsEntries].join('\n')}\n</urlset>\n`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    return res.status(200).send(xmlOut);
+  }
+
   if (mode === 'daily-brief') {
     const items = pool.slice(0, 10);
     return res.status(200).json({

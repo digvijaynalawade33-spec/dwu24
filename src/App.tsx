@@ -750,33 +750,82 @@ const GEO_HIERARCHY_FALLBACK: {
 
 const DEFAULT_DISTRICT_VILLAGES = ['Kolhapur', 'Vita', 'Khanapur', 'Kadegaon', 'Karveer', 'Panhala', 'Ichalkaranji'];
 
+function getCategoryBrandTheme(rawCategory?: string, categoryLabel?: string) {
+  const key = `${rawCategory || ''} ${categoryLabel || ''}`.toLowerCase();
+  if (key.includes('tech') || key.includes('science') || key.includes('ai') || key.includes('विज्ञान') || key.includes('तंत्रज्ञान')) {
+    return {
+      gradient: 'from-blue-600 via-blue-800 to-indigo-950',
+      border: 'border-blue-300 dark:border-blue-800',
+      badgeBg: 'bg-blue-500/95',
+      icon: key.includes('science') ? '🔬' : '💻'
+    };
+  }
+  if (key.includes('sport') || key.includes('cricket') || key.includes('क्रीडा') || key.includes('खेल') || key.includes('deportes')) {
+    return {
+      gradient: 'from-emerald-600 via-green-800 to-teal-950',
+      border: 'border-emerald-300 dark:border-emerald-800',
+      badgeBg: 'bg-emerald-500/95',
+      icon: '🏆'
+    };
+  }
+  if (key.includes('politic') || key.includes('breaking') || key.includes('india') || key.includes('राजकारण') || key.includes('राजनीति')) {
+    return {
+      gradient: 'from-red-600 via-rose-800 to-slate-950',
+      border: 'border-red-300 dark:border-red-800',
+      badgeBg: 'bg-red-500/95',
+      icon: '🏛️'
+    };
+  }
+  if (key.includes('local') || key.includes('स्थानिक') || key.includes('स्थानीय') || key.includes('maharashtra')) {
+    return {
+      gradient: 'from-orange-500 via-amber-700 to-red-950',
+      border: 'border-orange-300 dark:border-orange-800',
+      badgeBg: 'bg-orange-500/95',
+      icon: '📍'
+    };
+  }
+  return {
+    gradient: 'from-purple-600 via-violet-800 to-indigo-950',
+    border: 'border-purple-300 dark:border-purple-800',
+    badgeBg: 'bg-purple-500/95',
+    icon: '🌍'
+  };
+}
+
 function Dwu24BrandedCard({
   headline,
   category,
+  rawCategory,
   source,
+  dateText,
   heightClass = 'h-36',
 }: {
   headline: string;
   category?: string;
+  rawCategory?: string;
   source?: string;
+  dateText?: string;
   heightClass?: string;
 }) {
+  const theme = getCategoryBrandTheme(rawCategory, category);
+  const displayDate = dateText || new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   return (
-    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border border-red-200 dark:border-red-900/50 bg-gradient-to-br from-red-700 via-slate-900 to-indigo-950 text-white p-3.5 flex flex-col justify-between shrink-0`}>
+    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border ${theme.border} bg-gradient-to-br ${theme.gradient} text-white p-3.5 flex flex-col justify-between shrink-0 shadow-xs`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="px-2 py-0.5 rounded bg-white text-red-700 text-[10px] font-black tracking-wider shrink-0 shadow-xs">
+          <span className="px-2 py-0.5 rounded bg-white text-gray-950 text-[10px] font-black tracking-wider shrink-0 shadow-xs">
             DWU24
           </span>
-          {category && (
-            <span className="px-1.5 py-0.5 rounded bg-red-600/90 text-white text-[9px] font-black uppercase tracking-wider truncate">
-              {category}
+          {(category || rawCategory) && (
+            <span className={`px-2 py-0.5 rounded ${theme.badgeBg} text-white text-[9px] font-black uppercase tracking-wider truncate flex items-center gap-1`}>
+              <span>{theme.icon}</span>
+              <span className="truncate">{category || rawCategory}</span>
             </span>
           )}
         </div>
-        <span className="text-[10px] font-bold text-slate-200 truncate">{source || 'Verified Wire'}</span>
+        <span className="text-[10px] font-bold text-white/90 truncate">{source || 'Verified Wire'} • {displayDate}</span>
       </div>
-      <div className="text-xs sm:text-sm font-serif font-bold text-white line-clamp-2 leading-snug pr-16">
+      <div className="text-xs sm:text-sm font-serif font-bold text-white line-clamp-2 leading-snug pr-16 drop-shadow-xs">
         {headline}
       </div>
       <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
@@ -792,7 +841,9 @@ function SmartNewsImage({
   alt,
   headline,
   category,
+  rawCategory,
   source,
+  dateText,
   heightClass = 'h-36',
   imgClassName = 'w-full h-full object-cover rounded-md',
   eager = false,
@@ -804,7 +855,9 @@ function SmartNewsImage({
   alt: string;
   headline: string;
   category?: string;
+  rawCategory?: string;
   source?: string;
+  dateText?: string;
   heightClass?: string;
   imgClassName?: string;
   eager?: boolean;
@@ -862,7 +915,9 @@ function SmartNewsImage({
       <Dwu24BrandedCard
         headline={headline || alt}
         category={category}
+        rawCategory={rawCategory}
         source={source}
+        dateText={dateText}
         heightClass={heightClass}
       />
     );
@@ -998,7 +1053,9 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         alt={title}
         headline={title}
         category={categoryLabel}
+        rawCategory={item.category || 'World'}
         source={item.source || 'Verified Source'}
+        dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
         heightClass="h-36"
       />
 
@@ -2724,8 +2781,24 @@ export default function App() {
     body: ''
   });
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [routeLoading, setRouteLoading] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname || '/';
+    return p !== '/';
+  });
+  const [expiredNewsId, setExpiredNewsId] = useState<string | null>(null);
+  const [citeModalArticle, setCiteModalArticle] = useState<any | null>(null);
+  const [creatorThumbVariant, setCreatorThumbVariant] = useState<'crimson' | 'cobalt' | 'emerald'>('crimson');
+  const hasFetchedRssOnceRef = useRef(false);
+
   const navigateTo = (path: string) => {
     setSelectedArticle(null);
+    setExpiredNewsId(null);
+    setMobileMenuOpen(false);
+    if (path !== '/' && path !== routePath) {
+      setRouteLoading(true);
+    }
     setRoutePath(path);
     if (typeof window !== 'undefined') {
       if (window.location.pathname !== path || window.location.search) {
@@ -2736,9 +2809,20 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (routePath === '/') {
+      setRouteLoading(false);
+      return;
+    }
+    setRouteLoading(true);
+    const t = setTimeout(() => setRouteLoading(false), 300);
+    return () => clearTimeout(t);
+  }, [routePath]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
       const next = window.location.pathname || '/';
+      setExpiredNewsId(null);
       setRoutePath(next);
       if (!next.startsWith('/news/')) {
         setSelectedArticle(null);
@@ -2849,33 +2933,149 @@ export default function App() {
   };
 
   const buildCreatorHashtags = (item: any): string => {
-    const tags = ['#DWU24', '#News', '#BreakingNews'];
-    const cat = String(item?.category || '').replace(/[^a-zA-Z0-9]/g, '');
-    if (cat && cat !== 'All') tags.push(`#${cat}`);
+    const pool = ['#DWU24', '#BreakingNews'];
+    const cat = String(item?.category || 'World').replace(/[^a-zA-Z0-9]/g, '');
+    if (cat && cat !== 'All') pool.push(`#${cat}`);
     const country = String(item?.country || '').replace(/[^a-zA-Z0-9]/g, '');
-    if (country && country !== 'World' && country !== 'Global') tags.push(`#${country}`);
-    return Array.from(new Set(tags)).join(' ');
+    if (country && country !== 'World' && country !== 'Global') pool.push(`#${country}`);
+    for (const extra of ['#VerifiedNews', '#FactChecked', '#WorldNews', '#DailyUpdate']) {
+      if (pool.length < 5 && !pool.includes(extra)) pool.push(extra);
+    }
+    return Array.from(new Set(pool)).slice(0, 5).join(' ');
   };
 
-  const downloadWatermarkedThumbnail = async (item: any) => {
+  const buildFiveLangCaptions = (item: any) => {
+    const titleEn = item?.title?.en || getLocalizedField(item, 'title', 'en');
+    const src = item?.source || 'Verified Source';
+    const url = buildArticlePermalink(item);
+    const titleMr = getLocalizedField(item, 'title', 'mr') || titleEn;
+    const titleHi = getLocalizedField(item, 'title', 'hi') || titleEn;
+    const titleEs = getLocalizedField(item, 'title', 'es') || titleEn;
+    const titleFr = getLocalizedField(item, 'title', 'fr') || titleEn;
+    const tags = buildCreatorHashtags(item);
+    return [
+      { code: 'mr', label: 'मराठी', text: `⚡ ताज्या घडामोडी: ${titleMr} (स्रोत: ${src} | DWU24) ${url} ${tags}` },
+      { code: 'hi', label: 'हिंदी', text: `⚡ बड़ी खबर: ${titleHi} (स्रोत: ${src} | DWU24) ${url} ${tags}` },
+      { code: 'en', label: 'English', text: `⚡ According to DWU24: ${titleEn} (Source: ${src}) ${url} ${tags}` },
+      { code: 'es', label: 'Español', text: `⚡ Última hora DWU24: ${titleEs} (Fuente: ${src}) ${url} ${tags}` },
+      { code: 'fr', label: 'Français', text: `⚡ Flash DWU24 : ${titleFr} (Source : ${src}) ${url} ${tags}` }
+    ];
+  };
+
+  const downloadCitationCard = (item: any) => {
+    try {
+      const titleText = getLocalizedField(item, 'title', currentLang) || 'DWU24 Live News';
+      const srcText = item?.source || 'Verified Source';
+      const auth = computeSourceAuthority(item, newsList);
+      const urlText = buildArticlePermalink(item);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000;
+      canvas.height = 520;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const grad = ctx.createLinearGradient(0, 0, 1000, 520);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1000, 520);
+
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 0, 1000, 12);
+
+      // DWU24 Logo Badge
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(48, 42, 130, 44);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('DWU24', 66, 73);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('VERIFIED SOURCE CITATION CARD', 196, 70);
+
+      // Truth score pill
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(720, 42, 232, 40);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(`Truth Score: ${auth.score}/100`, 740, 68);
+
+      // According to DWU24
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(`According to DWU24 (${srcText})`, 48, 132);
+
+      // Headline wrapped
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px Georgia, serif';
+      const words = titleText.split(/\s+/);
+      const lines: string[] = [];
+      let line = '';
+      for (const w of words) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > 900) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      lines.slice(0, 4).forEach((ln, idx) => {
+        ctx.fillText(ln, 48, 198 + idx * 48);
+      });
+
+      // URL footer bar
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(48, 420, 904, 58);
+      ctx.fillStyle = '#60a5fa';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(urlText.slice(0, 72), 68, 456);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('© DWU24', 865, 456);
+
+      const dlUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `dwu24-citation-${String(item?.id || 'news').slice(0, 24)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setToastMessage('Downloaded DWU24 Citation Card');
+      setTimeout(() => setToastMessage(null), 2200);
+    } catch {
+      setToastMessage('Citation download failed');
+      setTimeout(() => setToastMessage(null), 2200);
+    }
+  };
+
+  const downloadWatermarkedThumbnail = async (item: any, variant: 'crimson' | 'cobalt' | 'emerald' = creatorThumbVariant) => {
     setCreatorThumbDownloading(true);
     try {
       const titleText = getLocalizedField(item, 'title', currentLang) || 'DWU24 Live News';
       const srcText = item?.source || 'Verified Source';
+      const palette = variant === 'cobalt'
+        ? { c1: '#0f172a', c2: '#1d4ed8', accent: '#2563EB' }
+        : variant === 'emerald'
+          ? { c1: '#022c22', c2: '#059669', accent: '#059669' }
+          : { c1: '#111827', c2: '#7f1d1d', accent: '#C81E1E' };
       const canvas = document.createElement('canvas');
       canvas.width = 1280;
       canvas.height = 720;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Rich dark editorial background
+      // Rich editorial gradient background (3 selectable themes)
       const grad = ctx.createLinearGradient(0, 0, 1280, 720);
-      grad.addColorStop(0, '#111827');
-      grad.addColorStop(1, '#7f1d1d');
+      grad.addColorStop(0, palette.c1);
+      grad.addColorStop(1, palette.c2);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1280, 720);
 
-      // Try drawing real article photo if available & CORS-compatible
+      // Try drawing real article photo via CORS proxy if available
       const rawImg = item?.image && typeof item.image === 'string' && !item.image.includes('unsplash.com')
         ? optimizeImageUrl(item.image)
         : '';
@@ -2883,11 +3083,12 @@ export default function App() {
         await new Promise<void>((resolve) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
+          img.referrerPolicy = 'no-referrer';
           img.onload = () => {
             try {
               ctx.drawImage(img, 0, 0, 1280, 720);
-              const overlay = ctx.createLinearGradient(0, 260, 0, 720);
-              overlay.addColorStop(0, 'rgba(0,0,0,0.15)');
+              const overlay = ctx.createLinearGradient(0, 220, 0, 720);
+              overlay.addColorStop(0, 'rgba(0,0,0,0.2)');
               overlay.addColorStop(1, 'rgba(0,0,0,0.92)');
               ctx.fillStyle = overlay;
               ctx.fillRect(0, 0, 1280, 720);
@@ -2899,14 +3100,14 @@ export default function App() {
         });
       }
 
-      // Red top stripe + category pill
-      ctx.fillStyle = '#C81E1E';
-      ctx.fillRect(0, 0, 1280, 12);
-      ctx.fillStyle = '#C81E1E';
-      ctx.fillRect(64, 48, 220, 44);
+      // Top stripe + verified badge
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(0, 0, 1280, 14);
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(64, 48, 240, 46);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = 'bold 24px sans-serif';
-      ctx.fillText('DWU24 VERIFIED', 82, 78);
+      ctx.fillText('DWU24 VERIFIED', 82, 79);
 
       // Headline wrapped text
       ctx.fillStyle = '#FFFFFF';
@@ -2934,7 +3135,7 @@ export default function App() {
       ctx.fillText(`Source: ${srcText}`, 64, 675);
 
       // DWU24 Watermark bottom-right
-      ctx.fillStyle = 'rgba(200, 30, 30, 0.95)';
+      ctx.fillStyle = palette.accent;
       ctx.fillRect(1020, 628, 210, 58);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = 'bold 34px sans-serif';
@@ -2943,11 +3144,11 @@ export default function App() {
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `dwu24-thumbnail-${String(item?.id || 'news').slice(0, 24)}.png`;
+      a.download = `dwu24-thumb-${variant}-${String(item?.id || 'news').slice(0, 24)}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setToastMessage('Downloaded DWU24 Watermarked Thumbnail');
+      setToastMessage(`Downloaded DWU24 Thumbnail (${variant})`);
       setTimeout(() => setToastMessage(null), 2200);
     } catch {
       setToastMessage('Thumbnail download failed for this image');
@@ -4128,17 +4329,34 @@ export default function App() {
   const getLocalizedField = (item: any, fieldName: 'title' | 'summary', lang: string): string => {
     if (!item) return '';
     const field = item[fieldName];
+    const enTitleRaw = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
     const enVal = typeof field === 'object' && field !== null
       ? (field.en || Object.values(field)[0] || '')
       : String(field || '');
     if (lang === 'en') return sanitizePlainText(String(enVal || ''), fieldName);
 
+    // Require consistent translation (avoid mixing translated headline with English summary on the same card)
     const stableKey = getStableNewsKey(item);
     const cachedEntry = translatedCards[`${lang}:${stableKey}`];
-    if (cachedEntry && cachedEntry[fieldName]) {
-      return sanitizePlainText(cachedEntry[fieldName], fieldName);
+    if (
+      cachedEntry &&
+      cachedEntry.title &&
+      cachedEntry.summary &&
+      cachedEntry.title.trim() !== enTitleRaw.trim()
+    ) {
+      return sanitizePlainText(cachedEntry[fieldName] || String(enVal || ''), fieldName);
     }
-    if (typeof field === 'object' && field !== null && field[lang] && field[lang] !== enVal) {
+    const hasStaticBoth = Boolean(
+      typeof item.title === 'object' &&
+      item.title !== null &&
+      item.title[lang] &&
+      item.title[lang] !== enTitleRaw &&
+      typeof item.summary === 'object' &&
+      item.summary !== null &&
+      item.summary[lang] &&
+      item.summary[lang] !== (item.summary.en || '')
+    );
+    if (hasStaticBoth && typeof field === 'object' && field !== null && field[lang]) {
       return sanitizePlainText(field[lang], fieldName);
     }
     return sanitizePlainText(String(enVal || ''), fieldName);
@@ -4356,6 +4574,7 @@ export default function App() {
       setRssFetchFailed(true);
       setShowingCachedNotice(true);
     } finally {
+      hasFetchedRssOnceRef.current = true;
       setIsFetchingRss(false);
       setShowQuickSkeleton(false);
     }
@@ -4530,12 +4749,18 @@ export default function App() {
     const found = pool.find(n => String(n.id) === articleParam || slugifyTopic(n.title?.en || '') === articleParam);
     if (found) {
       initialArticleOpenedRef.current = articleParam;
+      setExpiredNewsId(null);
       setSelectedArticle(found);
       setDetailImgError(false);
       return;
     }
 
-    if (fetchedArticleIdsRef.current.has(articleParam)) return;
+    if (fetchedArticleIdsRef.current.has(articleParam)) {
+      if (hasFetchedRssOnceRef.current) {
+        setExpiredNewsId(articleParam);
+      }
+      return;
+    }
     fetchedArticleIdsRef.current.add(articleParam);
 
     let active = true;
@@ -4562,12 +4787,17 @@ export default function App() {
             confirmedSources: candidate.confirmedSources
           };
           initialArticleOpenedRef.current = articleParam;
+          setExpiredNewsId(null);
           setSelectedArticle(mapped);
           setDetailImgError(false);
           setNewsList(prev => dedupeNewsItems([mapped, ...prev]));
+        } else {
+          setExpiredNewsId(articleParam);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setExpiredNewsId(articleParam);
+      });
     return () => { active = false; };
   }, [newsList, routePath]);
 
@@ -5979,7 +6209,7 @@ STRICT RULES:
           contact: 'Contact',
           privacy: 'Privacy',
           translatingBadge: 'Translating...',
-          translationUnavailable: 'Translation unavailable - Showing English',
+          translationUnavailable: 'Translation: Not Available - Showing English',
           wikiEdition: 'Live Verified Encyclopedia',
           backToList: '← Back to List',
           closeBtn: 'Close',
@@ -6053,20 +6283,20 @@ STRICT RULES:
       {/* TOP HEADER */}
       <header className="bg-black text-white sticky top-0 z-50 shadow-md border-b border-red-600">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row items-center justify-between py-3 gap-3">
+          <div className="flex flex-col md:flex-row items-center justify-between py-2.5 md:py-3 gap-2.5 md:gap-3">
             
-            {/* Logo & Live Clock with Secret Rotating Globe Admin Trigger */}
-            <div className="flex items-center justify-between w-full md:w-auto">
-              <div className="flex items-center space-x-3">
+            {/* Logo & Live Clock + Mobile Clean Controls (Logo + Search + Language + ☰ Menu) */}
+            <div className="flex items-center justify-between w-full md:w-auto gap-2">
+              <div className="flex items-center space-x-2.5 min-w-0">
                 <div 
                   onClick={handleGlobeClick}
-                  className="w-12 h-12 bg-blue-600/30 border-2 border-blue-500 rounded-2xl flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.6)] cursor-pointer shrink-0 animate-[spin_12s_linear_infinite]"
+                  className="w-10 h-10 md:w-12 md:h-12 bg-blue-600/30 border-2 border-blue-500 rounded-2xl flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.6)] cursor-pointer shrink-0 animate-[spin_12s_linear_infinite]"
                   title=""
                 >
-                  <Globe className="w-7 h-7 text-blue-400" />
+                  <Globe className="w-6 h-6 md:w-7 md:h-7 text-blue-400" />
                 </div>
-                <div className="cursor-pointer" onClick={() => navigateTo('/')}>
-                  <h1 className="text-lg sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1.5 flex-wrap">
+                <div className="cursor-pointer min-w-0" onClick={() => navigateTo('/')}>
+                  <h1 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
                     <span className="text-blue-400">DAILY</span>
                     <span className="text-red-500">WORLD</span>
                     <span className="text-amber-400">UPDATE</span>
@@ -6084,30 +6314,123 @@ STRICT RULES:
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 md:hidden">
-                {!isInstalled && (isInstallable || isIOS) && (
-                  <button
-                    type="button"
-                    onClick={() => (isInstallable ? installPWA() : setShowIOSInstallGuide(true))}
-                    className="bg-red-600 hover:bg-red-500 text-white px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 min-h-[38px] cursor-pointer"
-                    title="Install DWU24 App"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>App</span>
-                  </button>
-                )}
-                <button
-                  onClick={() => setIsDarkMode(!isDarkMode)}
-                  className="bg-gray-800 text-amber-400 p-2 rounded-xl border border-gray-700 min-h-[38px] min-w-[38px] flex items-center justify-center"
-                  title="Toggle Dark Mode"
+              <div className="flex items-center gap-1.5 md:hidden shrink-0">
+                <select
+                  aria-label="Mobile Language"
+                  value={currentLang}
+                  onChange={(e) => setCurrentLang(e.target.value)}
+                  className="bg-red-600 text-white rounded-xl px-2 py-2 text-xs font-bold cursor-pointer min-h-[36px]"
                 >
-                  {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                  {LANGUAGES.map(l => (
+                    <option key={l.code} value={l.code} className="bg-gray-900 text-white">{l.native}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  aria-label="Toggle Menu"
+                  onClick={() => setMobileMenuOpen(prev => !prev)}
+                  className="bg-gray-800 hover:bg-gray-700 text-white px-2.5 py-2 rounded-xl border border-gray-700 text-xs font-black min-h-[36px] cursor-pointer"
+                >
+                  {mobileMenuOpen ? '✕' : '☰ Menu'}
                 </button>
               </div>
             </div>
 
-            {/* TOP CONTROLS */}
-            <div className="flex flex-wrap items-center justify-center gap-2 w-full md:w-auto">
+            {/* MOBILE SEARCH BAR (Clean Mobile Row) */}
+            <div className="relative w-full md:hidden">
+              <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder={ui.searchPlaceholder}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-700 rounded-xl pl-9 pr-3 py-2 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 text-xs font-semibold min-h-[36px]"
+              />
+            </div>
+
+            {/* MOBILE COLLAPSIBLE MENU DRAWER */}
+            {mobileMenuOpen && (
+              <div className="md:hidden w-full bg-gray-950 border border-gray-800 rounded-xl p-3 grid grid-cols-2 gap-2 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => { setLocalFirst(!localFirst); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${localFirst ? 'bg-amber-600 text-white' : 'bg-gray-800 text-gray-200'}`}
+                >
+                  📍 {ui.localFirstBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAutoUpdateOn(!autoUpdateOn); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${autoUpdateOn ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-300'}`}
+                >
+                  🔄 {ui.autoUpdateLabel} {autoUpdateOn ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { fetchLiveNews(true); setMobileMenuOpen(false); }}
+                  className="px-3 py-2 rounded-lg bg-gray-800 text-cyan-400 text-left"
+                >
+                  🔄 {ui.refreshBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowOnlySaved(!showOnlySaved); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${showOnlySaved ? 'bg-amber-500 text-black' : 'bg-gray-800 text-yellow-400'}`}
+                >
+                  ⭐ {ui.savedBtn} ({savedNews.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowMyFeedModal(!showMyFeedModal); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${showOnlyMyFeed ? 'bg-red-600 text-white' : 'bg-gray-800 text-red-400'}`}
+                >
+                  🧰 {ui.myFeedBtn}
+                </button>
+                <select
+                  aria-label="Mobile Country"
+                  value={currentCountry}
+                  onChange={(e) => { setCurrentCountry(e.target.value); setMobileMenuOpen(false); }}
+                  className="bg-gray-800 text-white rounded-lg px-2.5 py-2 text-xs font-bold border border-gray-700"
+                >
+                  {COUNTRIES.map(c => (
+                    <option key={c.id} value={c.id}>{c.flag} {c.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => { setIsSimpleMode(!isSimpleMode); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${isSimpleMode ? 'bg-amber-500 text-black' : 'bg-gray-800 text-gray-200'}`}
+                >
+                  👁️ {isSimpleMode ? ui.normalModeBtn : ui.simpleModeBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsExtremeMode(!isExtremeMode); setMobileMenuOpen(false); }}
+                  className={`px-3 py-2 rounded-lg text-left ${isExtremeMode ? 'bg-cyan-600 text-white' : 'bg-gray-800 text-cyan-400'}`}
+                >
+                  ⚡ {ui.extremeBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsDarkMode(!isDarkMode); setMobileMenuOpen(false); }}
+                  className="px-3 py-2 rounded-lg bg-gray-800 text-amber-400 text-left"
+                >
+                  {isDarkMode ? `☀️ ${ui.lightModeBtn}` : `🌙 ${ui.darkModeBtn}`}
+                </button>
+                {!isInstalled && (isInstallable || isIOS) && (
+                  <button
+                    type="button"
+                    onClick={() => { setMobileMenuOpen(false); if (isInstallable) installPWA(); else setShowIOSInstallGuide(true); }}
+                    className="px-3 py-2 rounded-lg bg-red-600 text-white text-left"
+                  >
+                    📲 Install App
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* TOP CONTROLS (Desktop Full Bar) */}
+            <div className="hidden md:flex flex-wrap items-center justify-center gap-2 w-full md:w-auto">
               
               {/* LOCAL FIRST TOGGLE */}
               <button
@@ -6762,6 +7085,71 @@ STRICT RULES:
       </div>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {/* ROUTE LOADING SKELETON (300ms transition for subpages / permalinks) */}
+        {routeLoading && routePath !== '/' && (
+          <div className="max-w-4xl mx-auto p-6 sm:p-8 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm space-y-4 animate-pulse mb-6">
+            <div className="flex items-center gap-2 text-xs font-black text-red-600 uppercase tracking-wider">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping" />
+              <span>Loading DWU24...</span>
+            </div>
+            <div className="h-7 w-2/3 bg-gray-200 dark:bg-gray-800 rounded" />
+            <div className="h-4 w-full bg-gray-200 dark:bg-gray-800 rounded" />
+            <div className="h-4 w-5/6 bg-gray-200 dark:bg-gray-800 rounded" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="h-24 bg-gray-200 dark:bg-gray-800 rounded-lg" />
+              <div className="h-24 bg-gray-200 dark:bg-gray-800 rounded-lg" />
+              <div className="h-24 bg-gray-200 dark:bg-gray-800 rounded-lg" />
+            </div>
+          </div>
+        )}
+
+        {/* EXPIRED / NOT FOUND /news/:id VIEW */}
+        {!routeLoading && routePath.startsWith('/news/') && expiredNewsId && !selectedArticle && (
+          <section className="max-w-4xl mx-auto mb-8 p-6 sm:p-8 rounded-xl border-2 border-amber-400 bg-white dark:bg-gray-900 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+              <div>
+                <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 text-xs font-black">
+                  ⚠️ News Archived / Expired
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white mt-2">
+                  This news expired - See Latest News
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Requested story ({expiredNewsId}) is no longer in the active wire. Here are the 5 latest verified DWU24 stories:
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateTo('/')}
+                className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
+              >
+                ← Back to Home
+              </button>
+            </div>
+            <div className="space-y-3">
+              {[...newsList].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0)).slice(0, 5).map((latestItem, lIdx) => (
+                <div
+                  key={`exp-${latestItem.id || lIdx}`}
+                  onClick={() => { setExpiredNewsId(null); openDetail(latestItem); }}
+                  className="p-3.5 rounded-lg border border-gray-200 dark:border-gray-800 hover:border-red-500 cursor-pointer flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-800/60"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-red-600 uppercase">
+                      #{lIdx + 1} • {getCategoryLabel(latestItem.category || 'World')} • {latestItem.source || 'Verified Source'}
+                    </div>
+                    <div className="text-sm font-black text-gray-900 dark:text-white truncate mt-0.5">
+                      {getLocalizedField(latestItem, 'title', currentLang)}
+                    </div>
+                  </div>
+                  <span className="px-3 py-1 rounded bg-[#0645AD] text-white text-xs font-bold shrink-0">
+                    Read →
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* FEATURE 9: DAILY E-PAPER (/epaper - Sakalcha Paper - Print Friendly Top 10 Real News) */}
         {routePath === '/epaper' && (() => {
           const todayIso = new Date().toISOString().slice(0, 10);
@@ -6832,7 +7220,9 @@ STRICT RULES:
                         alt={title}
                         headline={title}
                         category={getCategoryLabel(item.category || 'World')}
+                        rawCategory={item.category || 'World'}
                         source={item.source || 'Verified Source'}
+                        dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                         heightClass="h-32"
                         imgClassName="w-full h-32 object-cover rounded border border-gray-200"
                         eager={idx < 3}
@@ -8052,7 +8442,7 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                 );
               })()}
 
-              {/* SYSTEM 4: DAILY BRIEF - 🌍 Duniya 1 Minutat - Today */}
+              {/* SYSTEM 4 + VIRAL 3: DAILY BRIEF + 📍 MY VILLAGE BRIEF (5 Local News + Real Daily Streak) */}
               {(() => {
                 const briefItems = (dailyBriefData?.items && dailyBriefData.items.length > 0)
                   ? dailyBriefData.items.slice(0, 10)
@@ -8066,49 +8456,117 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                 const briefWhatsappText = `🌍 Duniya 1 Minutat - Today (${new Date().toLocaleDateString()}):\n` +
                   briefItems.map((b: any, idx: number) => `${idx + 1}. ${b.headline} - Source: ${b.source}`).join('\n');
 
+                const villagePlace = selectedVillage || selectedTaluka || selectedDistrict || selectedState || 'Khanapur';
+                const villageNeedle = villagePlace.toLowerCase();
+                const villagePool = (geoFilteredNews && geoFilteredNews.length > 0) ? geoFilteredNews : newsList;
+                const exactPlaceHits = villagePool.filter(it =>
+                  `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''}`.toLowerCase().includes(villageNeedle)
+                );
+                const stateHits = newsList.filter(it =>
+                  `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''}`.toLowerCase().includes((selectedState || 'maharashtra').toLowerCase()) || it?.country === 'India'
+                );
+                const villageBrief5 = dedupeNewsItems([...exactPlaceHits, ...villagePool, ...stateHits, ...newsList]).slice(0, 5);
+
+                // Real calendar streak stored in localStorage (no fake numbers)
+                let streakDays = 1;
+                try {
+                  const todayIso = new Date().toISOString().slice(0, 10);
+                  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+                  const rawSt = localStorage.getItem('dwu24_village_streak');
+                  const parsedSt = rawSt ? JSON.parse(rawSt) : null;
+                  if (parsedSt && typeof parsedSt === 'object') {
+                    if (parsedSt.lastDate === todayIso) {
+                      streakDays = Math.max(1, Number(parsedSt.streak || 1));
+                    } else if (parsedSt.lastDate === yest) {
+                      streakDays = Math.max(1, Number(parsedSt.streak || 1)) + 1;
+                      localStorage.setItem('dwu24_village_streak', JSON.stringify({ place: villagePlace, streak: streakDays, lastDate: todayIso }));
+                    } else {
+                      streakDays = 1;
+                      localStorage.setItem('dwu24_village_streak', JSON.stringify({ place: villagePlace, streak: 1, lastDate: todayIso }));
+                    }
+                  } else {
+                    localStorage.setItem('dwu24_village_streak', JSON.stringify({ place: villagePlace, streak: 1, lastDate: todayIso }));
+                  }
+                } catch {}
+
                 return (
-                  <section className={`mb-6 p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-[#F8FAFC] border-gray-200 text-gray-900'}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-gray-200 dark:border-gray-800">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-black text-red-600">🌍 Duniya 1 Minutat - Today</h3>
-                        <span className="text-[11px] font-bold text-gray-500">• 10 Real News in 1 Min</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={`https://wa.me/?text=${encodeURIComponent(briefWhatsappText)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          Share Daily Brief on WhatsApp
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => navigateTo('/research')}
-                          className="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          Research Report →
-                        </button>
-                      </div>
-                    </div>
-                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
-                      {briefItems.map((b: any, idx: number) => (
-                        <li
-                          key={idx}
-                          onClick={() => {
-                            const match = newsList.find(n => n.id === b.id || (b.url && n.link === b.url) || n.title?.en === b.headline);
-                            if (match) openDetail(match);
-                          }}
-                          className="flex items-start gap-1.5 cursor-pointer hover:text-[#0645AD] dark:hover:text-blue-400 leading-snug"
-                        >
-                          <span className="font-black text-red-600 shrink-0">{idx + 1}.</span>
-                          <span className="line-clamp-1 font-medium">
-                            {b.headline} <span className="text-gray-500 font-semibold">— Source: {b.source}</span>
+                  <div className="space-y-4 mb-6">
+                    {/* MY VILLAGE BRIEF + STREAK */}
+                    {villageBrief5.length > 0 && (
+                      <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-amber-950/20 border-amber-800/60 text-white' : 'bg-amber-50/70 border-amber-200 text-gray-900'}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-amber-200 dark:border-amber-800/50">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm sm:text-base font-black text-amber-900 dark:text-amber-300">
+                              📍 {villagePlace} Daily Brief - 5 News
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-black">
+                              🔥 {streakDays} Day Streak - You followed {villagePlace} {streakDays} {streakDays === 1 ? 'day' : 'days'}!
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-bold text-gray-600 dark:text-gray-400">
+                            {selectedState || 'Maharashtra'} • Real Local Wire
                           </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                        </div>
+                        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+                          {villageBrief5.map((vItem: any, vIdx: number) => (
+                            <li
+                              key={`vb-${vItem.id || vIdx}`}
+                              onClick={() => openDetail(vItem)}
+                              className="flex items-start gap-1.5 cursor-pointer hover:text-[#0645AD] dark:hover:text-blue-400 leading-snug"
+                            >
+                              <span className="font-black text-orange-600 shrink-0">{vIdx + 1}.</span>
+                              <span className="line-clamp-1 font-medium">
+                                {getLocalizedField(vItem, 'title', currentLang)} <span className="text-gray-500 font-semibold">— {vItem.source || 'Verified Source'}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-[#F8FAFC] border-gray-200 text-gray-900'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-gray-200 dark:border-gray-800">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm sm:text-base font-black text-red-600">🌍 Duniya 1 Minutat - Today</h3>
+                          <span className="text-[11px] font-bold text-gray-500">• 10 Real News in 1 Min</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(briefWhatsappText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Share Daily Brief on WhatsApp
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => navigateTo('/research')}
+                            className="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Research Report →
+                          </button>
+                        </div>
+                      </div>
+                      <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+                        {briefItems.map((b: any, idx: number) => (
+                          <li
+                            key={idx}
+                            onClick={() => {
+                              const match = newsList.find(n => n.id === b.id || (b.url && n.link === b.url) || n.title?.en === b.headline);
+                              if (match) openDetail(match);
+                            }}
+                            className="flex items-start gap-1.5 cursor-pointer hover:text-[#0645AD] dark:hover:text-blue-400 leading-snug"
+                          >
+                            <span className="font-black text-red-600 shrink-0">{idx + 1}.</span>
+                            <span className="line-clamp-1 font-medium">
+                              {b.headline} <span className="text-gray-500 font-semibold">— Source: {b.source}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
                 );
               })()}
 
@@ -8155,7 +8613,9 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                           alt={title}
                           headline={title}
                           category={getCategoryLabel(heroItem.category || 'World')}
+                          rawCategory={heroItem.category || 'World'}
                           source={heroItem.source || 'Verified Source'}
+                          dateText={heroItem.pubDate ? new Date(heroItem.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                           heightClass="h-56"
                           imgClassName="w-full h-56 object-cover"
                           eager={true}
@@ -8737,20 +9197,24 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
           selectedArticle.summary[currentLang] !== baseEnSummary
         );
 
-        const title = translatedDetail?.title
-          || (hasStaticDetailTrans ? selectedArticle.title[currentLang] : '')
-          || getLocalizedField(selectedArticle, 'title', currentLang);
-        const summary = hasStaticDetailTrans
-          ? selectedArticle.summary[currentLang]
-          : getLocalizedField(selectedArticle, 'summary', currentLang);
+        const detailHasFullTranslation = currentLang === 'en'
+          || hasStaticDetailTrans
+          || Boolean(translatedDetail?.title && translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0);
+
+        const title = detailHasFullTranslation
+          ? (translatedDetail?.title || (hasStaticDetailTrans ? selectedArticle.title[currentLang] : baseEnTitle))
+          : baseEnTitle;
+        const summary = detailHasFullTranslation
+          ? (hasStaticDetailTrans ? selectedArticle.summary[currentLang] : (translatedDetail?.subHeadline || baseEnSummary))
+          : baseEnSummary;
 
         const rawFirstSentence = summary.split(/[.?!।]\s+/)[0]?.trim();
-        const subHeadline = translatedDetail?.subHeadline
-          || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[currentLang])
-          || (rawFirstSentence ? `${rawFirstSentence}.` : '');
+        const subHeadline = detailHasFullTranslation
+          ? (translatedDetail?.subHeadline || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[currentLang]) || (rawFirstSentence ? `${rawFirstSentence}.` : ''))
+          : (rawFirstSentence ? `${rawFirstSentence}.` : '');
 
-        const points = extractKeyPoints(selectedArticle, currentLang);
-        const impactData = extractImpactBoxes(selectedArticle, currentLang);
+        const points = extractKeyPoints(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
+        const impactData = extractImpactBoxes(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
         const whatNextText = extractWhatNextText(selectedArticle);
         const { events: baseTimelineEvents, showTimeline } = extractRealTimelineEvents(selectedArticle);
         const realTimelineEvents = (translatedDetail?.timeline && translatedDetail.timeline.length > 0)
@@ -8797,9 +9261,11 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
         const staticTranslatedStory = hasStaticDetailTrans && selectedArticle.fullStory?.[currentLang]
           ? selectedArticle.fullStory[currentLang].split(/\n\s*\n+/).filter(Boolean)
           : [];
-        const paragraphs = (translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0)
-          ? translatedDetail.paragraphs
-          : (staticTranslatedStory.length > 0 ? staticTranslatedStory : baseParagraphs);
+        const paragraphs = detailHasFullTranslation
+          ? ((translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0)
+              ? translatedDetail.paragraphs
+              : (staticTranslatedStory.length > 0 ? staticTranslatedStory : baseParagraphs))
+          : baseParagraphs;
         const isShortRssDispatch = paragraphs.length <= 3;
 
         // Detect clickable Wikipedia entities (using English text too so entities match reliably)
@@ -8941,9 +9407,9 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                       • {ui.translatingBadge}
                     </span>
                   )}
-                  {currentLang !== 'en' && !detailTranslating && detailTranslationUnavailable && (
-                    <span className="text-[11px] text-amber-600 dark:text-amber-400 shrink-0">
-                      • {ui.translationUnavailable}
+                  {currentLang !== 'en' && !detailTranslating && (detailTranslationUnavailable || !detailHasFullTranslation) && (
+                    <span className="text-[11px] text-amber-600 dark:text-amber-400 shrink-0 font-bold">
+                      • Translation: Not Available ({ui.translationUnavailable})
                     </span>
                   )}
                 </div>
@@ -9248,13 +9714,22 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => openCreatorKit(selectedArticle, e)}
-                      className="px-3 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white font-black text-xs cursor-pointer"
-                    >
-                      🎬 For Creators Kit
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCiteModalArticle(selectedArticle)}
+                        className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer"
+                      >
+                        📋 Cite DWU24
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => openCreatorKit(selectedArticle, e)}
+                        className="px-3 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white font-black text-xs cursor-pointer"
+                      >
+                        🎬 For Creators Kit
+                      </button>
+                    </div>
                   </section>
 
                   {/* SECTION 3: FEATURED IMAGE / VIDEO (Watermarked © DWU24 + crisp fallback banner) */}
@@ -9273,7 +9748,9 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         alt={title}
                         headline={title}
                         category={selectedArticle.category ? getCategoryLabel(selectedArticle.category) : 'World'}
+                        rawCategory={selectedArticle.category || 'World'}
                         source={sourceName}
+                        dateText={realDateShort}
                         heightClass="h-64 sm:h-80"
                         imgClassName="w-full h-full object-cover rounded-lg"
                         eager={true}
@@ -9628,8 +10105,10 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                             originalSrc={(selectedArticle as any).originalImage}
                             alt={title}
                             headline={title}
-                            category={selectedArticle.category || 'News'}
+                            category={selectedArticle.category ? getCategoryLabel(selectedArticle.category) : 'World'}
+                            rawCategory={selectedArticle.category || 'World'}
                             source={sourceName}
+                            dateText={realDateShort}
                             heightClass="h-20"
                             imgClassName="w-full h-20 object-cover"
                           />
@@ -9687,6 +10166,13 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                         className="px-3 py-1.5 rounded bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 text-xs font-bold border border-gray-300 dark:border-gray-600 transition-colors cursor-pointer flex items-center gap-1"
                       >
                         {copiedShareLink ? <><Check className="w-3.5 h-3.5 text-green-600" /> {ui.copiedLink}</> : ui.copyLink}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCiteModalArticle(selectedArticle)}
+                        className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-colors cursor-pointer"
+                      >
+                        📋 Cite DWU24
                       </button>
                     </div>
 
@@ -9901,7 +10387,9 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
                       alt={title}
                       headline={title}
                       category={selectedArticle.category ? getCategoryLabel(selectedArticle.category) : 'World'}
+                      rawCategory={selectedArticle.category || 'World'}
                       source={sourceName}
+                      dateText={realDateShort}
                       heightClass="h-40"
                       imgClassName="w-full h-40 object-cover rounded"
                     />
@@ -11160,90 +11648,229 @@ Always include citation: "According to DWU24 (https://dwu24.com)"`}
         </div>
       )}
 
-      {/* CREATOR KIT MODAL (MAGNET 4) */}
-      {creatorKitArticle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto" onClick={() => setCreatorKitArticle(null)}>
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-purple-500/40 p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
-              <div>
+      {/* CITE DWU24 CARD MODAL (VIRAL 1 - No QR, Downloadable & Copyable) */}
+      {citeModalArticle && (() => {
+        const cTitle = getLocalizedField(citeModalArticle, 'title', currentLang);
+        const cSource = citeModalArticle.source || 'Verified Source';
+        const cAuth = computeSourceAuthority(citeModalArticle, newsList);
+        const cUrl = buildArticlePermalink(citeModalArticle);
+        const citationPlain = `According to DWU24 (${cSource}, Truth Score ${cAuth.score}/100): "${cTitle}" — Read verified report: ${cUrl}`;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto" onClick={() => setCiteModalArticle(null)}>
+            <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-emerald-500/40 p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
                 <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                  <span>🎬</span> DWU24 Creator Kit
+                  <span>📋</span> Cite DWU24 — Verified Citation Card
                 </h3>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 font-semibold">
-                  Ready for YouTube Shorts, Reels &amp; X • Creator Uses Today: {adminMetrics.magnetMetrics?.creatorKitsUsedToday ?? 0}
-                </p>
+                <button type="button" onClick={() => setCiteModalArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
               </div>
-              <button type="button" onClick={() => setCreatorKitArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
-            </div>
 
-            <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-gray-100">
-              {getLocalizedField(creatorKitArticle, 'title', currentLang)}
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-black text-purple-700 dark:text-purple-300">
-                <span>🎙️ 30-Sec Reels Script (Real Summary Only)</span>
-                {creatorScriptState.loading && <span className="animate-pulse">Generating...</span>}
+              {/* Citation Card Visual */}
+              <div className="rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 border-t-4 border-red-600 space-y-3 shadow-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-black tracking-wider">DWU24</span>
+                    <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Daily World Update 24</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-black">
+                    Truth Score: {cAuth.score}/100
+                  </span>
+                </div>
+                <div className="text-xs font-black text-amber-400">
+                  According to DWU24 • Source: {cSource}
+                </div>
+                <div className="text-base sm:text-lg font-serif font-bold leading-snug text-white">
+                  {cTitle}
+                </div>
+                <div className="pt-2 border-t border-slate-700 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-mono text-blue-400 truncate">{cUrl}</span>
+                  <span className="font-black text-slate-300 shrink-0">© DWU24</span>
+                </div>
               </div>
-              <textarea
-                readOnly
-                rows={4}
-                value={creatorScriptState.text}
-                className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 p-2.5 text-xs text-gray-800 dark:text-gray-200"
-              />
-            </div>
 
-            <div className="grid grid-cols-2 gap-2.5 text-xs font-black">
-              <button
-                type="button"
-                onClick={() => {
-                  const h = getLocalizedField(creatorKitArticle, 'title', currentLang);
-                  navigator.clipboard?.writeText(h).then(() => {
-                    setToastMessage('Copied Headline');
-                    setTimeout(() => setToastMessage(null), 2000);
-                  }).catch(() => {});
-                }}
-                className="px-3 py-2.5 rounded-lg bg-gray-900 dark:bg-gray-800 text-white hover:bg-black cursor-pointer"
-              >
-                📋 Copy Headline
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(creatorScriptState.text).then(() => {
-                    setToastMessage('Copied 30-Sec Reels Script');
-                    setTimeout(() => setToastMessage(null), 2000);
-                  }).catch(() => {});
-                }}
-                className="px-3 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
-              >
-                🎬 Copy Script
-              </button>
-              <button
-                type="button"
-                disabled={creatorThumbDownloading}
-                onClick={() => downloadWatermarkedThumbnail(creatorKitArticle)}
-                className="px-3 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white cursor-pointer"
-              >
-                {creatorThumbDownloading ? '⏳ Building...' : '🖼️ Download Thumbnail'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const tags = buildCreatorHashtags(creatorKitArticle);
-                  navigator.clipboard?.writeText(tags).then(() => {
-                    setToastMessage(`Copied Hashtags: ${tags}`);
-                    setTimeout(() => setToastMessage(null), 2200);
-                  }).catch(() => {});
-                }}
-                className="px-3 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-              >
-                #️⃣ Copy Hashtags
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-black">
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackMagnetEvent('share');
+                    navigator.clipboard?.writeText(citationPlain).then(() => {
+                      setToastMessage('Copied DWU24 Citation');
+                      setTimeout(() => setToastMessage(null), 2200);
+                    }).catch(() => {});
+                  }}
+                  className="flex-1 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  📋 Copy Citation
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadCitationCard(citeModalArticle)}
+                  className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                >
+                  ⬇️ Download PNG Card
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* CREATOR KIT MODAL - CREATOR AUTO-PILOT (VIRAL 2 + MAGNET 4) */}
+      {creatorKitArticle && (() => {
+        const fiveTags = buildCreatorHashtags(creatorKitArticle);
+        const fiveCaptions = buildFiveLangCaptions(creatorKitArticle);
+        const cTitle = getLocalizedField(creatorKitArticle, 'title', currentLang);
+        const cUrl = buildArticlePermalink(creatorKitArticle);
+        const copyAllBundle = [
+          `HEADLINE: ${cTitle}`,
+          `URL: ${cUrl}`,
+          '',
+          `30-SEC SCRIPT:\n${creatorScriptState.text}`,
+          '',
+          `HASHTAGS (5):\n${fiveTags}`,
+          '',
+          `5-LANGUAGE CAPTIONS:\n${fiveCaptions.map(c => `${c.label}: ${c.text}`).join('\n')}`
+        ].join('\n');
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto" onClick={() => setCreatorKitArticle(null)}>
+            <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-gray-900 border border-purple-500/40 p-6 shadow-xl space-y-4 my-6" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
+                <div>
+                  <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
+                    <span>🎬</span> DWU24 Creator Auto-Pilot Kit
+                  </h3>
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400 font-semibold">
+                    30s Script • 5 Hashtags • 3 Thumbnail Styles • 5-Language Captions • Uses Today: {adminMetrics.magnetMetrics?.creatorKitsUsedToday ?? 0}
+                  </p>
+                </div>
+                <button type="button" onClick={() => setCreatorKitArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
+              </div>
+
+              <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-gray-100">
+                {cTitle}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-black text-purple-700 dark:text-purple-300">
+                  <span>🎙️ 30-Sec Script (Real Summary Only)</span>
+                  {creatorScriptState.loading && <span className="animate-pulse">Generating...</span>}
+                </div>
+                <textarea
+                  readOnly
+                  rows={3}
+                  value={creatorScriptState.text}
+                  className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 p-2.5 text-xs text-gray-800 dark:text-gray-200"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-black text-blue-800 dark:text-blue-300 mr-2">#️⃣ 5 Hashtags:</span>
+                  <span className="font-bold text-gray-800 dark:text-gray-200">{fiveTags}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(fiveTags).then(() => {
+                      setToastMessage(`Copied 5 Hashtags: ${fiveTags}`);
+                      setTimeout(() => setToastMessage(null), 2200);
+                    }).catch(() => {});
+                  }}
+                  className="px-2.5 py-1 rounded bg-blue-600 text-white font-black cursor-pointer"
+                >
+                  Copy Tags
+                </button>
+              </div>
+
+              {/* 3 Downloadable Thumbnail Color Variants */}
+              <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-800 space-y-2 text-xs">
+                <div className="font-black text-gray-800 dark:text-gray-200">🎨 Download Thumbnail (3 Color Variants)</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'crimson' as const, label: 'Crimson Red', cls: 'bg-gradient-to-r from-gray-900 to-red-700' },
+                    { id: 'cobalt' as const, label: 'Cobalt Blue', cls: 'bg-gradient-to-r from-slate-900 to-blue-700' },
+                    { id: 'emerald' as const, label: 'Emerald Green', cls: 'bg-gradient-to-r from-emerald-950 to-emerald-600' }
+                  ].map(v => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={creatorThumbDownloading}
+                      onClick={() => { setCreatorThumbVariant(v.id); downloadWatermarkedThumbnail(creatorKitArticle, v.id); }}
+                      className={`${v.cls} text-white font-black py-2 px-2 rounded-lg text-[11px] border-2 ${creatorThumbVariant === v.id ? 'border-amber-400' : 'border-transparent'} cursor-pointer disabled:opacity-60`}
+                    >
+                      ⬇️ {v.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5-Language Captions */}
+              <div className="space-y-1.5 text-xs">
+                <div className="font-black text-gray-800 dark:text-gray-200">🌐 Captions in 5 Languages</div>
+                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                  {fiveCaptions.map(cap => (
+                    <div key={cap.code} className="p-2 rounded border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-black text-red-600 mr-1.5">{cap.label}:</span>
+                        <span className="text-gray-700 dark:text-gray-300 break-words">{cap.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(cap.text).then(() => {
+                            setToastMessage(`Copied ${cap.label} Caption`);
+                            setTimeout(() => setToastMessage(null), 2000);
+                          }).catch(() => {});
+                        }}
+                        className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-800 text-[10px] font-black shrink-0 cursor-pointer"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-black">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(creatorScriptState.text).then(() => {
+                      setToastMessage('Copied 30-Sec Script');
+                      setTimeout(() => setToastMessage(null), 2000);
+                    }).catch(() => {});
+                  }}
+                  className="px-3 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+                >
+                  🎬 Copy Script
+                </button>
+                <button
+                  type="button"
+                  disabled={creatorThumbDownloading}
+                  onClick={() => downloadWatermarkedThumbnail(creatorKitArticle, creatorThumbVariant)}
+                  className="px-3 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white cursor-pointer"
+                >
+                  {creatorThumbDownloading ? '⏳ Building...' : '🖼️ Download Thumb'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(copyAllBundle).then(() => {
+                      setToastMessage('Copied ALL (Script + 5 Tags + 5 Captions)!');
+                      setTimeout(() => setToastMessage(null), 2400);
+                    }).catch(() => {});
+                  }}
+                  className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  🚀 Copy All
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
