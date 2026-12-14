@@ -1109,6 +1109,8 @@ function Dwu24BrandedCard({
   source,
   dateText,
   heightClass = 'h-36',
+  variantGradient,
+  variantBadge,
 }: {
   headline: string;
   category?: string;
@@ -1116,20 +1118,22 @@ function Dwu24BrandedCard({
   source?: string;
   dateText?: string;
   heightClass?: string;
+  variantGradient?: string;
+  variantBadge?: string;
 }) {
   const theme = getCategoryBrandTheme(rawCategory, category);
   const displayDate = dateText || new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   return (
-    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border ${theme.border} bg-gradient-to-br ${theme.gradient} text-white p-3.5 flex flex-col justify-between shrink-0 shadow-xs`}>
+    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border ${theme.border} bg-gradient-to-br ${variantGradient || theme.gradient} text-white p-3.5 flex flex-col justify-between shrink-0 shadow-xs`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="px-2 py-0.5 rounded bg-white text-gray-950 text-[10px] font-black tracking-wider shrink-0 shadow-xs">
             DWU24
           </span>
-          {(category || rawCategory) && (
+          {(variantBadge || category || rawCategory) && (
             <span className={`px-2 py-0.5 rounded ${theme.badgeBg} text-white text-[9px] font-black uppercase tracking-wider truncate flex items-center gap-1`}>
               <span>{theme.icon}</span>
-              <span className="truncate">{category || rawCategory}</span>
+              <span className="truncate">{variantBadge || category || rawCategory}</span>
             </span>
           )}
         </div>
@@ -3246,7 +3250,7 @@ export default function App() {
   const [creatorThumbDownloading, setCreatorThumbDownloading] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
 
-  const openCreatorKit = async (item: any, e?: React.MouseEvent) => {
+  const openCreatorKit = (item: any, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setCreatorKitArticle(item);
     trackMagnetEvent('creator');
@@ -3254,24 +3258,8 @@ export default function App() {
     const cSummary = getLocalizedField(item, 'summary', currentLang);
     const cSource = item?.source || 'Verified Source';
     const cKey = `${currentLang}:${getStableNewsKey(item)}`;
-    const langLabels: Record<string, string> = { mr: 'Marathi', hi: 'Hindi', en: 'English', es: 'Spanish', fr: 'French' };
-    const langFull = langLabels[currentLang] || 'English';
     const offlineScript = buildOfflineCreatorScript(cTitle, cSummary, cSource, currentLang);
-
     setCreatorScriptState({ loading: false, text: offlineScript, key: cKey });
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    try {
-      const prompt = `Write a crisp 30-second vertical video Reels/Shorts voiceover script in ${langFull} using ONLY facts from this verified news summary. Do not invent any fact, stat, or quote. End with "Source: DWU24 (${cSource})".\nHeadline: ${cTitle}\nSummary: ${cSummary}`;
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, language: langFull })
-      });
-      const data = await safeParseJson(res);
-      if (data?.success && typeof data.text === 'string' && data.text.trim().length > 20) {
-        setCreatorScriptState({ loading: false, text: data.text.trim(), key: cKey });
-      }
-    } catch {}
   };
 
   const buildCreatorHashtags = (item: any): string => {
@@ -4751,34 +4739,24 @@ export default function App() {
   const getLocalizedField = (item: any, fieldName: 'title' | 'summary', lang: string): string => {
     if (!item) return '';
     const field = item[fieldName];
-    const enTitleRaw = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
     const enVal = typeof field === 'object' && field !== null
       ? (field.en || Object.values(field)[0] || '')
       : String(field || '');
     if (lang === 'en') return sanitizePlainText(String(enVal || ''), fieldName);
 
-    // Require consistent translation (avoid mixing translated headline with English summary on the same card)
     const stableKey = getStableNewsKey(item);
     const cachedEntry = translatedCards[`${lang}:${stableKey}`];
-    if (
-      cachedEntry &&
-      cachedEntry.title &&
-      cachedEntry.summary &&
-      cachedEntry.title.trim() !== enTitleRaw.trim()
-    ) {
-      return sanitizePlainText(cachedEntry[fieldName] || String(enVal || ''), fieldName);
+    if (cachedEntry && cachedEntry[fieldName] && cachedEntry[fieldName].trim()) {
+      return sanitizePlainText(cachedEntry[fieldName], fieldName);
     }
-    const hasStaticBoth = Boolean(
-      typeof item.title === 'object' &&
-      item.title !== null &&
-      item.title[lang] &&
-      item.title[lang] !== enTitleRaw &&
-      typeof item.summary === 'object' &&
-      item.summary !== null &&
-      item.summary[lang] &&
-      item.summary[lang] !== (item.summary.en || '')
-    );
-    if (hasStaticBoth && typeof field === 'object' && field !== null && field[lang]) {
+    const cachedDetailEntry = translatedDetails[`${lang}:${stableKey}`];
+    if (cachedDetailEntry) {
+      const detailVal = fieldName === 'title' ? cachedDetailEntry.title : cachedDetailEntry.subHeadline;
+      if (detailVal && detailVal.trim()) {
+        return sanitizePlainText(detailVal, fieldName);
+      }
+    }
+    if (typeof field === 'object' && field !== null && typeof field[lang] === 'string' && field[lang].trim()) {
       return sanitizePlainText(field[lang], fieldName);
     }
     return sanitizePlainText(String(enVal || ''), fieldName);
@@ -4852,6 +4830,10 @@ export default function App() {
     }
   };
 
+  // Progressive card windowing (20 news at a time + Load More on scroll)
+  const [visibleCardCount, setVisibleCardCount] = useState<number>(20);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (currentLang === 'en') {
       setTranslationUnavailable(false);
@@ -4860,15 +4842,16 @@ export default function App() {
     }
     setTranslationUnavailable(false);
 
-    // Collect visible items (Ticker + Hero + Grid Cards + Trending + Recently Read)
-    const filteredForLang = newsList.filter(item => {
+    // Collect visible items (Active Pool + Ticker + Hero + Grid Cards + Trending + Recently Read)
+    const activeLangPool = (geoFilteredNews !== null && !showOnlySaved) ? geoFilteredNews : newsList;
+    const filteredForLang = activeLangPool.filter(item => {
       const matchesCountry = matchesCountryItem(item, currentCountry);
       const matchesCat = currentCategory === 'All' || item.category === currentCategory || (currentCategory === 'Local' && item.isLocal);
       return matchesCountry && matchesCat;
     });
     const combinedVisible = [
       ...newsList.slice(0, 12),
-      ...filteredForLang.slice(0, 22),
+      ...filteredForLang.slice(0, visibleCardCount + 12),
       ...recentlyRead.slice(0, 6)
     ];
     const dedupedMap = new Map<string, any>();
@@ -4877,11 +4860,7 @@ export default function App() {
       if (k && !dedupedMap.has(k)) dedupedMap.set(k, item);
     }
     requestCardBatchTranslation(Array.from(dedupedMap.values()), currentLang);
-  }, [currentLang, newsList, currentCategory, currentCountry]);
-
-  // Progressive card windowing (20 news at a time + Load More on scroll)
-  const [visibleCardCount, setVisibleCardCount] = useState<number>(20);
-  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  }, [currentLang, newsList, geoFilteredNews, visibleCardCount, showOnlySaved, currentCategory, currentCountry]);
 
   // Enforce max 1s initial cold-start skeleton shimmer
   useEffect(() => {
@@ -10086,21 +10065,22 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           selectedArticle.summary[currentLang] !== baseEnSummary
         );
 
+        const cachedCardTrans = currentLang !== 'en' ? translatedCards[detailCacheKey] : undefined;
         const detailHasFullTranslation = currentLang === 'en'
           || hasStaticDetailTrans
           || Boolean(translatedDetail?.title && translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0);
 
-        const title = detailHasFullTranslation
-          ? (translatedDetail?.title || (hasStaticDetailTrans ? selectedArticle.title[currentLang] : baseEnTitle))
-          : baseEnTitle;
-        const summary = detailHasFullTranslation
-          ? (hasStaticDetailTrans ? selectedArticle.summary[currentLang] : (translatedDetail?.subHeadline || baseEnSummary))
-          : baseEnSummary;
+        const title = currentLang === 'en'
+          ? baseEnTitle
+          : (translatedDetail?.title || (hasStaticDetailTrans ? selectedArticle.title[currentLang] : '') || cachedCardTrans?.title || baseEnTitle);
+        const summary = currentLang === 'en'
+          ? baseEnSummary
+          : ((hasStaticDetailTrans ? selectedArticle.summary[currentLang] : '') || translatedDetail?.subHeadline || cachedCardTrans?.summary || baseEnSummary);
 
         const rawFirstSentence = summary.split(/[.?!।]\s+/)[0]?.trim();
         const subHeadline = detailHasFullTranslation
-          ? (translatedDetail?.subHeadline || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[currentLang]) || (rawFirstSentence ? `${rawFirstSentence}.` : ''))
-          : (rawFirstSentence ? `${rawFirstSentence}.` : '');
+          ? (translatedDetail?.subHeadline || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[currentLang]) || cachedCardTrans?.summary || (rawFirstSentence ? `${rawFirstSentence}.` : ''))
+          : (cachedCardTrans?.summary || (rawFirstSentence ? `${rawFirstSentence}.` : ''));
 
         const points = extractKeyPoints(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
         const impactData = extractImpactBoxes(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
@@ -10150,11 +10130,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const staticTranslatedStory = hasStaticDetailTrans && selectedArticle.fullStory?.[currentLang]
           ? selectedArticle.fullStory[currentLang].split(/\n\s*\n+/).filter(Boolean)
           : [];
-        const paragraphs = detailHasFullTranslation
-          ? ((translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0)
+        const paragraphs = currentLang === 'en'
+          ? baseParagraphs
+          : ((translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0)
               ? translatedDetail.paragraphs
-              : (staticTranslatedStory.length > 0 ? staticTranslatedStory : baseParagraphs))
-          : baseParagraphs;
+              : (staticTranslatedStory.length > 0
+                  ? staticTranslatedStory
+                  : (cachedCardTrans?.summary ? [cachedCardTrans.summary] : baseParagraphs)));
         const isShortRssDispatch = paragraphs.length <= 3;
 
         // Detect clickable Wikipedia entities (using English text too so entities match reliably)
@@ -12695,6 +12677,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-black">
                 <button
                   type="button"
+                  onClick={() => downloadCitationCard(citeModalArticle)}
+                  className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                >
+                  ⬇️ Download PNG
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     trackMagnetEvent('share');
                     navigator.clipboard?.writeText(citationPlain).then(() => {
@@ -12704,14 +12693,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   }}
                   className="flex-1 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                 >
-                  📋 Copy Citation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => downloadCitationCard(citeModalArticle)}
-                  className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-                >
-                  ⬇️ Download PNG Card
+                  📋 Copy
                 </button>
               </div>
             </div>
@@ -12768,53 +12750,36 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 />
               </div>
 
-              <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="font-black text-blue-800 dark:text-blue-300 mr-2">#️⃣ 5 Hashtags:</span>
-                  <span className="font-bold text-gray-800 dark:text-gray-200">{fiveTags}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(fiveTags).then(() => {
-                      setToastMessage(`Copied 5 Hashtags: ${fiveTags}`);
-                      setTimeout(() => setToastMessage(null), 2200);
-                    }).catch(() => {});
-                  }}
-                  className="px-2.5 py-1 rounded bg-blue-600 text-white font-black cursor-pointer"
-                >
-                  Copy Tags
-                </button>
+              <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs">
+                <span className="font-black text-blue-800 dark:text-blue-300 mr-2">#️⃣ 5 Hashtags:</span>
+                <span className="font-bold text-gray-800 dark:text-gray-200">{fiveTags}</span>
               </div>
 
-              {/* 3 Live Visual + Downloadable Branded DWU24 Thumbnail Color Variants */}
+              {/* 3 Thumbnail Previews using existing Dwu24BrandedCard component */}
               <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-800 space-y-2.5 text-xs">
-                <div className="font-black text-gray-800 dark:text-gray-200">🎨 3 Branded DWU24 Thumbnail Variants (Click to Download PNG)</div>
+                <div className="font-black text-gray-800 dark:text-gray-200">🎨 3 Thumbnail Previews</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
-                    { id: 'crimson' as const, label: 'Crimson Red', cls: 'bg-gradient-to-br from-gray-950 via-red-900 to-red-700' },
-                    { id: 'cobalt' as const, label: 'Cobalt Blue', cls: 'bg-gradient-to-br from-slate-950 via-blue-900 to-blue-600' },
-                    { id: 'emerald' as const, label: 'Emerald Green', cls: 'bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-600' }
+                    { id: 'crimson' as const, label: 'Crimson Red', grad: 'from-gray-950 via-red-900 to-red-700' },
+                    { id: 'cobalt' as const, label: 'Cobalt Blue', grad: 'from-slate-950 via-blue-900 to-blue-600' },
+                    { id: 'emerald' as const, label: 'Emerald Green', grad: 'from-emerald-950 via-emerald-800 to-emerald-600' }
                   ].map(v => (
-                    <button
+                    <div
                       key={v.id}
-                      type="button"
-                      disabled={creatorThumbDownloading}
                       onClick={() => { setCreatorThumbVariant(v.id); downloadWatermarkedThumbnail(creatorKitArticle, v.id); }}
-                      className={`${v.cls} text-left text-white p-2.5 rounded-lg border-2 ${creatorThumbVariant === v.id ? 'border-amber-400 shadow-md' : 'border-transparent'} cursor-pointer disabled:opacity-60 flex flex-col justify-between min-h-[88px] transition-transform hover:scale-[1.01]`}
+                      className={`rounded-md border-2 cursor-pointer transition-transform hover:scale-[1.01] ${creatorThumbVariant === v.id ? 'border-amber-400 shadow-md' : 'border-transparent'}`}
+                      title={`Select ${v.label}`}
                     >
-                      <div className="flex items-center justify-between gap-1 text-[9px] font-black">
-                        <span className="px-1.5 py-0.5 rounded bg-black/50 text-amber-300">DWU24 VERIFIED</span>
-                        <span>⬇️ {v.label}</span>
-                      </div>
-                      <div className="font-serif font-bold text-[11px] leading-tight line-clamp-2 my-1">
-                        {cTitle}
-                      </div>
-                      <div className="flex items-center justify-between text-[9px] opacity-85 font-bold">
-                        <span className="truncate">{creatorKitArticle.source || 'DWU24'}</span>
-                        <span>© DWU24</span>
-                      </div>
-                    </button>
+                      <Dwu24BrandedCard
+                        headline={cTitle}
+                        category={creatorKitArticle.category || 'World'}
+                        rawCategory={creatorKitArticle.category || 'World'}
+                        source={creatorKitArticle.source || ui.verifiedSourceFallback}
+                        heightClass="h-28"
+                        variantGradient={v.grad}
+                        variantBadge={v.label}
+                      />
+                    </div>
                   ))}
                 </div>
               </div>
@@ -12824,48 +12789,26 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <div className="font-black text-gray-800 dark:text-gray-200">🌐 Captions in 5 Languages</div>
                 <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                   {fiveCaptions.map(cap => (
-                    <div key={cap.code} className="p-2 rounded border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="font-black text-red-600 mr-1.5">{cap.label}:</span>
-                        <span className="text-gray-700 dark:text-gray-300 break-words">{cap.text}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(cap.text).then(() => {
-                            setToastMessage(`Copied ${cap.label} Caption`);
-                            setTimeout(() => setToastMessage(null), 2000);
-                          }).catch(() => {});
-                        }}
-                        className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-800 text-[10px] font-black shrink-0 cursor-pointer"
-                      >
-                        Copy
-                      </button>
+                    <div key={cap.code} className="p-2 rounded border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 text-gray-700 dark:text-gray-300 break-words">
+                      <span className="font-black text-red-600 mr-1.5">{cap.label}:</span>
+                      <span>{cap.text}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-black">
+              <div className="grid grid-cols-2 gap-2.5 text-xs font-black">
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText(creatorScriptState.text).then(() => {
-                      setToastMessage('Copied 30-Sec Script');
-                      setTimeout(() => setToastMessage(null), 2000);
+                    navigator.clipboard?.writeText(copyAllBundle).then(() => {
+                      setToastMessage('Copied Creator Kit (Script + 5 Tags + 5 Captions)!');
+                      setTimeout(() => setToastMessage(null), 2400);
                     }).catch(() => {});
                   }}
-                  className="px-3 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+                  className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                 >
-                  🎬 Copy Script
-                </button>
-                <button
-                  type="button"
-                  disabled={creatorThumbDownloading}
-                  onClick={() => downloadWatermarkedThumbnail(creatorKitArticle, creatorThumbVariant)}
-                  className="px-3 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white cursor-pointer"
-                >
-                  {creatorThumbDownloading ? '⏳ Building...' : '🖼️ Download Thumb'}
+                  📋 Copy
                 </button>
                 <button
                   type="button"
@@ -12877,24 +12820,12 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     a.download = `dwu24-creator-kit-${String(creatorKitArticle.id || 'story').replace(/[^a-z0-9_-]/gi, '').slice(0, 24)}.txt`;
                     a.click();
                     URL.revokeObjectURL(dlUrl);
-                    setToastMessage('Downloaded Full Creator Kit (.txt)');
+                    setToastMessage('Downloaded Creator Kit (.txt)');
                     setTimeout(() => setToastMessage(null), 2200);
                   }}
-                  className="px-3 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                  className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
                 >
-                  ⬇️ Download Kit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(copyAllBundle).then(() => {
-                      setToastMessage('Copied ALL (Script + 5 Tags + 5 Captions)!');
-                      setTimeout(() => setToastMessage(null), 2400);
-                    }).catch(() => {});
-                  }}
-                  className="px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                >
-                  🚀 Copy All
+                  ⬇️ Download .txt
                 </button>
               </div>
             </div>
