@@ -164,9 +164,41 @@ async function startServer() {
     return Number.isFinite(ms) ? new Date(ms).toISOString() : fallbackIso;
   };
 
-  app.get('/sitemap.xml', async (_req, res) => {
+  const serverStartedAt = Date.now();
+  const engineCache: {
+    engine: 'LIVE' | 'NEED CHECK';
+    lastUpdate: string | null;
+    newsItems: any[];
+    newsSignature: string;
+    newsCount: number;
+    scoreStatus: string;
+    sitemapStatus: string;
+    rssStatus: string;
+    sitemapXml: string;
+    rssXml: string;
+    sitemapUpdatedAt: number;
+    rssUpdatedAt: number;
+    failCount: number;
+    lastError: string | null;
+  } = {
+    engine: 'LIVE',
+    lastUpdate: null,
+    newsItems: [],
+    newsSignature: '',
+    newsCount: 0,
+    scoreStatus: 'IDLE',
+    sitemapStatus: 'IDLE',
+    rssStatus: 'IDLE',
+    sitemapXml: '',
+    rssXml: '',
+    sitemapUpdatedAt: 0,
+    rssUpdatedAt: 0,
+    failCount: 0,
+    lastError: null,
+  };
+
+  const buildSitemapXml = (items: any[]) => {
     const nowIso = new Date().toISOString();
-    const items = await fetchLiveAiNews(200);
     const staticRoutes = [
       { loc: 'https://dwu24.vercel.app/', changefreq: 'always', priority: '1.0' },
       { loc: 'https://dwu24.vercel.app/about', changefreq: 'weekly', priority: '0.7' },
@@ -189,17 +221,10 @@ async function startServer() {
       (r) => `  <url>\n    <loc>${escapeXml(r.loc)}</loc>\n    <lastmod>${escapeXml(nowIso)}</lastmod>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>`
     );
 
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'public, max-age=120');
-    res.setHeader('X-Robots-Tag', 'all');
-    res.send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...staticUrls, ...newsUrls].join('\n')}\n</urlset>`
-    );
-  });
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...staticUrls, ...newsUrls].join('\n')}\n</urlset>`;
+  };
 
-  app.get('/rss.xml', async (_req, res) => {
-    const items = await fetchLiveAiNews(20);
+  const buildRssXml = (items: any[]) => {
     const nowUtc = new Date().toUTCString();
     const xmlItems = items.slice(0, 20).map((it: any) => {
       const link = it.id
@@ -218,26 +243,177 @@ async function startServer() {
       ].join('\n');
     });
 
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+      '  <channel>',
+      '    <title>DWU24 — Daily World Update 24</title>',
+      '    <link>https://dwu24.vercel.app/</link>',
+      '    <description>Real-time verified global and local news feed from DWU24.</description>',
+      '    <language>en</language>',
+      `    <lastBuildDate>${escapeXml(nowUtc)}</lastBuildDate>`,
+      '    <atom:link href="https://dwu24.vercel.app/rss.xml" rel="self" type="application/rss+xml" />',
+      ...xmlItems,
+      '  </channel>',
+      '</rss>',
+    ].join('\n');
+  };
+
+  const refreshSitemapAndRssCache = async (itemsOverride?: any[]) => {
+    try {
+      const items = Array.isArray(itemsOverride) && itemsOverride.length
+        ? itemsOverride
+        : engineCache.newsItems.length
+          ? engineCache.newsItems
+          : await fetchLiveAiNews(200);
+      if (items.length) {
+        engineCache.newsItems = items;
+        engineCache.newsCount = items.length;
+      }
+      engineCache.sitemapXml = buildSitemapXml(items);
+      engineCache.rssXml = buildRssXml(items);
+      engineCache.sitemapUpdatedAt = Date.now();
+      engineCache.rssUpdatedAt = Date.now();
+      engineCache.sitemapStatus = 'OK';
+      engineCache.rssStatus = 'OK';
+    } catch (err: any) {
+      engineCache.sitemapStatus = 'ERROR';
+      engineCache.rssStatus = 'ERROR';
+      console.error('[DWU24 Cache Refresh Error]', err?.message || err);
+    }
+  };
+
+  let activeWorkerPromise: Promise<void> | null = null;
+  const runEngineWorker = async () => {
+    if (activeWorkerPromise) return activeWorkerPromise;
+    activeWorkerPromise = (async () => {
+      const errors: string[] = [];
+      let fetchedNews: any[] = [];
+      let scoreOk = false;
+      let rssOk = false;
+
+      try {
+        const newsRes = await fetch(`http://127.0.0.1:${PORT}/api/public/news?limit=200`, {
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!newsRes.ok) {
+          errors.push(`/api/public/news HTTP ${newsRes.status}`);
+        } else {
+          const payload = await newsRes.json();
+          const raw = Array.isArray(payload?.data) ? payload.data : [];
+          fetchedNews = raw.slice(0, 200).map((item: any) => ({
+            id: String(item?.id || '').trim(),
+            title: String(item?.title || item?.headline || '').trim(),
+            summary: String(item?.summary || item?.description || '').trim(),
+            source: String(item?.source || item?.publisher || 'DWU24 RSS').trim(),
+            published: String(item?.date || item?.publishedAt || (typeof item?.pubDate === 'number' ? new Date(item.pubDate).toISOString() : item?.pubDate) || '').trim(),
+            category: String(item?.category || 'World').trim(),
+            url: String(item?.link || item?.url || 'https://dwu24.vercel.app/').trim(),
+          })).filter((x: any) => x.title);
+        }
+      } catch (e: any) {
+        errors.push(`/api/public/news: ${e?.message || 'fetch failed'}`);
+      }
+
+      try {
+        const scoreRes = await fetch(`http://127.0.0.1:${PORT}/api/live-score`, {
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!scoreRes.ok) {
+          errors.push(`/api/live-score HTTP ${scoreRes.status}`);
+        } else {
+          await scoreRes.json();
+          scoreOk = true;
+        }
+      } catch (e: any) {
+        errors.push(`/api/live-score: ${e?.message || 'fetch failed'}`);
+      }
+
+      try {
+        const rssRes = await fetch(`http://127.0.0.1:${PORT}/api/rss`, {
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!rssRes.ok) {
+          errors.push(`/api/rss HTTP ${rssRes.status}`);
+        } else {
+          await rssRes.json();
+          rssOk = true;
+        }
+      } catch (e: any) {
+        errors.push(`/api/rss: ${e?.message || 'fetch failed'}`);
+      }
+
+      engineCache.scoreStatus = scoreOk ? 'LIVE' : 'ERROR';
+      engineCache.rssStatus = rssOk ? 'OK' : 'ERROR';
+
+      if (fetchedNews.length > 0) {
+        const sig = fetchedNews.map((it) => `${it.id}:${it.published}`).join('|');
+        if (sig !== engineCache.newsSignature || !engineCache.sitemapXml || !engineCache.rssXml) {
+          engineCache.newsSignature = sig;
+          engineCache.newsItems = fetchedNews;
+          engineCache.newsCount = fetchedNews.length;
+          await refreshSitemapAndRssCache(fetchedNews);
+        }
+      }
+
+      if (errors.length === 0 || (fetchedNews.length > 0 && scoreOk && rssOk)) {
+        engineCache.failCount = 0;
+        engineCache.lastError = null;
+        engineCache.engine = 'LIVE';
+        engineCache.lastUpdate = new Date().toISOString();
+      } else {
+        engineCache.failCount += 1;
+        engineCache.lastError = errors.join('; ');
+        if (engineCache.failCount >= 3) {
+          engineCache.engine = 'NEED CHECK';
+          console.error(`[DWU24 Auto-Pilot] Worker failed ${engineCache.failCount} times: ${engineCache.lastError}`);
+        }
+      }
+    })().finally(() => {
+      activeWorkerPromise = null;
+    });
+    return activeWorkerPromise;
+  };
+
+  app.get('/api/engine-status', async (_req, res) => {
+    if (!engineCache.lastUpdate) {
+      await runEngineWorker();
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      engine: engineCache.engine,
+      lastUpdate: engineCache.lastUpdate,
+      newsCount: engineCache.newsCount,
+      scoreStatus: engineCache.scoreStatus,
+      sitemapStatus: engineCache.sitemapStatus,
+      rssStatus: engineCache.rssStatus,
+      uptime: Math.floor((Date.now() - serverStartedAt) / 1000),
+      failCount: engineCache.failCount,
+      lastError: engineCache.lastError,
+    });
+  });
+
+  app.get('/sitemap.xml', async (_req, res) => {
+    if (!engineCache.sitemapXml || Date.now() - engineCache.sitemapUpdatedAt > 10 * 60 * 1000) {
+      await refreshSitemapAndRssCache();
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    res.setHeader('X-Robots-Tag', 'all');
+    res.send(engineCache.sitemapXml);
+  });
+
+  app.get('/rss.xml', async (_req, res) => {
+    if (!engineCache.rssXml || Date.now() - engineCache.rssUpdatedAt > 10 * 60 * 1000) {
+      await refreshSitemapAndRssCache();
+    }
     res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'public, max-age=120');
     res.setHeader('X-Robots-Tag', 'all');
-    res.send(
-      [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
-        '  <channel>',
-        '    <title>DWU24 — Daily World Update 24</title>',
-        '    <link>https://dwu24.vercel.app/</link>',
-        '    <description>Real-time verified global and local news feed from DWU24.</description>',
-        '    <language>en</language>',
-        `    <lastBuildDate>${escapeXml(nowUtc)}</lastBuildDate>`,
-        '    <atom:link href="https://dwu24.vercel.app/rss.xml" rel="self" type="application/rss+xml" />',
-        ...xmlItems,
-        '  </channel>',
-        '</rss>',
-      ].join('\n')
-    );
+    res.send(engineCache.rssXml);
   });
 
   app.get('/robots.txt', (_req, res) => {
@@ -286,6 +462,262 @@ async function startServer() {
   app.use(express.static(publicDir, { maxAge: '1d' }));
 
   // Mount Unified DWU24 Backend: /api/public/*, /sitemap.xml, /robots.txt, /api/ai/*, /api/rss, /api/engine/*
+  const dwuOriginals: any[] = [];
+
+  app.get('/api/originals', (_req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({
+      success: true,
+      provider: 'DAILY WORLD UPDATE 24 (DWU24)',
+      count: dwuOriginals.length,
+      originals: dwuOriginals,
+    });
+  });
+
+  app.post('/api/originals', (req, res) => {
+    const body = req.body || {};
+    const title = String(body?.title?.en || body?.title || '').trim();
+    const summary = String(body?.summary?.en || body?.summary || '').trim();
+    const fullText = String(body?.fullStory?.en || body?.body || '').trim();
+    const words = fullText ? fullText.split(/\s+/).filter(Boolean).length : 0;
+    if (!title || !summary || words < 300) {
+      return res.status(400).json({
+        success: false,
+        error: 'Title, summary, and full body (minimum 300 words) are required.',
+      });
+    }
+    const id = String(body?.id || '').startsWith('dwu24-original-')
+      ? String(body.id)
+      : `dwu24-original-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'story'}`;
+    const entry = {
+      ...body,
+      id,
+      isOriginal: true,
+      pubDate: Number(body?.pubDate || Date.now()),
+    };
+    const existingIdx = dwuOriginals.findIndex((x) => x.id === id);
+    if (existingIdx >= 0) dwuOriginals[existingIdx] = entry;
+    else dwuOriginals.unshift(entry);
+    res.status(201).json({ success: true, item: entry, count: dwuOriginals.length });
+  });
+
+  app.get('/api/claims/:id', async (req, res) => {
+    const claimId = String(req.params.id || '').trim();
+    const match = claimId.match(/^DWU24-CLAIM-(.+)-(\d+)$/i);
+    if (!match) {
+      return res.status(400).json({
+        success: false,
+        claimId,
+        claimText: 'Not in Source',
+        source: 'Not in Source',
+        date: 'Not in Source',
+        status: 'Under Review',
+        newsUrl: 'https://dwu24.vercel.app/',
+        cite: 'According to DWU24 (https://dwu24.vercel.app)',
+      });
+    }
+
+    const newsId = match[1];
+    const idx = Math.max(1, Number(match[2] || 1));
+    let article: any = dwuOriginals.find((o) => String(o.id) === newsId) || null;
+
+    if (!article) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${PORT}/api/public/news?id=${encodeURIComponent(newsId)}&limit=100`, {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (r.ok) {
+          const payload = await r.json();
+          const list = Array.isArray(payload?.data) ? payload.data : [];
+          article = payload?.item || list.find((it: any) => String(it?.id) === newsId) || null;
+        }
+      } catch {}
+    }
+
+    if (!article) {
+      return res.status(404).json({
+        success: false,
+        claimId,
+        claimText: 'Not in Source',
+        source: 'Not in Source',
+        date: 'Not in Source',
+        status: 'Under Review',
+        newsUrl: `https://dwu24.vercel.app/news/${encodeURIComponent(newsId)}`,
+        cite: 'According to DWU24 (https://dwu24.vercel.app)',
+      });
+    }
+
+    const rawSummary = String(article?.summary?.en || article?.summary || '').trim();
+    const rawStory = String(article?.fullStory?.en || '').trim();
+    const sentences = `${rawSummary} ${rawStory}`
+      .split(/(?<=[.!?।])\s+|\n+/)
+      .map((s) => s.replace(/\s+/g, ' ').trim())
+      .filter((s) => s.length >= 12);
+    const uniqueSentences: string[] = [];
+    for (const s of sentences) {
+      if (!uniqueSentences.includes(s)) uniqueSentences.push(s);
+      if (uniqueSentences.length >= 5) break;
+    }
+
+    const claimText = uniqueSentences[idx - 1] || 'Not in Source';
+    const srcName = String(article?.source || '').trim() || 'Not in Source';
+    const rawSrcUrl = String(article?.url || article?.link || '').trim();
+    const sourceUrl = rawSrcUrl && rawSrcUrl !== '#' ? rawSrcUrl : 'Not in Source';
+    const rawDate = article?.date || article?.pubDate;
+    const dateStr = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : 'Not in Source';
+    const score = Number(article?.sourceScore || (article?.isOriginal ? 96 : 75));
+    const factStatus = String(article?.factCheck?.status || '');
+    const status =
+      factStatus === 'False'
+        ? 'Corrected'
+        : claimText === 'Not in Source' || sourceUrl === 'Not in Source' || score < 70
+          ? 'Under Review'
+          : 'Verified';
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    res.json({
+      success: true,
+      claimId: `DWU24-CLAIM-${newsId}-${idx}`,
+      claimText,
+      source: srcName,
+      sourceUrl,
+      date: dateStr,
+      status,
+      newsId,
+      newsHeadline: String(article?.title?.en || article?.headline || ''),
+      newsUrl: `https://dwu24.vercel.app/news/${encodeURIComponent(newsId)}`,
+      cite: 'According to DWU24 (https://dwu24.vercel.app)',
+    });
+  });
+
+  app.get('/api/coverage/:newsId', async (req, res) => {
+    const newsId = String(req.params.newsId || '').trim();
+    let pool: any[] = [...dwuOriginals];
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/api/public/news?limit=200`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (r.ok) {
+        const payload = await r.json();
+        const list = Array.isArray(payload?.data) ? payload.data : [];
+        pool = [...pool, ...list];
+      }
+    } catch {}
+
+    const target = pool.find((it: any) => String(it?.id) === newsId) || null;
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        newsId,
+        sources: [],
+        agree: ['Not in Source'],
+        differ: ['Not in Source'],
+        missing: ['Not in Source'],
+        cite: 'According to DWU24 (https://dwu24.vercel.app)',
+      });
+    }
+
+    const stopWords = new Set([
+      'that', 'this', 'with', 'from', 'after', 'amid', 'over', 'into', 'says', 'said',
+      'news', 'report', 'live', 'today', 'latest', 'update', 'more', 'have', 'been',
+      'will', 'about', 'what', 'when', 'where', 'which', 'their', 'there', 'here',
+      'india', 'world', 'hindu', 'times', 'ndtv', 'reuters', 'the', 'and', 'for'
+    ]);
+    const getWords = (txt: string) =>
+      String(txt || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !stopWords.has(w));
+
+    const targetTitle = String(target?.title?.en || target?.headline || '');
+    const targetWords = Array.from(new Set(getWords(targetTitle)));
+    const targetWordSet = new Set(targetWords);
+
+    const matched: any[] = [target];
+    const seenSources = new Set<string>([String(target?.source || 'DWU24').toLowerCase()]);
+
+    for (const cand of pool) {
+      if (matched.length >= 3) break;
+      if (String(cand?.id) === newsId) continue;
+      const candSrc = String(cand?.source || 'Verified Source').trim();
+      if (seenSources.has(candSrc.toLowerCase())) continue;
+      const candWords = getWords(String(cand?.title?.en || cand?.headline || ''));
+      const overlap = candWords.filter((w) => targetWordSet.has(w));
+      if (overlap.length >= 2 || (targetWords.length > 0 && overlap.length / targetWords.length >= 0.4)) {
+        seenSources.add(candSrc.toLowerCase());
+        matched.push(cand);
+      }
+    }
+
+    const sources = matched.map((it: any) => ({
+      id: String(it?.id || ''),
+      source: String(it?.source || 'Not in Source').trim() || 'Not in Source',
+      headline: String(it?.title?.en || it?.headline || 'Not in Source').trim(),
+      date: it?.date || it?.pubDate ? new Date(it.date || it.pubDate).toISOString().slice(0, 10) : 'Not in Source',
+      summary: String(it?.summary?.en || it?.summary || '').trim(),
+      url: String(it?.url || it?.link || 'Not in Source'),
+    }));
+
+    let agree: string[] = ['Not in Source'];
+    let differ: string[] = ['Not in Source'];
+    const missing: string[] = [];
+
+    if (sources.length >= 2) {
+      const sumWordSets = sources.map((s) => new Set(getWords(`${s.headline} ${s.summary}`)));
+      const common = Array.from(sumWordSets[0]).filter((w) => sumWordSets.slice(1).every((st) => st.has(w)));
+      agree = common.length > 0 ? [`Shared reporting terms: ${common.slice(0, 8).join(', ')}`] : ['Not in Source'];
+
+      const numSets = sources.map((s) => {
+        const nums = `${s.headline} ${s.summary}`.match(/\b\d+(?:[.,]\d+)?%?\b/g) || [];
+        return { source: s.source, nums: Array.from(new Set(nums)) };
+      });
+      const allNums = new Set(numSets.flatMap((n) => n.nums));
+      const diffEntries: string[] = [];
+      allNums.forEach((num) => {
+        const presentIn = numSets.filter((n) => n.nums.includes(num)).map((n) => n.source);
+        if (presentIn.length < sources.length) {
+          diffEntries.push(`${presentIn.join(', ')} cites "${num}"`);
+        }
+      });
+      if (diffEntries.length === 0) {
+        const uniqBySource = sources.map((s, idx) => {
+          const others = new Set(sumWordSets.filter((_, j) => j !== idx).flatMap((st) => Array.from(st)));
+          const uniq = Array.from(sumWordSets[idx]).filter((w) => !others.has(w)).slice(0, 4);
+          return uniq.length ? `${s.source}: ${uniq.join(', ')}` : '';
+        }).filter(Boolean);
+        differ = uniqBySource.length ? uniqBySource : ['Not in Source'];
+      } else {
+        differ = diffEntries.slice(0, 4);
+      }
+    }
+
+    const joinedSummaries = sources.map((s) => s.summary).join(' ');
+    const hasDateInSummary = /\b(\d{4}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|yesterday)\b/i.test(joinedSummaries);
+    const hasPlaceInSummary = /\b(in|at|from)\s+[A-Z][a-z]{2,}\b/.test(joinedSummaries);
+    if (!hasDateInSummary) missing.push('Exact event date/time in summary: Not in Source');
+    if (!hasPlaceInSummary) missing.push('Specific place in summary: Not in Source');
+    if (missing.length === 0) missing.push('Not in Source');
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    res.json({
+      success: true,
+      newsId,
+      sources,
+      agree,
+      differ,
+      missing,
+      note: sources.length <= 1 ? 'Only 1 source found - DWU24 is tracking more sources.' : undefined,
+      cite: 'According to DWU24 (https://dwu24.vercel.app)',
+    });
+  });
+
   app.use('/api', (_req, res, next) => {
     res.setHeader(
       'Link',
@@ -293,6 +725,198 @@ async function startServer() {
     );
     next();
   });
+
+  // Self-Healing API Layer: Auto-Retry (2 retries -> cached:true fallback), 3-fail circuit guard, real /api/health
+  const publicNewsCache = new Map<string, any>();
+  let lastGoodPublicNewsPayload: any = null;
+  let lastGoodLiveScorePayload: any = null;
+  let lastGoodRssPayload: any = null;
+  const apiFailStreaks = { news: 0, score: 0, rss: 0 };
+
+  app.get('/api/public/news', async (req, res, next) => {
+    if (req.headers['x-dwu-bypass-cache'] === '1') {
+      const origJson = res.json.bind(res);
+      res.json = ((body: any) => {
+        if (res.statusCode < 400 && body && ((Array.isArray(body.data) && body.data.length > 0) || body.item)) {
+          publicNewsCache.set(req.originalUrl, body);
+          if (Array.isArray(body.data) && body.data.length > 0) {
+            lastGoodPublicNewsPayload = body;
+          }
+        }
+        return origJson(body);
+      }) as any;
+      return next();
+    }
+
+    let lastErr: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${PORT}${req.originalUrl}`, {
+          headers: { 'x-dwu-bypass-cache': '1' },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (r.ok) {
+          const payload = await r.json();
+          if (payload && ((Array.isArray(payload.data) && payload.data.length > 0) || payload.item)) {
+            apiFailStreaks.news = 0;
+            publicNewsCache.set(req.originalUrl, payload);
+            if (Array.isArray(payload.data) && payload.data.length > 0) {
+              lastGoodPublicNewsPayload = payload;
+            }
+            return res.json(payload);
+          }
+          lastErr = 'Empty public news payload';
+        } else {
+          lastErr = `HTTP ${r.status}`;
+        }
+      } catch (err: any) {
+        lastErr = err?.message || 'Fetch error';
+      }
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+
+    apiFailStreaks.news += 1;
+    if (apiFailStreaks.news >= 3) {
+      console.error(`[DWU24 Self-Healing] /api/public/news failed ${apiFailStreaks.news} times (${lastErr}); serving cached fallback`);
+    }
+    const fallback =
+      publicNewsCache.get(req.originalUrl) ||
+      lastGoodPublicNewsPayload ||
+      (engineCache.newsItems.length > 0
+        ? { success: true, data: engineCache.newsItems, count: engineCache.newsItems.length }
+        : { success: true, data: [], count: 0 });
+    return res.status(200).json({
+      ...fallback,
+      success: true,
+      cached: true,
+    });
+  });
+
+  app.get('/api/live-score', async (req, res, next) => {
+    if (req.headers['x-dwu-bypass-cache'] === '1') {
+      const origJson = res.json.bind(res);
+      res.json = ((body: any) => {
+        if (res.statusCode < 400 && body && typeof body === 'object') {
+          lastGoodLiveScorePayload = body;
+        }
+        return origJson(body);
+      }) as any;
+      return next();
+    }
+
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}${req.originalUrl}`, {
+        headers: { 'x-dwu-bypass-cache': '1' },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (r.ok) {
+        const payload = await r.json();
+        apiFailStreaks.score = 0;
+        lastGoodLiveScorePayload = payload;
+        return res.json(payload);
+      }
+      throw new Error(`HTTP ${r.status}`);
+    } catch (err: any) {
+      apiFailStreaks.score += 1;
+      if (apiFailStreaks.score >= 3) {
+        console.error(`[DWU24 Self-Healing] /api/live-score failed ${apiFailStreaks.score} times (${err?.message}); serving fallback cache`);
+      }
+      const fallback = lastGoodLiveScorePayload || { matches: [], sports: [], status: 'CACHED' };
+      return res.status(200).json({ ...fallback, cached: true });
+    }
+  });
+
+  app.get('/api/rss', async (req, res, next) => {
+    if (req.headers['x-dwu-bypass-cache'] === '1') {
+      const origJson = res.json.bind(res);
+      res.json = ((body: any) => {
+        if (res.statusCode < 400 && body && Array.isArray(body.news) && body.news.length > 0) {
+          lastGoodRssPayload = body;
+        }
+        return origJson(body);
+      }) as any;
+      return next();
+    }
+
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}${req.originalUrl}`, {
+        headers: { 'x-dwu-bypass-cache': '1' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        const payload = await r.json();
+        if (payload && Array.isArray(payload.news) && payload.news.length > 0) {
+          apiFailStreaks.rss = 0;
+          lastGoodRssPayload = payload;
+          return res.json(payload);
+        }
+      }
+      throw new Error(`HTTP ${r.status}`);
+    } catch (err: any) {
+      apiFailStreaks.rss += 1;
+      if (apiFailStreaks.rss >= 3) {
+        console.error(`[DWU24 Self-Healing] /api/rss failed ${apiFailStreaks.rss} times (${err?.message}); serving fallback cache`);
+      }
+      const fallback = lastGoodRssPayload || { news: [], total: 0, showingCached: true };
+      return res.status(200).json({ ...fallback, cached: true, showingCached: true });
+    }
+  });
+
+  app.get('/api/health', async (req, res, next) => {
+    if (req.headers['x-dwu-raw-health'] === '1') {
+      return next();
+    }
+
+    let rawHealth: any = null;
+    let newsOk = false;
+    let scoreOk = false;
+
+    await Promise.all([
+      (async () => {
+        try {
+          const r = await fetch(`http://127.0.0.1:${PORT}/api/health`, {
+            headers: { 'x-dwu-raw-health': '1' },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (r.ok) rawHealth = await r.json();
+        } catch {}
+      })(),
+      (async () => {
+        try {
+          const r = await fetch(`http://127.0.0.1:${PORT}/api/public/news?limit=1`, {
+            headers: { 'x-dwu-bypass-cache': '1' },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (r.ok) {
+            const j = await r.json();
+            newsOk = Boolean(j && Array.isArray(j.data));
+          }
+        } catch {}
+      })(),
+      (async () => {
+        try {
+          const r = await fetch(`http://127.0.0.1:${PORT}/api/live-score`, {
+            headers: { 'x-dwu-bypass-cache': '1' },
+            signal: AbortSignal.timeout(5000),
+          });
+          scoreOk = r.ok;
+        } catch {}
+      })(),
+    ]);
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ...(rawHealth && typeof rawHealth === 'object' ? rawHealth : {}),
+      status: 'OK',
+      newsApi: newsOk ? 'OK' : 'FAIL',
+      scoreApi: scoreOk ? 'OK' : 'FAIL',
+      time: new Date().toISOString(),
+    });
+  });
+
   mountDwuApi(app);
 
   // Start 24/7 Background Engine + 30s Live Score Engine
@@ -377,12 +1001,20 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`DWU24 Full-Stack server running on http://localhost:${PORT}`);
-    // 24/7 Always-Live Keep-Alive Ping every 5 minutes
+    setTimeout(() => {
+      runEngineWorker().catch(() => {});
+    }, 4000);
+    // 24/7 Always-Live Keep-Alive + Hidden Auto-Pilot Worker every 5 minutes
     setInterval(async () => {
       try {
         await fetch(`http://127.0.0.1:${PORT}/api/health`);
       } catch {}
+      await runEngineWorker();
     }, 5 * 60 * 1000);
+    // Auto-refresh sitemap.xml + rss.xml cache every 10 minutes
+    setInterval(async () => {
+      await refreshSitemapAndRssCache();
+    }, 10 * 60 * 1000);
   });
 }
 

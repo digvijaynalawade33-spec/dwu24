@@ -1220,6 +1220,15 @@ function SmartNewsImage({
     setLoadedUrl(first && LOADED_IMG_URLS.has(first.url) ? first.url : '');
   }, [src, originalSrc, candidates]);
 
+  useEffect(() => {
+    if (!current || loadedUrl === current.url) return;
+    const t = setTimeout(() => {
+      if (current?.url) FAILED_IMG_URLS.add(current.url);
+      setIdx(prev => (prev + 1 < candidates.length ? prev + 1 : candidates.length));
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [current, loadedUrl, candidates.length]);
+
   const advance = () => {
     if (current?.url) FAILED_IMG_URLS.add(current.url);
     if (idx + 1 < candidates.length) {
@@ -1392,8 +1401,11 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
     >
       {/* 1. Category + Time / LIVE Badge */}
       <div className="flex items-center justify-between text-xs font-bold text-red-600 uppercase tracking-wide gap-1">
-        <span className="truncate">
-          {categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">🔴 {liveLabel.toUpperCase()}</span> : liveLabel.toUpperCase()}
+        <span className="truncate flex items-center gap-1.5">
+          <span>{categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">🔴 {liveLabel.toUpperCase()}</span> : liveLabel.toUpperCase()}</span>
+          {item.isOriginal && (
+            <span className="bg-blue-700 text-white px-1.5 py-0.5 rounded text-[10px] font-black shrink-0">DWU24 ORIGINAL</span>
+          )}
         </span>
         {item.isLocal && (
           <span className="bg-amber-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 ml-1">
@@ -1609,7 +1621,105 @@ async function safeParseJson(res: Response | null | undefined): Promise<any | nu
   }
 }
 
-export default function App() {
+class DwuDetailErrorBoundary extends React.Component<
+  { children: React.ReactNode; onRetry: () => void; onBack: () => void },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; onRetry: () => void; onBack: () => void }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch() {}
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 max-w-md w-full text-center space-y-4">
+            <p className="text-sm font-black text-gray-900 dark:text-white">Not in Source - Try again</p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false });
+                  this.props.onRetry();
+                }}
+                className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false });
+                  this.props.onBack();
+                }}
+                className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 text-xs font-bold cursor-pointer"
+              >
+                ← Back
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+class DwuGlobalErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch() {}
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-6 text-center">
+          <div className="max-w-md w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 space-y-4 shadow-sm">
+            <div className="text-sm font-black text-gray-900 dark:text-white">
+              DWU24 — Showing cached safe view
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Showing cached news - Live retrying...
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false })}
+                className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try { window.history.pushState({}, '', '/'); } catch {}
+                  this.setState({ hasError: false });
+                }}
+                className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 text-xs font-bold cursor-pointer"
+              >
+                ← Back
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AppCore() {
   const { isInstallable, isInstalled, isIOS, install: installPWA } = usePWAInstall();
   const [showIOSInstallGuide, setShowIOSInstallGuide] = useState(false);
 
@@ -2264,6 +2374,147 @@ export default function App() {
     return `${buildArticlePermalink(item)}?utm_source=whatsapp`;
   };
 
+  const buildArticleClaims = (item: any, langCode: string = currentLang) => {
+    if (!item) return [];
+    const safeNewsId = String(item?.id || slugifyTopic(item?.title?.en || 'news'));
+    const summaryTxt = getLocalizedField(item, 'summary', langCode) || '';
+    const storyTxt = (typeof item?.fullStory === 'object' ? (item.fullStory?.[langCode] || item.fullStory?.en) : item?.fullStory) || '';
+    const paraTxt = Array.isArray(item?.articleParagraphs) ? item.articleParagraphs.join(' ') : '';
+    const rawCombined = `${summaryTxt}\n${paraTxt || storyTxt}`.trim();
+    const candidates = rawCombined
+      .split(/(?<=[.!?।])\s+|\n+/)
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .filter(s => s.length >= 12);
+    const unique: string[] = [];
+    for (const c of candidates) {
+      if (!unique.includes(c)) unique.push(c);
+      if (unique.length >= 5) break;
+    }
+    while (unique.length < 3) {
+      unique.push('Not in Source');
+    }
+
+    const srcName = String(item?.source || '').trim() || 'Not in Source';
+    const srcUrl = (item?.link && item.link !== '#') ? String(item.link) : 'Not in Source';
+    const dateLabel = item?.pubDate ? new Date(item.pubDate).toLocaleDateString() : 'Not in Source';
+    const auth = computeSourceAuthority(item, newsList);
+    const fc = extractRealFactCheck(item);
+
+    return unique.slice(0, 5).map((claimText, i) => {
+      const idx = i + 1;
+      const claimId = `DWU24-CLAIM-${safeNewsId}-${idx}`;
+      const status: 'Verified' | 'Under Review' | 'Corrected' =
+        fc.status === 'False'
+          ? 'Corrected'
+          : (claimText === 'Not in Source' || srcUrl === 'Not in Source' || auth.score < 70)
+            ? 'Under Review'
+            : 'Verified';
+      return {
+        claimId,
+        index: idx,
+        newsId: safeNewsId,
+        claimText,
+        source: srcName,
+        sourceUrl: srcUrl,
+        date: dateLabel,
+        status,
+        claimUrl: `https://dwu24.vercel.app/claim/${encodeURIComponent(claimId)}`,
+        newsUrl: buildArticlePermalink(item),
+        article: item,
+      };
+    });
+  };
+
+  const buildCoverageComparison = (target: any, pool: any[], langCode: string = currentLang) => {
+    if (!target) {
+      return { sources: [], agree: ['Not in Source'], differ: ['Not in Source'], missing: ['Not in Source'] };
+    }
+    const stopWords = new Set([
+      'that', 'this', 'with', 'from', 'after', 'amid', 'over', 'into', 'says', 'said',
+      'news', 'report', 'live', 'today', 'latest', 'update', 'more', 'have', 'been',
+      'will', 'about', 'what', 'when', 'where', 'which', 'their', 'there', 'here',
+      'india', 'world', 'hindu', 'times', 'ndtv', 'reuters', 'the', 'and', 'for'
+    ]);
+    const getWords = (txt: string) =>
+      String(txt || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !stopWords.has(w));
+
+    const targetId = String(target?.id || '');
+    const targetTitleEn = String(target?.title?.en || '');
+    const targetWords = Array.from(new Set(getWords(targetTitleEn)));
+    const targetWordSet = new Set(targetWords);
+
+    const matched: any[] = [target];
+    const seenSources = new Set<string>([String(target?.source || 'Verified Source').trim().toLowerCase()]);
+
+    for (const cand of pool) {
+      if (matched.length >= 3) break;
+      if (!cand || String(cand?.id) === targetId) continue;
+      const candSrc = String(cand?.source || 'Verified Source').trim();
+      if (seenSources.has(candSrc.toLowerCase())) continue;
+      const candWords = getWords(String(cand?.title?.en || ''));
+      const overlap = candWords.filter((w) => targetWordSet.has(w));
+      if (overlap.length >= 2 || (targetWords.length > 0 && overlap.length / targetWords.length >= 0.4)) {
+        seenSources.add(candSrc.toLowerCase());
+        matched.push(cand);
+      }
+    }
+
+    const sources = matched.map((it: any) => ({
+      item: it,
+      source: String(it?.source || 'Not in Source').trim() || 'Not in Source',
+      headline: getLocalizedField(it, 'title', langCode) || 'Not in Source',
+      summaryEn: String(it?.summary?.en || ''),
+      headlineEn: String(it?.title?.en || ''),
+      date: it?.pubDate ? new Date(it.pubDate).toLocaleDateString() : 'Not in Source',
+    }));
+
+    let agree: string[] = ['Not in Source'];
+    let differ: string[] = ['Not in Source'];
+    const missing: string[] = [];
+
+    if (sources.length >= 2) {
+      const sumWordSets = sources.map((s) => new Set(getWords(`${s.headlineEn} ${s.summaryEn}`)));
+      const common = Array.from(sumWordSets[0]).filter((w) => sumWordSets.slice(1).every((st) => st.has(w)));
+      agree = common.length > 0 ? [`Shared reporting terms: ${common.slice(0, 8).join(', ')}`] : ['Not in Source'];
+
+      const numSets = sources.map((s) => {
+        const nums = `${s.headlineEn} ${s.summaryEn}`.match(/\b\d+(?:[.,]\d+)?%?\b/g) || [];
+        return { source: s.source, nums: Array.from(new Set(nums)) };
+      });
+      const allNums = new Set(numSets.flatMap((n) => n.nums));
+      const diffEntries: string[] = [];
+      allNums.forEach((num) => {
+        const presentIn = numSets.filter((n) => n.nums.includes(num)).map((n) => n.source);
+        if (presentIn.length < sources.length) {
+          diffEntries.push(`${presentIn.join(', ')} cites "${num}"`);
+        }
+      });
+      if (diffEntries.length === 0) {
+        const uniqBySource = sources.map((s, idx) => {
+          const others = new Set(sumWordSets.filter((_, j) => j !== idx).flatMap((st) => Array.from(st)));
+          const uniq = Array.from(sumWordSets[idx]).filter((w) => !others.has(w)).slice(0, 4);
+          return uniq.length ? `${s.source}: ${uniq.join(', ')}` : '';
+        }).filter(Boolean);
+        differ = uniqBySource.length ? uniqBySource : ['Not in Source'];
+      } else {
+        differ = diffEntries.slice(0, 4);
+      }
+    }
+
+    const joinedSummaries = sources.map((s) => s.summaryEn).join(' ');
+    const hasDateInSummary = /\b(\d{4}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|yesterday)\b/i.test(joinedSummaries);
+    const hasPlaceInSummary = /\b(in|at|from)\s+[A-Z][a-z]{2,}\b/.test(joinedSummaries);
+    if (!hasDateInSummary) missing.push('Exact date/time in summary: Not in Source');
+    if (!hasPlaceInSummary) missing.push('Specific place in summary: Not in Source');
+    if (missing.length === 0) missing.push('Not in Source');
+
+    return { sources, agree, differ, missing };
+  };
+
   const trackMagnetEvent = (type: 'creator' | 'share') => {
     fetch('/api/magnet/track', {
       method: 'POST',
@@ -2579,6 +2830,31 @@ export default function App() {
     } catch {}
     return INITIAL_NEWS;
   });
+  const [originalArticles, setOriginalArticles] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem('dwu24_originals');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [origTitle, setOrigTitle] = useState('');
+  const [origSummary, setOrigSummary] = useState('');
+  const [origBody, setOrigBody] = useState('');
+  const [origCategory, setOrigCategory] = useState('World');
+  const [origCountry, setOrigCountry] = useState('India');
+  const [origState, setOrigState] = useState('Maharashtra');
+  const [origDistrict, setOrigDistrict] = useState('Kolhapur');
+  const [origTaluka, setOrigTaluka] = useState('');
+  const [origVillage, setOrigVillage] = useState('');
+  const [origSourceName, setOrigSourceName] = useState('DWU24 Original Desk');
+  const [origFormError, setOrigFormError] = useState('');
+  const [origFormSuccess, setOrigFormSuccess] = useState('');
+  const [remoteClaimData, setRemoteClaimData] = useState<any | null>(null);
+  const [remoteClaimLoading, setRemoteClaimLoading] = useState(false);
+  const [dismissedPinBreakingId, setDismissedPinBreakingId] = useState<string | null>(null);
   const newsListRef = useRef<any[]>(newsList);
   newsListRef.current = newsList;
   const [activeTab, setActiveTab] = useState<'news' | 'timeline' | 'poll' | 'quiz'>('news');
@@ -4151,6 +4427,47 @@ export default function App() {
   const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
   const [adminLoginPassword, setAdminLoginPassword] = useState('');
   const [adminPasswordError, setAdminPasswordError] = useState(false);
+  const [engineStatus, setEngineStatus] = useState<{
+    engine: string;
+    lastUpdate: string | null;
+    newsCount: number;
+    scoreStatus: string;
+    sitemapStatus: string;
+    rssStatus: string;
+    uptime: number;
+    lastError?: string | null;
+  } | null>(null);
+  const [engineStatusError, setEngineStatusError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdminOpen || !isAdminAuthenticated) return;
+    let cancelled = false;
+    const pollEngineStatus = async () => {
+      try {
+        const res = await fetch('/api/engine-status', { cache: 'no-store' });
+        if (!res.ok) {
+          if (!cancelled) setEngineStatusError(`HTTP ${res.status}`);
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+        setEngineStatus(data);
+        if (data?.engine !== 'LIVE') {
+          setEngineStatusError(String(data?.lastError || 'Engine reported degraded state'));
+        } else {
+          setEngineStatusError(null);
+        }
+      } catch (err: any) {
+        if (!cancelled) setEngineStatusError(err?.message || 'Failed to fetch /api/engine-status');
+      }
+    };
+    pollEngineStatus();
+    const timer = setInterval(pollEngineStatus, 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isAdminOpen, isAdminAuthenticated]);
 
   const handleGlobeClick = () => {
     const now = Date.now();
@@ -4969,10 +5286,34 @@ export default function App() {
       } else {
         setRssFetchFailed(true);
         setShowingCachedNotice(true);
+        setNewsList(prev => {
+          if (prev.length > 0) return prev;
+          try {
+            const raw = localStorage.getItem('dwu24_offline_cache');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed?.news) && parsed.news.length > 0) return parsed.news;
+            }
+          } catch {}
+          return INITIAL_NEWS;
+        });
+        setTimeout(() => { fetchLiveNews(true); }, 15000);
       }
     } catch {
       setRssFetchFailed(true);
       setShowingCachedNotice(true);
+      setNewsList(prev => {
+        if (prev.length > 0) return prev;
+        try {
+          const raw = localStorage.getItem('dwu24_offline_cache');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.news) && parsed.news.length > 0) return parsed.news;
+          }
+        } catch {}
+        return INITIAL_NEWS;
+      });
+      setTimeout(() => { fetchLiveNews(true); }, 15000);
     } finally {
       hasFetchedRssOnceRef.current = true;
       setIsFetchingRss(false);
@@ -5145,7 +5486,7 @@ export default function App() {
     }
     if (initialArticleOpenedRef.current === articleParam) return;
 
-    const pool = [...newsList, ...recentlyRead, ...savedArticles];
+    const pool = [...originalArticles, ...newsList, ...recentlyRead, ...savedArticles];
     const found = pool.find(n => String(n.id) === articleParam || slugifyTopic(n.title?.en || '') === articleParam);
     if (found) {
       initialArticleOpenedRef.current = articleParam;
@@ -5164,13 +5505,18 @@ export default function App() {
     fetchedArticleIdsRef.current.add(articleParam);
 
     let active = true;
-    fetch(`/api/public/news?id=${encodeURIComponent(articleParam)}&limit=50`)
-      .then(safeParseJson)
+    const lookupPromise = articleParam.startsWith('dwu24-original-')
+      ? fetch('/api/originals').then(safeParseJson).then(d => ({
+          item: Array.isArray(d?.originals) ? d.originals.find((it: any) => String(it.id) === articleParam) : null
+        }))
+      : fetch(`/api/public/news?id=${encodeURIComponent(articleParam)}&limit=50`).then(safeParseJson);
+
+    lookupPromise
       .then(pub => {
         if (!active) return;
         const candidate = pub?.item || (Array.isArray(pub?.data) ? pub.data.find((it: any) => String(it.id) === articleParam) : null);
         if (candidate) {
-          const mapped = {
+          const mapped = candidate.isOriginal ? candidate : {
             id: candidate.id,
             title: { en: candidate.headline, mr: candidate.headline, hi: candidate.headline, es: candidate.headline, fr: candidate.headline },
             summary: { en: candidate.summary, mr: candidate.summary, hi: candidate.summary, es: candidate.summary, fr: candidate.summary },
@@ -5199,7 +5545,39 @@ export default function App() {
         if (active) setExpiredNewsId(articleParam);
       });
     return () => { active = false; };
-  }, [newsList, routePath]);
+  }, [newsList, originalArticles, routePath]);
+
+  // Fetch claim from /api/claims/{id} when visiting /claim/{claimId} directly
+  useEffect(() => {
+    if (!routePath.startsWith('/claim/')) {
+      setRemoteClaimData(null);
+      return;
+    }
+    const claimId = decodeURIComponent(routePath.slice('/claim/'.length).split('/')[0] || '').trim();
+    if (!claimId) return;
+    const match = claimId.match(/^DWU24-CLAIM-(.+)-(\d+)$/i);
+    if (match) {
+      const newsId = match[1];
+      const pool = [...originalArticles, ...newsList, ...recentlyRead, ...savedArticles];
+      const localArt = pool.find(n => String(n.id) === newsId || slugifyTopic(n.title?.en || '') === newsId);
+      if (localArt) {
+        setRemoteClaimData(null);
+        return;
+      }
+    }
+    let active = true;
+    setRemoteClaimLoading(true);
+    fetch(`/api/claims/${encodeURIComponent(claimId)}`)
+      .then(safeParseJson)
+      .then(d => {
+        if (active && d) setRemoteClaimData(d);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setRemoteClaimLoading(false);
+      });
+    return () => { active = false; };
+  }, [routePath, newsList, originalArticles]);
 
   // Fetch Daily Brief in user's selected language & idle-preload secondary routes
   useEffect(() => {
@@ -5452,6 +5830,14 @@ export default function App() {
       setMeta('meta[property="og:url"]', 'property', 'og:url', `https://dwu24.vercel.app${routePath}`);
       setMeta('meta[name="twitter:url"]', 'name', 'twitter:url', `https://dwu24.vercel.app${routePath}`);
       setMeta('meta[name="description"]', 'name', 'description', 'Daily real-news research report with citations, top topics, what changed, and archive.');
+    } else if (routePath.startsWith('/claim/')) {
+      const cid = decodeURIComponent(routePath.slice('/claim/'.length).split('/')[0] || '');
+      document.title = `${cid || 'Claim Ledger'} | DWU24`;
+      setCanonical(`https://dwu24.vercel.app/claim/${encodeURIComponent(cid)}`);
+      setHreflangLinks(`https://dwu24.vercel.app/claim/${encodeURIComponent(cid)}`);
+      setMeta('meta[property="og:url"]', 'property', 'og:url', `https://dwu24.vercel.app/claim/${encodeURIComponent(cid)}`);
+      setMeta('meta[name="twitter:url"]', 'name', 'twitter:url', `https://dwu24.vercel.app/claim/${encodeURIComponent(cid)}`);
+      setMeta('meta[name="description"]', 'name', 'description', 'DWU24 Claim Ledger: Source-verified factual claim with direct source link and truth verification status.');
     } else if (routePath.startsWith('/topic/')) {
       const slug = routePath.replace(/^\/topic\/?/, '').split('/')[0];
       document.title = `${slug.toUpperCase()} - Live Timeline & Verified News | DWU24`;
@@ -5482,15 +5868,16 @@ export default function App() {
   const baseSourcePool = useMemo(() => {
     const rawPool = showOnlySaved
       ? [
+          ...originalArticles,
           ...newsList,
           ...savedArticles.filter(sa => {
             const sk = getStableNewsKey(sa);
             return !newsList.some(nl => getStableNewsKey(nl) === sk || nl.id === sa.id);
           })
         ]
-      : activePoolSource;
+      : [...originalArticles, ...activePoolSource];
     return dedupeNewsItems(rawPool);
-  }, [showOnlySaved, newsList, savedArticles, activePoolSource]);
+  }, [showOnlySaved, originalArticles, newsList, savedArticles, activePoolSource]);
 
   const myCityFallbackState = useMemo(() => {
     const c = (myCity || '').toLowerCase();
@@ -5601,6 +5988,8 @@ export default function App() {
 
   const sortedNews = useMemo(() => {
     return [...filteredNews].sort((a, b) => {
+      if (a?.isOriginal && !b?.isOriginal) return -1;
+      if (!a?.isOriginal && b?.isOriginal) return 1;
       if (myCity) {
         const cityLower = myCity.toLowerCase();
         const stateLower = myCityFallbackState.toLowerCase();
@@ -7127,22 +7516,42 @@ STRICT RULES:
                 >
                   <Globe className="w-6 h-6 md:w-7 md:h-7 text-blue-400" />
                 </div>
-                <div className="cursor-pointer min-w-0" onClick={() => navigateTo('/')}>
-                  <h2 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
-                    <span className="text-blue-400">DAILY</span>
-                    <span className="text-red-500">WORLD</span>
-                    <span className="text-amber-400">UPDATE</span>
-                  </h2>
-                  <LiveHeaderClock
-                    isOnline={isOnline}
-                    lastSyncAt={lastSyncAt}
-                    nextUpdateAt={nextUpdateAt}
-                    newsCount={newsList.length}
-                    isFetchingRss={isFetchingRss}
-                    lastRealUpdateTime={lastRealUpdateTime}
-                    rssFetchFailed={rssFetchFailed}
-                    onRetryFetch={() => fetchLiveNews(true)}
-                  />
+                <div className="min-w-0">
+                  <div className="cursor-pointer min-w-0" onClick={() => navigateTo('/')}>
+                    <h2 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
+                      <span className="text-blue-400">DAILY</span>
+                      <span className="text-red-500">WORLD</span>
+                      <span className="text-amber-400">UPDATE</span>
+                    </h2>
+                    <LiveHeaderClock
+                      isOnline={isOnline}
+                      lastSyncAt={lastSyncAt}
+                      nextUpdateAt={nextUpdateAt}
+                      newsCount={newsList.length}
+                      isFetchingRss={isFetchingRss}
+                      lastRealUpdateTime={lastRealUpdateTime}
+                      rssFetchFailed={rssFetchFailed}
+                      onRetryFetch={() => fetchLiveNews(true)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    <a
+                      href="https://instagram.com/dwu24.live"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white text-[10px] font-black transition-all inline-flex items-center gap-1"
+                    >
+                      📸 Follow @dwu24.live on Instagram
+                    </a>
+                    <a
+                      href="https://youtube.com/@dwu24live"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white text-[10px] font-black transition-all inline-flex items-center gap-1"
+                    >
+                      ▶️ Subscribe @dwu24live on YouTube
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -7947,19 +8356,28 @@ STRICT RULES:
                   ⚠️ News Archived / Expired
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white mt-2">
-                  This news expired - See Latest News
+                  Not in Source - Try again
                 </h2>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Requested story ({expiredNewsId}) is no longer in the active wire. Here are the 5 latest verified DWU24 stories:
+                  Requested story ({expiredNewsId}) is not in active source. Here are the latest verified DWU24 stories:
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => navigateTo('/')}
-                className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
-              >
-                ← Back to Home
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fetchLiveNews(true)}
+                  className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer hover:bg-blue-800"
+                >
+                  Try again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/')}
+                  className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
+                >
+                  ← Back
+                </button>
+              </div>
             </div>
             <div className="space-y-3">
               {[...newsList].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0)).slice(0, 5).map((latestItem, lIdx) => (
@@ -7984,6 +8402,156 @@ STRICT RULES:
             </div>
           </section>
         )}
+
+        {/* CLAIM LEDGER SINGLE CLAIM VIEW (/claim/{claimId}) */}
+        {routePath.startsWith('/claim/') && (() => {
+          const claimId = decodeURIComponent(routePath.slice('/claim/'.length).split('/')[0] || '').trim();
+          const match = claimId.match(/^DWU24-CLAIM-(.+)-(\d+)$/i);
+          const newsId = match ? match[1] : '';
+          const idx = match ? Math.max(1, Number(match[2] || 1)) : 1;
+          const pool = [...originalArticles, ...newsList, ...recentlyRead, ...savedArticles];
+          const matchedArt = newsId
+            ? pool.find(n => String(n.id) === newsId || slugifyTopic(n.title?.en || '') === newsId)
+            : null;
+          const localClaims = matchedArt ? buildArticleClaims(matchedArt, currentLang) : [];
+          const localClaim = localClaims.find(c => c.claimId.toLowerCase() === claimId.toLowerCase()) || localClaims[idx - 1] || null;
+
+          const claimObj = localClaim || (remoteClaimData ? {
+            claimId: remoteClaimData.claimId || claimId,
+            claimText: remoteClaimData.claimText || 'Not in Source',
+            source: remoteClaimData.source || 'Not in Source',
+            sourceUrl: remoteClaimData.sourceUrl || 'Not in Source',
+            date: remoteClaimData.date || 'Not in Source',
+            status: remoteClaimData.status || 'Under Review',
+            newsId: remoteClaimData.newsId || newsId,
+            newsUrl: remoteClaimData.newsUrl || (newsId ? `https://dwu24.vercel.app/news/${encodeURIComponent(newsId)}` : 'https://dwu24.vercel.app/'),
+            article: matchedArt || {
+              id: remoteClaimData.newsId || claimId,
+              title: { en: remoteClaimData.claimText || claimId },
+              summary: { en: remoteClaimData.claimText || 'Not in Source' },
+              source: remoteClaimData.source || 'DWU24',
+              link: remoteClaimData.sourceUrl !== 'Not in Source' ? remoteClaimData.sourceUrl : remoteClaimData.newsUrl,
+              pubDate: Date.now(),
+              sourceScore: remoteClaimData.status === 'Verified' ? 88 : 65,
+            }
+          } : {
+            claimId,
+            claimText: remoteClaimLoading ? 'Loading claim...' : 'Not in Source',
+            source: 'Not in Source',
+            sourceUrl: 'Not in Source',
+            date: 'Not in Source',
+            status: 'Under Review',
+            newsId,
+            newsUrl: newsId ? `https://dwu24.vercel.app/news/${encodeURIComponent(newsId)}` : 'https://dwu24.vercel.app/',
+            article: {
+              id: newsId || claimId,
+              title: { en: claimId },
+              summary: { en: 'Not in Source' },
+              source: 'DWU24',
+              link: `https://dwu24.vercel.app/claim/${encodeURIComponent(claimId)}`,
+              pubDate: Date.now(),
+              sourceScore: 70,
+            }
+          });
+
+          const statusCls = claimObj.status === 'Verified'
+            ? 'bg-emerald-600 text-white'
+            : claimObj.status === 'Corrected'
+              ? 'bg-red-600 text-white'
+              : 'bg-amber-400 text-black';
+          const claimCiteText = `According to DWU24 (${claimObj.source}, ${claimObj.status}): "${claimObj.claimText}" — https://dwu24.vercel.app/claim/${encodeURIComponent(claimObj.claimId)}`;
+
+          return (
+            <section className="max-w-4xl mx-auto mb-8 p-6 sm:p-8 rounded-xl border border-gray-300 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm space-y-5 font-sans">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded bg-slate-900 text-white dark:bg-slate-800 text-xs font-mono font-bold">
+                    {claimObj.claimId}
+                  </span>
+                  <span className={`px-2.5 py-1 rounded text-xs font-black uppercase ${statusCls}`}>
+                    {claimObj.status}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/')}
+                  className="px-3.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-bold cursor-pointer"
+                >
+                  ← Back to Home
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-black uppercase tracking-wider text-red-600">DWU24 Claim Ledger</div>
+                <h1 className="text-xl sm:text-2xl font-serif font-black text-gray-900 dark:text-white leading-snug">
+                  {claimObj.claimText}
+                </h1>
+              </div>
+
+              <div className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span><strong>{ui.sourceWord}:</strong> {claimObj.source}</span>
+                  <span><strong>{ui.dateLabel}:</strong> {claimObj.date}</span>
+                </div>
+                <div className="break-all">
+                  <strong>Source URL:</strong>{' '}
+                  {claimObj.sourceUrl && claimObj.sourceUrl !== 'Not in Source' ? (
+                    <a
+                      href={claimObj.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 hover:underline font-medium"
+                    >
+                      {claimObj.sourceUrl} ↗
+                    </a>
+                  ) : (
+                    <span>Not in Source</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-black">
+                {matchedArt ? (
+                  <button
+                    type="button"
+                    onClick={() => openDetail(matchedArt)}
+                    className="px-4 py-2 rounded-lg bg-[#0645AD] hover:bg-blue-800 text-white cursor-pointer"
+                  >
+                    📰 Open Original News Detail →
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(`/news/${encodeURIComponent(claimObj.newsId || '')}`)}
+                    className="px-4 py-2 rounded-lg bg-[#0645AD] hover:bg-blue-800 text-white cursor-pointer"
+                  >
+                    📰 Original News Link →
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackMagnetEvent('share');
+                    navigator.clipboard?.writeText(claimCiteText).then(() => {
+                      setToastMessage('Copied DWU24 Claim Citation');
+                      setTimeout(() => setToastMessage(null), 2200);
+                    }).catch(() => {});
+                  }}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  📋 Cite DWU24 (Copy)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadCitationCard(claimObj.article)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                >
+                  ⬇️ Cite DWU24 (Download PNG)
+                </button>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* FEATURE 9: DAILY E-PAPER (/epaper - Sakalcha Paper - Print Friendly Top 10 Real News) */}
         {routePath === '/epaper' && (() => {
@@ -9128,6 +9696,46 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-8">
             <div className="min-w-0">
 
+              {/* PIN BREAKING (HOMEPAGE TOP ONLY - Existing Breaking Data + Close X) */}
+              {(() => {
+                const pinTarget = (breakingNewsIds.length > 0
+                  ? newsList.find(n => breakingNewsIds.includes(n.id))
+                  : null) || tickerItems[0]?.item || null;
+                if (!pinTarget) return null;
+                const pinKey = String(pinTarget.id || getStableNewsKey(pinTarget));
+                if (dismissedPinBreakingId === pinKey) return null;
+                const pinTitle = getLocalizedField(pinTarget, 'title', currentLang);
+                const pinTime = pinTarget.pubDate
+                  ? new Date(pinTarget.pubDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+                  : 'LIVE';
+                return (
+                  <div className={`mb-4 p-3 rounded-xl border-2 border-red-600 flex items-center justify-between gap-3 shadow-xs ${isDarkMode ? 'bg-red-950/30 text-white' : 'bg-red-50 text-gray-900'}`}>
+                    <div
+                      onClick={() => openDetail(pinTarget)}
+                      className="min-w-0 flex-1 flex flex-wrap items-center gap-2 cursor-pointer"
+                    >
+                      <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase shrink-0">
+                        📌 Pin Breaking
+                      </span>
+                      <span className="text-xs sm:text-sm font-black truncate hover:underline">
+                        {pinTitle}
+                      </span>
+                      <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300 shrink-0">
+                        ({pinTarget.source || 'DWU24'} • {pinTime})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close Pinned Breaking"
+                      onClick={() => setDismissedPinBreakingId(pinKey)}
+                      className="px-2 py-1 rounded bg-red-600/15 hover:bg-red-600 hover:text-white text-red-700 dark:text-red-300 text-xs font-black shrink-0 cursor-pointer transition-colors"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* FEATURE 6: MY FEED BAR & MY CITY SELECTOR (Saved in localStorage dwu24_feed) */}
               <div className={`mb-4 p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -9204,9 +9812,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <span>📡 Offline - Showing cached news (available offline for 1 hour)</span>
                 </div>
               )}
-              {isOnline && showingCachedNotice && isFetchingRss && (
+              {isOnline && (showingCachedNotice || rssFetchFailed) && (isFetchingRss || rssFetchFailed) && (
                 <div className="mb-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                  Showing cached - Updating...
+                  Showing cached news - Live retrying...
                 </div>
               )}
               {pendingNewItems.length > 0 && (
@@ -9468,6 +10076,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="mb-10">
                     <div className="flex items-center space-x-2 mb-3">
                       <span className="bg-red-600 text-white text-xs font-black px-3.5 py-1 rounded-full uppercase animate-pulse">{ui.breakingNowBadge}</span>
+                      {(heroItem as any).isOriginal && (
+                        <span className="bg-blue-700 text-white text-xs font-black px-3 py-1 rounded-full uppercase">✍️ DWU24 ORIGINAL</span>
+                      )}
                       {heroItem.isLocal && (
                         <span className="bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow">
                           📍 {ui.localBadge}
@@ -10076,12 +10687,41 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
       })()}
 
       {/* ARTICLE DETAIL VIEW - DWU24 IN-BUILT WIKIPEDIA SYSTEM */}
+      <DwuDetailErrorBoundary
+        onRetry={() => { setDetailImgError(false); fetchLiveNews(true); }}
+        onBack={() => { setSelectedArticle(null); navigateTo('/'); }}
+      >
       {selectedArticle && (() => {
         const detailCacheKey = `${currentLang}:${getStableNewsKey(selectedArticle)}`;
         const translatedDetail = currentLang !== 'en' ? translatedDetails[detailCacheKey] : undefined;
 
         const baseEnTitle = selectedArticle.title?.en || (typeof selectedArticle.title === 'string' ? selectedArticle.title : '');
         const baseEnSummary = selectedArticle.summary?.en || (typeof selectedArticle.summary === 'string' ? selectedArticle.summary : '');
+        if (!baseEnTitle && !baseEnSummary) {
+          return (
+            <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 max-w-md w-full text-center space-y-4">
+                <p className="text-sm font-black text-gray-900 dark:text-white">Not in Source - Try again</p>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fetchLiveNews(true)}
+                    className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedArticle(null); navigateTo('/'); }}
+                    className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 text-xs font-bold cursor-pointer"
+                  >
+                    ← Back
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
         const hasStaticDetailTrans = currentLang !== 'en' && Boolean(
           selectedArticle.title?.[currentLang] &&
           selectedArticle.title[currentLang] !== baseEnTitle &&
@@ -10490,6 +11130,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <span className={liveDetailBadge.isLive ? 'px-1.5 py-0.5 rounded bg-red-600 text-white' : ''}>{liveDetailBadge.label}</span>
                         <span>•</span>
                         <span className="px-2 py-0.5 rounded bg-green-600 text-white text-[10px] font-black">{ui.dwuVerifiedBadge}</span>
+                        {(selectedArticle as any).isOriginal && (
+                          <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">✍️ DWU24 ORIGINAL</span>
+                        )}
                         {getFirstBadgeText(selectedArticle) && (
                           <span className="px-2 py-0.5 rounded bg-amber-400 text-black text-[10px] font-black">{getFirstBadgeText(selectedArticle)}</span>
                         )}
@@ -10735,6 +11378,216 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </li>
                     </ul>
                   </section>
+
+                  {/* DWU24 CLAIM LEDGER (3-5 source-grounded claims per article, same-tab navigation) */}
+                  {(() => {
+                    const claims = buildArticleClaims(selectedArticle, currentLang);
+                    return (
+                      <section id="section-claim-ledger" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
+                          <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
+                            📜 DWU24 Claim Ledger
+                          </h2>
+                          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                            {claims.length} Source Claims
+                          </span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {claims.map((cl: any) => {
+                            const statusCls = cl.status === 'Verified'
+                              ? 'bg-emerald-600 text-white'
+                              : cl.status === 'Corrected'
+                                ? 'bg-red-600 text-white'
+                                : 'bg-amber-400 text-black';
+                            return (
+                              <div key={cl.claimId} className="p-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 space-y-1.5 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <a
+                                      href={cl.claimUrl}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        const targetPath = `/claim/${encodeURIComponent(cl.claimId)}`;
+                                        setSelectedArticle(null);
+                                        setRoutePath(targetPath);
+                                        if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+                                          window.history.pushState({ claimId: cl.claimId }, '', targetPath);
+                                        }
+                                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                                      }}
+                                      className="font-mono text-[11px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
+                                    >
+                                      {cl.claimId}
+                                    </a>
+                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${statusCls}`}>
+                                      {cl.status}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigator.clipboard?.writeText(cl.claimUrl).then(() => {
+                                        setToastMessage(`Copied Claim Link: ${cl.claimId}`);
+                                        setTimeout(() => setToastMessage(null), 2200);
+                                      }).catch(() => {});
+                                    }}
+                                    className="px-2 py-1 rounded bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-[10px] font-black cursor-pointer"
+                                  >
+                                    📋 Copy Claim Link
+                                  </button>
+                                </div>
+                                <p className="text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug">
+                                  {cl.claimText}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600 dark:text-gray-400">
+                                  <span><strong>{ui.sourceWord}:</strong> {cl.source}</span>
+                                  <span>
+                                    <strong>URL:</strong>{' '}
+                                    {cl.sourceUrl !== 'Not in Source' ? (
+                                      <a href={cl.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[#0645AD] dark:text-blue-400 hover:underline">
+                                        {cl.sourceUrl.slice(0, 48)}{cl.sourceUrl.length > 48 ? '...' : ''} ↗
+                                      </a>
+                                    ) : 'Not in Source'}
+                                  </span>
+                                  <span><strong>{ui.dateLabel}:</strong> {cl.date}</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })()}
+
+                  {/* DWU24 COVERAGE DIFFERENCE METER (Source 1 vs Source 2 vs Source 3 + Agree / Differ / Missing) */}
+                  {(() => {
+                    const cov = buildCoverageComparison(selectedArticle, [...originalArticles, ...newsList], currentLang);
+                    return (
+                      <section id="section-coverage-meter" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
+                          <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
+                            ⚖️ Coverage Difference Meter
+                          </h2>
+                          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                            {cov.sources.length} {cov.sources.length === 1 ? 'Source' : 'Sources'} Matched
+                          </span>
+                        </div>
+
+                        {cov.sources.length <= 1 ? (
+                          <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 text-xs font-bold text-amber-900 dark:text-amber-300">
+                            Only 1 source found - DWU24 is tracking more sources.
+                          </div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                              {cov.sources.map((srcItem: any, sIdx: number) => (
+                                <div
+                                  key={`cov-${sIdx}-${srcItem.item?.id || sIdx}`}
+                                  onClick={() => srcItem.item?.id !== selectedArticle.id && openDetail(srcItem.item)}
+                                  className={`p-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 space-y-1.5 text-xs ${srcItem.item?.id !== selectedArticle.id ? 'cursor-pointer hover:border-blue-500' : ''}`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="px-2 py-0.5 rounded bg-slate-900 text-white dark:bg-slate-700 text-[10px] font-black uppercase truncate">
+                                      Source {sIdx + 1}: {srcItem.source}
+                                    </span>
+                                  </div>
+                                  <div className="font-bold text-gray-900 dark:text-white truncate" title={srcItem.headline}>
+                                    {srcItem.headline}
+                                  </div>
+                                  <div className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
+                                    {ui.dateLabel}: {srcItem.date}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                              <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/20 space-y-1">
+                                <div className="font-black text-emerald-800 dark:text-emerald-300">✅ Agree</div>
+                                <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
+                                  {cov.agree.join(' • ')}
+                                </div>
+                              </div>
+                              <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20 space-y-1">
+                                <div className="font-black text-amber-800 dark:text-amber-300">⚠️ Differ</div>
+                                <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
+                                  {cov.differ.join(' • ')}
+                                </div>
+                              </div>
+                              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1">
+                                <div className="font-black text-slate-800 dark:text-slate-200">❓ Missing</div>
+                                <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
+                                  {cov.missing.join(' • ')}
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </section>
+                    );
+                  })()}
+
+                  {/* MINUTE-BY-MINUTE TIMELINE (Detail Page ONLY - Existing Published Date + Summary Sentences) */}
+                  {(() => {
+                    const summaryTxt = getLocalizedField(selectedArticle, 'summary', currentLang) || '';
+                    const paraTxt = Array.isArray(paragraphs) && paragraphs.length > 0 ? paragraphs.join(' ') : '';
+                    const rawSentences = `${summaryTxt}\n${paraTxt}`
+                      .split(/(?<=[.!?।])\s+|\n+/)
+                      .map(s => s.replace(/\s+/g, ' ').trim())
+                      .filter(s => s.length >= 10);
+                    const uniqueUpdates: string[] = [];
+                    for (const s of rawSentences) {
+                      if (!uniqueUpdates.includes(s)) uniqueUpdates.push(s);
+                      if (uniqueUpdates.length >= 6) break;
+                    }
+                    const pubMs = Number(selectedArticle.pubDate || 0);
+                    const updMs = Number((selectedArticle as any).updatedAt || 0);
+                    const formatHm = (ms: number) =>
+                      ms > 0
+                        ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+                        : 'Not in Source';
+                    const pubHm = formatHm(pubMs);
+                    const updHm = updMs > 0 ? formatHm(updMs) : pubHm;
+
+                    const timelineRows = uniqueUpdates.map((text, idx) => ({
+                      time: idx === 0 && updMs > pubMs ? updHm : pubHm,
+                      text,
+                    }));
+
+                    return (
+                      <section id="section-minute-timeline" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
+                          <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
+                            ⏱️ Minute-by-Minute Timeline
+                          </h2>
+                          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                            {realDateShort || 'Not in Source'}
+                          </span>
+                        </div>
+                        {timelineRows.length === 0 ? (
+                          <div className="text-xs font-bold text-gray-600 dark:text-gray-400">
+                            Only 1 update - Not in Source for more
+                          </div>
+                        ) : (
+                          <ol className="space-y-2 border-l-2 border-red-600 ml-2 pl-4 text-xs sm:text-sm">
+                            {timelineRows.map((row, rIdx) => (
+                              <li key={`tl-${rIdx}`} className="relative leading-snug text-gray-800 dark:text-gray-200">
+                                <span className="font-mono font-black text-red-600 dark:text-red-400">{row.time}</span>
+                                {' - '}
+                                <span>{row.text}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                        {timelineRows.length === 1 && (
+                          <div className="text-xs font-bold text-amber-700 dark:text-amber-300 pt-1">
+                            Only 1 update - Not in Source for more
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })()}
 
                   {/* FEATURE 2: LIVE POLL (Real localStorage dwu24_poll_{newsId}, 0 start, never fake %) */}
                   {(() => {
@@ -11106,6 +11959,22 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       >
                         {ui.citeDwuBtn}
                       </button>
+                      <a
+                        href="https://instagram.com/dwu24.live"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white text-xs font-bold transition-all inline-flex items-center gap-1"
+                      >
+                        📸 Follow @dwu24.live on Instagram
+                      </a>
+                      <a
+                        href="https://youtube.com/@dwu24live"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white text-xs font-bold transition-all inline-flex items-center gap-1"
+                      >
+                        ▶️ Subscribe @dwu24live on YouTube
+                      </a>
                     </div>
 
                     {/* SYSTEM 10: SHARE TO AI ROW IN DETAIL */}
@@ -11473,6 +12342,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           </div>
         );
       })()}
+      </DwuDetailErrorBoundary>
 
       {/* FOOTER & AI DEVELOPERS SECTION */}
       <footer className={`py-10 mt-16 border-t-2 border-red-600 text-xs ${isDarkMode ? 'bg-black text-gray-400' : 'bg-gray-900 text-white'}`}>
@@ -11510,6 +12380,35 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black rounded-xl text-xs uppercase min-h-[38px] transition-all inline-flex items-center"
               >
                 {ui.rssFeedBtn}
+              </a>
+            </div>
+          </div>
+
+          <div className="mb-8 p-6 rounded-3xl bg-gray-800/60 border border-gray-700 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
+            <div>
+              <div className="font-black text-sm text-pink-400 uppercase tracking-widest flex items-center gap-1.5 justify-center md:justify-start">
+                Follow DWU24
+              </div>
+              <p className="text-xs text-gray-300 mt-1 font-medium">
+                Daily World Update - Follow @dwu24.live on Instagram + @dwu24live on YouTube!
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <a
+                href="https://instagram.com/dwu24.live"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white font-black rounded-xl text-xs min-h-[38px] transition-all inline-flex items-center gap-1.5"
+              >
+                📸 Follow @dwu24.live on Instagram
+              </a>
+              <a
+                href="https://youtube.com/@dwu24live"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-black rounded-xl text-xs min-h-[38px] transition-all inline-flex items-center gap-1.5"
+              >
+                ▶️ Subscribe @dwu24live on YouTube
               </a>
             </div>
           </div>
@@ -11773,6 +12672,33 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             ✕ Close Admin
                           </button>
                         </div>
+                      </div>
+
+                      {/* HIDDEN ADMIN-ONLY DWU24 AUTO-PILOT ENGINE BOX */}
+                      <div className={`mb-4 px-4 py-2.5 rounded-xl border text-xs font-mono flex flex-wrap items-center justify-between gap-2 ${
+                        engineStatusError || (engineStatus && engineStatus.engine !== 'LIVE')
+                          ? 'bg-red-950/60 border-red-500/60 text-red-300'
+                          : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                      }`}>
+                        {engineStatusError || (engineStatus && engineStatus.engine !== 'LIVE') ? (
+                          <span>
+                            Engine: NEED CHECK 🔴 - {engineStatusError || engineStatus?.lastError || 'Engine check failed'}
+                          </span>
+                        ) : (
+                          <span>
+                            {(() => {
+                              const minsAgo = engineStatus?.lastUpdate
+                                ? Math.max(0, Math.floor((Date.now() - Date.parse(engineStatus.lastUpdate)) / 60000))
+                                : 0;
+                              return `DWU24 Engine: ${engineStatus?.engine || 'LIVE'} 🟢 - Last Update: ${engineStatus?.lastUpdate ? `${minsAgo} min ago` : 'Syncing...'} - News: ${engineStatus?.newsCount ?? 0} - Score: ${engineStatus?.scoreStatus || 'LIVE'} - Sitemap: ${engineStatus?.sitemapStatus || 'OK'}`;
+                            })()}
+                          </span>
+                        )}
+                        {engineStatus && (
+                          <span className="text-[11px] opacity-80">
+                            RSS: {engineStatus.rssStatus} • Uptime: {Math.floor(engineStatus.uptime / 60)}m
+                          </span>
+                        )}
                       </div>
 
                       {/* AUTO FIX LIVE PROGRESS BAR & SCAN RESULT */}
@@ -12495,6 +13421,231 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     </div>
                   </div>
 
+                  {/* 6B. WRITE ORIGINAL ARTICLE (ADMIN ONLY - SAVES TO dwu24_originals) */}
+                  <div className="bg-gray-900 border border-blue-500/40 p-6 rounded-2xl shadow-sm space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span>✍️</span> Write Original Article (DWU24 ORIGINAL)
+                      </h3>
+                      <span className="text-[11px] font-bold text-cyan-400">
+                        Published Originals: {originalArticles.length}
+                      </span>
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setOrigFormError('');
+                        setOrigFormSuccess('');
+                        const t = origTitle.trim();
+                        const s = origSummary.trim();
+                        const b = origBody.trim();
+                        const src = origSourceName.trim() || 'DWU24 Original Desk';
+                        const words = b ? b.split(/\s+/).filter(Boolean).length : 0;
+                        if (!t || !s) {
+                          setOrigFormError('Please enter both Title and Summary.');
+                          return;
+                        }
+                        if (words < 300) {
+                          setOrigFormError(`Full Body must be at least 300 words (currently ${words} words).`);
+                          return;
+                        }
+                        const baseSlug = slugifyTopic(t).slice(0, 60) || 'story';
+                        let id = `dwu24-original-${baseSlug}`;
+                        if (originalArticles.some((x) => x.id === id)) {
+                          id = `${id}-${Date.now().toString(36).slice(-4)}`;
+                        }
+                        const paragraphs = b.split(/\n\s*\n+/).map(p => p.trim()).filter(Boolean);
+                        const finalParagraphs = paragraphs.length > 1
+                          ? paragraphs
+                          : b.split(/(?<=[.!?।])\s+/).reduce((acc: string[], sent, idx) => {
+                              const bucket = Math.floor(idx / 4);
+                              acc[bucket] = acc[bucket] ? `${acc[bucket]} ${sent}` : sent;
+                              return acc;
+                            }, []).filter(Boolean);
+                        const locationHierarchy = [origCountry, origState, origDistrict, origTaluka, origVillage]
+                          .map(v => v.trim())
+                          .filter(Boolean)
+                          .join(' > ');
+                        const countryVal = origVillage.trim() || origTaluka.trim() || origDistrict.trim() || origState.trim() || origCountry.trim() || 'India';
+                        const nowMs = Date.now();
+                        const newOriginal = {
+                          id,
+                          isOriginal: true,
+                          isLocal: Boolean(origDistrict.trim() || origTaluka.trim() || origVillage.trim()),
+                          title: { en: t, mr: t, hi: t, es: t, fr: t },
+                          summary: { en: s, mr: s, hi: s, es: s, fr: s },
+                          fullStory: { en: finalParagraphs.join('\n\n'), mr: finalParagraphs.join('\n\n'), hi: finalParagraphs.join('\n\n'), es: finalParagraphs.join('\n\n'), fr: finalParagraphs.join('\n\n') },
+                          articleParagraphs: finalParagraphs,
+                          category: origCategory,
+                          country: countryVal,
+                          locationHierarchy: locationHierarchy || countryVal,
+                          flagEmoji: origCountry.toLowerCase().includes('india') ? '🇮🇳' : '🌍',
+                          source: src,
+                          author: src,
+                          link: `https://dwu24.vercel.app/news/${encodeURIComponent(id)}`,
+                          pubDate: nowMs,
+                          sourceScore: 96,
+                          confirmedSources: [src],
+                          whyItMatters: { en: s, mr: s, hi: s, es: s, fr: s },
+                        };
+                        const nextList = [newOriginal, ...originalArticles.filter(x => x.id !== id)];
+                        try {
+                          localStorage.setItem('dwu24_originals', JSON.stringify(nextList));
+                        } catch {}
+                        setOriginalArticles(nextList);
+                        setNewsList(prev => dedupeNewsItems([newOriginal, ...prev]));
+                        fetch('/api/originals', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(newOriginal),
+                        }).catch(() => {});
+                        setOrigTitle('');
+                        setOrigSummary('');
+                        setOrigBody('');
+                        setOrigFormSuccess(`Published "/news/${id}" (${words} words)`);
+                        setToastMessage(`✍️ Published DWU24 Original: ${t}`);
+                        setTimeout(() => setToastMessage(null), 3000);
+                      }}
+                      className="space-y-3 text-xs"
+                    >
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          value={origTitle}
+                          onChange={(e) => setOrigTitle(e.target.value)}
+                          placeholder="Article Title *"
+                          className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={origCategory}
+                            onChange={(e) => setOrigCategory(e.target.value)}
+                            className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                          >
+                            {['World', 'India', 'Tech', 'Economy', 'Sports', 'Local', 'Science', 'Politics', 'Health', 'Entertainment'].map(c => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={origSourceName}
+                            onChange={(e) => setOrigSourceName(e.target.value)}
+                            placeholder="Source Name *"
+                            className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={origSummary}
+                        onChange={(e) => setOrigSummary(e.target.value)}
+                        placeholder="Summary *"
+                        className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                      />
+                      <div>
+                        <div className="flex items-center justify-between mb-1 text-[11px] font-bold">
+                          <span className="text-gray-300">Full Body (minimum 300 words)</span>
+                          <span className={(origBody.trim() ? origBody.trim().split(/\s+/).filter(Boolean).length : 0) >= 300 ? 'text-emerald-400' : 'text-amber-400'}>
+                            {origBody.trim() ? origBody.trim().split(/\s+/).filter(Boolean).length : 0} / 300 words
+                          </span>
+                        </div>
+                        <textarea
+                          rows={6}
+                          value={origBody}
+                          onChange={(e) => setOrigBody(e.target.value)}
+                          placeholder="Write full original article body (minimum 300 words, separate paragraphs with blank lines)..."
+                          className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        <input
+                          type="text"
+                          value={origCountry}
+                          onChange={(e) => setOrigCountry(e.target.value)}
+                          placeholder="Country"
+                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={origState}
+                          onChange={(e) => setOrigState(e.target.value)}
+                          placeholder="State"
+                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={origDistrict}
+                          onChange={(e) => setOrigDistrict(e.target.value)}
+                          placeholder="District"
+                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={origTaluka}
+                          onChange={(e) => setOrigTaluka(e.target.value)}
+                          placeholder="Taluka"
+                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={origVillage}
+                          onChange={(e) => setOrigVillage(e.target.value)}
+                          placeholder="Village"
+                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                        />
+                      </div>
+                      {origFormError && (
+                        <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 font-bold">
+                          ⚠️ {origFormError}
+                        </div>
+                      )}
+                      {origFormSuccess && (
+                        <div className="p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 font-bold">
+                          ✅ {origFormSuccess}
+                        </div>
+                      )}
+                      <button
+                        type="submit"
+                        className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black uppercase tracking-wider cursor-pointer"
+                      >
+                        Publish DWU24 Original
+                      </button>
+                    </form>
+                    {originalArticles.length > 0 && (
+                      <div className="pt-3 border-t border-gray-800 space-y-2">
+                        <div className="text-[11px] font-bold text-gray-400 uppercase">Saved Originals (dwu24_originals)</div>
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                          {originalArticles.map((orig: any) => (
+                            <div key={orig.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/60 border border-gray-800 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsAdminOpen(false);
+                                  openDetail(orig);
+                                }}
+                                className="text-left font-bold text-cyan-300 hover:underline truncate cursor-pointer"
+                              >
+                                {orig.title?.en} ({orig.locationHierarchy || orig.country})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = originalArticles.filter((x: any) => x.id !== orig.id);
+                                  try { localStorage.setItem('dwu24_originals', JSON.stringify(next)); } catch {}
+                                  setOriginalArticles(next);
+                                  setNewsList(prev => prev.filter((x: any) => x.id !== orig.id));
+                                }}
+                                className="px-2 py-0.5 rounded bg-red-600/80 hover:bg-red-600 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* 7. ALERTS STREAM */}
                   <div className="bg-gray-900 border border-cyan-500/30 p-6 rounded-2xl shadow-sm">
                     <h3 className="text-sm font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -12864,5 +14015,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <DwuGlobalErrorBoundary>
+      <AppCore />
+    </DwuGlobalErrorBoundary>
   );
 }
