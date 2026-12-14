@@ -3536,21 +3536,25 @@ export default function App() {
   const [backgroundEngineStatus, setBackgroundEngineStatus] = useState('Background Engine: 🟢 RUNNING (67 RSS + 4 YouTube feeds, 12 AI Providers Active)');
   const loadSavedGeoLocation = () => {
     try {
-      const raw = localStorage.getItem('dwu24_location');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && parsed.country && parsed.country !== 'All World') {
-          return {
-            country: String(parsed.country || 'India'),
-            state: String(parsed.state || ''),
-            district: String(parsed.district || ''),
-            taluka: String(parsed.taluka || ''),
-            village: String(parsed.village || '')
-          };
+      const localOn = localStorage.getItem('dwu24_local_first') === 'true';
+      if (localOn) {
+        const raw = localStorage.getItem('dwu24_location');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && parsed.country && parsed.country !== 'All World') {
+            return {
+              country: String(parsed.country || 'India'),
+              state: String(parsed.state || ''),
+              district: String(parsed.district || ''),
+              taluka: String(parsed.taluka || ''),
+              village: String(parsed.village || '')
+            };
+          }
         }
+        return { country: 'India', state: 'Maharashtra', district: 'Kolhapur', taluka: '', village: '' };
       }
     } catch {}
-    return { country: 'India', state: 'Maharashtra', district: 'Kolhapur', taluka: '', village: '' };
+    return { country: 'All World', state: '', district: '', taluka: '', village: '' };
   };
   const initialGeoLoc = useRef(loadSavedGeoLocation());
 
@@ -3561,16 +3565,24 @@ export default function App() {
   const [selectedVillage, setSelectedVillage] = useState(initialGeoLoc.current.village);
   const [geoCountries, setGeoCountries] = useState<string[]>(GEO_HIERARCHY_FALLBACK.countries);
   const [geoStates, setGeoStates] = useState<string[]>(() =>
-    GEO_HIERARCHY_FALLBACK.states[initialGeoLoc.current.country] || GEO_HIERARCHY_FALLBACK.states.India
+    initialGeoLoc.current.country !== 'All World'
+      ? (GEO_HIERARCHY_FALLBACK.states[initialGeoLoc.current.country] || GEO_HIERARCHY_FALLBACK.states.India)
+      : []
   );
   const [geoDistricts, setGeoDistricts] = useState<string[]>(() =>
-    GEO_HIERARCHY_FALLBACK.districts[initialGeoLoc.current.state] || GEO_HIERARCHY_FALLBACK.districts.Maharashtra
+    initialGeoLoc.current.state
+      ? (GEO_HIERARCHY_FALLBACK.districts[initialGeoLoc.current.state] || [])
+      : []
   );
   const [geoTalukas, setGeoTalukas] = useState<string[]>(() =>
-    GEO_HIERARCHY_FALLBACK.talukas[initialGeoLoc.current.district] || GEO_HIERARCHY_FALLBACK.talukas.Kolhapur
+    initialGeoLoc.current.district
+      ? (GEO_HIERARCHY_FALLBACK.talukas[initialGeoLoc.current.district] || [])
+      : []
   );
   const [geoVillages, setGeoVillages] = useState<string[]>(() =>
-    GEO_HIERARCHY_FALLBACK.villages[initialGeoLoc.current.taluka] || DEFAULT_DISTRICT_VILLAGES
+    initialGeoLoc.current.taluka
+      ? (GEO_HIERARCHY_FALLBACK.villages[initialGeoLoc.current.taluka] || DEFAULT_DISTRICT_VILLAGES)
+      : []
   );
   const [loadingStates, setLoadingStates] = useState(false);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
@@ -3590,7 +3602,7 @@ export default function App() {
     initialGeoLoc.current.district ||
     initialGeoLoc.current.state ||
     initialGeoLoc.current.country ||
-    'Kolhapur'
+    'All World'
   );
   const [localNewsList, setLocalNewsList] = useState<any[]>([]);
   const [localStatsData, setLocalStatsData] = useState<any>({ totalSearchedToday: 0, topPlaces: [], lastLocalFetch: 'Ready' });
@@ -4041,8 +4053,10 @@ export default function App() {
     setLocalNewsList([]);
     setActiveLocation('All World');
     setLocationSearchInput('');
+    setLocalFirst(false);
     try {
       localStorage.removeItem('dwu24_location');
+      localStorage.setItem('dwu24_local_first', 'false');
     } catch {}
   };
 
@@ -4634,8 +4648,54 @@ export default function App() {
 
   const [recentlyRead, setRecentlyRead] = useState<any[]>([]);
 
-  // Local Priority toggle state (Default true)
-  const [localFirst, setLocalFirst] = useState(true);
+  // Local Priority toggle state (Default false = OFF on fresh load; persisted only on user tap)
+  const [localFirst, setLocalFirst] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('dwu24_local_first') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleLocalFirst = () => {
+    const next = !localFirst;
+    setLocalFirst(next);
+    try {
+      localStorage.setItem('dwu24_local_first', String(next));
+    } catch {}
+
+    if (next) {
+      let targetLoc = { country: 'India', state: 'Maharashtra', district: 'Kolhapur', taluka: '', village: '' };
+      if (selectedCountry && selectedCountry !== 'All World') {
+        targetLoc = {
+          country: selectedCountry,
+          state: selectedState || '',
+          district: selectedDistrict || '',
+          taluka: selectedTaluka || '',
+          village: selectedVillage || ''
+        };
+      }
+      setSelectedCountry(targetLoc.country);
+      setSelectedState(targetLoc.state);
+      setSelectedDistrict(targetLoc.district);
+      setSelectedTaluka(targetLoc.taluka);
+      setSelectedVillage(targetLoc.village);
+      setGeoStates(GEO_HIERARCHY_FALLBACK.states[targetLoc.country] || GEO_HIERARCHY_FALLBACK.states.India);
+      setGeoDistricts(targetLoc.state ? (GEO_HIERARCHY_FALLBACK.districts[targetLoc.state] || GEO_HIERARCHY_FALLBACK.districts.Maharashtra) : []);
+      setGeoTalukas(targetLoc.district ? (GEO_HIERARCHY_FALLBACK.talukas[targetLoc.district] || GEO_HIERARCHY_FALLBACK.talukas.Kolhapur) : []);
+      setGeoVillages(targetLoc.taluka ? (GEO_HIERARCHY_FALLBACK.villages[targetLoc.taluka] || DEFAULT_DISTRICT_VILLAGES) : DEFAULT_DISTRICT_VILLAGES);
+      if (newsList.length > 0) {
+        const fb = filterNewsByPlaceClient(newsList, targetLoc);
+        setGeoFilteredNews(fb.items);
+        setGeoMatchedPlace(fb.matchedPlace);
+        setGeoFallbackNote(fb.fallbackNote);
+      }
+      void fetchGeoFilteredNews(targetLoc);
+    } else {
+      setCurrentCountry('All');
+      resetGeoFilter();
+    }
+  };
 
   // Category news loader - synchronized via unified backend /api/rss
   const [loadingCategory, setLoadingCategory] = useState(false);
@@ -7133,7 +7193,8 @@ STRICT RULES:
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => { setLocalFirst(!localFirst); setMobileMenuOpen(false); }}
+                    aria-pressed={localFirst}
+                    onClick={() => { toggleLocalFirst(); setMobileMenuOpen(false); }}
                     className={`px-3 py-2 rounded-lg text-left ${localFirst ? 'bg-amber-600 text-white' : 'bg-gray-800 text-gray-200'}`}
                   >
                     📍 {ui.localFirstBtn}
@@ -7226,8 +7287,10 @@ STRICT RULES:
               
               {/* LOCAL FIRST TOGGLE */}
               <button
-                onClick={() => setLocalFirst(!localFirst)}
-                className={`flex items-center space-x-1 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow min-h-[38px] ${
+                type="button"
+                aria-pressed={localFirst}
+                onClick={toggleLocalFirst}
+                className={`flex items-center space-x-1 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow min-h-[38px] cursor-pointer ${
                   localFirst ? 'bg-amber-600 text-white' : 'bg-gray-800 text-gray-300 border border-gray-700'
                 }`}
                 title="Toggle Local Priority First"
