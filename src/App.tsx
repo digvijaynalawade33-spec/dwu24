@@ -7128,11 +7128,11 @@ STRICT RULES:
                   <Globe className="w-6 h-6 md:w-7 md:h-7 text-blue-400" />
                 </div>
                 <div className="cursor-pointer min-w-0" onClick={() => navigateTo('/')}>
-                  <h1 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
+                  <h2 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
                     <span className="text-blue-400">DAILY</span>
                     <span className="text-red-500">WORLD</span>
                     <span className="text-amber-400">UPDATE</span>
-                  </h1>
+                  </h2>
                   <LiveHeaderClock
                     isOnline={isOnline}
                     lastSyncAt={lastSyncAt}
@@ -9448,6 +9448,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               })()}
 
               {/* HERO BREAKING NEWS */}
+              <h1 className="text-base sm:text-xl font-black tracking-tight text-gray-900 dark:text-white mb-3">
+                DWU24 - Daily World Update 24 | 24/7 Live Real News
+              </h1>
               {sortedNews.length > 0 && (() => {
                 const heroItem = sortedNews[0];
                 const title = getLocalizedField(heroItem, 'title', currentLang);
