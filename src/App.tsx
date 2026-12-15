@@ -187,6 +187,56 @@ const CATEGORIES = [
       'https://news.google.com/rss/search?q=good%20news%20positive&hl=en-IN&gl=IN&ceid=IN:en',
       'https://news.google.com/rss/search?q=education%20exam%20result&hl=en-IN&gl=IN&ceid=IN:en'
     ] 
+  },
+  {
+    id: 'Jobs',
+    labelMr: 'नोकरी + करिअर (Jobs + Career)',
+    labelEn: 'Jobs + Career',
+    color: 'bg-indigo-600',
+    border: 'border-indigo-500',
+    icon: '💼',
+    banner: 'Jobs, Recruitment & Career Updates',
+    sources: []
+  },
+  {
+    id: 'Farmer',
+    labelMr: 'शेतकरी + शेती (Farmer + Sheti)',
+    labelEn: 'Farmer + Sheti',
+    color: 'bg-lime-700',
+    border: 'border-lime-600',
+    icon: '🌾',
+    banner: 'Farmer, Sheti, Crop & Mandi Updates',
+    sources: []
+  },
+  {
+    id: 'Auto',
+    labelMr: 'वाहन + बाईक (Auto + Bike)',
+    labelEn: 'Auto + Bike',
+    color: 'bg-slate-700',
+    border: 'border-slate-500',
+    icon: '🚗',
+    banner: 'Auto, Car, Bike & EV Updates',
+    sources: []
+  },
+  {
+    id: 'Crime',
+    labelMr: 'गुन्हे + अलर्ट (Crime + Alert)',
+    labelEn: 'Crime + Alert',
+    color: 'bg-red-700',
+    border: 'border-red-600',
+    icon: '🚨',
+    banner: 'Verified Public Safety, Police & Alert Updates',
+    sources: []
+  },
+  {
+    id: 'Astrology',
+    labelMr: 'राशीभविष्य (Astrology)',
+    labelEn: 'Astrology',
+    color: 'bg-violet-700',
+    border: 'border-violet-500',
+    icon: '✨',
+    banner: 'Horoscope, Rashi & Astrology Updates',
+    sources: []
   }
 ];
 
@@ -2791,20 +2841,167 @@ function AppCore() {
     });
   };
 
+  const isJobNewsItem = (item: any): boolean => {
+    if (!item) return false;
+    if (item.category === 'Jobs') return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    const strongJobRegex = /\b(jobs?|recruitment|vacanc(?:y|ies)|exams?|sarkari|government\s+jobs?|careers?|interviews?|admit\s+cards?)\b/i;
+    if (strongJobRegex.test(hay)) return true;
+    const resultRegex = /\bresults?\b/i;
+    if (resultRegex.test(hay) && !/\bas a result\b|\bresult\s+(?:in|of|from)\b|\bresulted\b/i.test(hay)) {
+      return /\b(exam|board|ssc|upsc|jee|neet|gate|mpsc|ibps|rrb|police|recruitment|sarkari|merit|cutoff|scorecard|declared|out|10th|12th|university)\b/i.test(hay);
+    }
+    return false;
+  };
+
+  const extractJobCardInfo = (item: any, lang: string) => {
+    const title = getLocalizedField(item, 'title', lang) || item.title?.en || 'Not in Source';
+    const summary = getLocalizedField(item, 'summary', lang) || item.summary?.en || '';
+    const combined = `${title} ${summary}`;
+    const postMatch = combined.match(/\b((?:[A-Z][A-Za-z0-9&/+-]*\s+){0,4}(?:Recruitment|Vacancy|Vacancies|Posts?|Officer|Clerk|Engineer|Constable|Teacher|Trainee|Intern|Apprentice|Assistant|Manager|Admit Card|Exam|Result)s?)\b/);
+    const postName = postMatch ? postMatch[1].trim() : title;
+    const dateMatch = combined.match(/\b(?:last\s+date(?:\s+to\s+apply)?|apply\s+(?:by|before|till)|deadline)[:\s-]*(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?)\b/i);
+    const lastDate = dateMatch ? dateMatch[0].trim() : 'Not in Source';
+    const applyLink = item.link && item.link !== '#' ? String(item.link) : '';
+    const sourceName = item.source && item.source !== 'News' ? String(item.source) : 'Not in Source';
+    return { title, postName, lastDate, applyLink, sourceName };
+  };
+
+  const isFarmerNewsItem = (item: any): boolean => {
+    if (!item) return false;
+    if (item.category === 'Farmer') return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    return /\b(farmers?|sheti|crops?|bajar\s*bhav|mandi|monsoon|rain(?:fall|s|ing)?|havaman|msp|kisan|agricultur(?:e|al)|pik)\b/i.test(hay);
+  };
+
+  const extractFarmerCardInfo = (item: any, lang: string) => {
+    const title = getLocalizedField(item, 'title', lang) || item.title?.en || 'Not in Source';
+    const summary = getLocalizedField(item, 'summary', lang) || item.summary?.en || '';
+    const sentences = `${title}. ${summary}`
+      .split(/(?<=[.!?।])\s+|\n+/)
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    const bhavSentence = sentences.find(s =>
+      /\b(bajar\s*bhav|mandi|msp|market\s*rate|crop\s*price|quintal|per\s*kg)\b/i.test(s) &&
+      /(?:₹|rs\.?|inr|\d+(?:[.,]\d+)?\s*(?:per|\/|\bquintal|\bkg|\bpercent|%))/i.test(s)
+    );
+    const bajarBhav = bhavSentence ? bhavSentence.slice(0, 140) : 'Not in Source';
+
+    const weatherSentence = sentences.find(s =>
+      /\b(havaman|monsoon|rain(?:fall|s|ing)?|weather|imd|forecast|drought|hailstorm|cyclone|heatwave|cold\s*wave)\b/i.test(s)
+    );
+    const havaman = weatherSentence ? weatherSentence.slice(0, 140) : 'Not in Source';
+
+    const sourceLink = item.link && item.link !== '#' ? String(item.link) : '';
+    const sourceName = item.source && item.source !== 'News' ? String(item.source) : 'Not in Source';
+    return { title, bajarBhav, havaman, sourceLink, sourceName };
+  };
+
+  const isAutoNewsItem = (item: any): boolean => {
+    if (!item) return false;
+    if (item.category === 'Auto') return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    if (/\b(cars?|bikes?|motorcycles?|scooters?|auto\s*news|auto\s*sector|automobiles?|evs?|mileage|petrol|diesel|maruti|honda|yamaha|tata\s+motors|hero\s+motocorp|electric\s+(?:vehicle|car|bike|scooter)s?)\b/i.test(hay)) {
+      return true;
+    }
+    if (/\b(auto|tata|hero)\b/i.test(hay) && /\b(launch(?:ed|es)?|price|electric|ev|suv|sedan|hatchback|scooter|mileage|petrol|diesel|showroom)\b/i.test(hay)) {
+      return true;
+    }
+    return false;
+  };
+
+  const extractAutoCardInfo = (item: any, lang: string) => {
+    const title = getLocalizedField(item, 'title', lang) || item.title?.en || 'Not in Source';
+    const summary = getLocalizedField(item, 'summary', lang) || item.summary?.en || '';
+    const sentences = `${title}. ${summary}`
+      .split(/(?<=[.!?।])\s+|\n+/)
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    const launchOrPrice = sentences.find(s =>
+      (/\b(price|priced|cost|ex-showroom|on-road|rs\.?|inr|lakh|crore|launched?|launch\s+date)\b/i.test(s) &&
+        /(?:₹|rs\.?|inr|\$|€|\d+(?:[.,]\d+)?\s*(?:lakh|crore|k\b)|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|202\d)/i.test(s)) ||
+      /\b(launched\s+(?:in|today|on)|ex-showroom)\b/i.test(s)
+    );
+    const launchPriceText = launchOrPrice ? launchOrPrice.slice(0, 140) : 'Not in Source';
+
+    const rawPhoto = (item as any).image && typeof (item as any).image === 'string' && !(item as any).image.includes('unsplash.com')
+      ? optimizeImageUrl((item as any).image)
+      : '';
+    const sourceLink = item.link && item.link !== '#' ? String(item.link) : '';
+    const sourceName = item.source && item.source !== 'News' ? String(item.source) : 'Not in Source';
+    return { title, launchPriceText, rawPhoto, sourceLink, sourceName };
+  };
+
+  const isCrimeNewsItem = (item: any): boolean => {
+    if (!item) return false;
+    if (item.category === 'Crime') return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    return /\b(crimes?|police|arrest(?:ed|s)?|accidents?|alerts?|thefts?|murders?|frauds?|scams?|missing|warnings?)\b/i.test(hay);
+  };
+
+  const extractCrimeAlertInfo = (item: any, lang: string) => {
+    const title = getLocalizedField(item, 'title', lang) || item.title?.en || 'Not in Source';
+    const rawLoc = String((item as any).locationLabel || (item as any).city || (item as any).district || (item as any).state || '').trim();
+    const fallbackCountry = item.country && item.country !== 'Global' && item.country !== 'World' && item.country !== 'All' ? String(item.country).trim() : '';
+    const titleLocMatch = String(item.title?.en || '').match(/\b(?:in|at|near)\s+([A-Z][a-zA-Z]{2,}(?:\s+[A-Z][a-zA-Z]{2,})?)\b/);
+    const locationText = rawLoc || titleLocMatch?.[1] || fallbackCountry || 'Not in Source';
+
+    const hasValidTime = Boolean(item.pubDate && !isNaN(new Date(item.pubDate).getTime()));
+    const timeText = hasValidTime
+      ? new Date(item.pubDate).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : 'Not in Source';
+
+    const sourceLink = item.link && item.link !== '#' ? String(item.link) : '';
+    const sourceName = item.source && item.source !== 'News' ? String(item.source) : 'Not in Source';
+    return { title, locationText, timeText, sourceLink, sourceName };
+  };
+
+  const RASHI_LIST = [
+    { name: 'Mesha', aliases: ['Mesha', 'Mesh', 'Aries'] },
+    { name: 'Vrishabha', aliases: ['Vrishabha', 'Vrishabh', 'Taurus'] },
+    { name: 'Mithuna', aliases: ['Mithuna', 'Mithun', 'Gemini'] },
+    { name: 'Karka', aliases: ['Karka', 'Kark', 'Cancer'] },
+    { name: 'Simha', aliases: ['Simha', 'Sinh', 'Leo'] },
+    { name: 'Kanya', aliases: ['Kanya', 'Virgo'] },
+    { name: 'Tula', aliases: ['Tula', 'Libra'] },
+    { name: 'Vrischika', aliases: ['Vrischika', 'Vrishchik', 'Scorpio'] },
+    { name: 'Dhanu', aliases: ['Dhanu', 'Sagittarius'] },
+    { name: 'Makara', aliases: ['Makara', 'Makar', 'Capricorn'] },
+    { name: 'Kumbha', aliases: ['Kumbha', 'Kumbh', 'Aquarius'] },
+    { name: 'Meena', aliases: ['Meena', 'Meen', 'Pisces'] },
+  ];
+
+  const isAstrologyNewsItem = (item: any): boolean => {
+    if (!item) return false;
+    if (item.category === 'Astrology') return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    return /\b(horoscopes?|rashis?|astrology|rashifal|jyotish|horoscope\s+today)\b/i.test(hay);
+  };
+
+  const matchesRashiItem = (item: any, rashiName: string): boolean => {
+    if (!rashiName) return true;
+    const entry = RASHI_LIST.find(r => r.name === rashiName);
+    if (!entry) return true;
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''}`;
+    return entry.aliases.some(alias => new RegExp(`\\b${alias}\\b`, 'i').test(hay));
+  };
+
   const getCategoryLabel = (catId: string) => {
     const cat = CATEGORIES.find(c => c.id === catId);
     if (!cat) return catId;
     if (currentLang === 'mr') return cat.labelMr;
     if (currentLang === 'hi') {
-      const hiMap: any = { All: 'सभी', Tech: 'टेक', Sports: 'खेल', Science: 'विज्ञान', Economy: 'अर्थव्यवस्था', Politics: 'राजनीति', Entertainment: 'मनोरंजन', Local: 'स्थानीय', Weather: 'मौसम', GoodNews: 'सकारात्मक' };
+      const hiMap: any = { All: 'सभी', Tech: 'टेक', Sports: 'खेल', Science: 'विज्ञान', Economy: 'अर्थव्यवस्था', Politics: 'राजनीति', Entertainment: 'मनोरंजन', Local: 'स्थानीय', Weather: 'मौसम', GoodNews: 'सकारात्मक', Jobs: 'नौकरी + करियर', Farmer: 'किसान + खेती', Auto: 'ऑटो + बाइक', Crime: 'अपराध + अलर्ट', Astrology: 'राशिफल (Astrology)' };
       return hiMap[catId] || cat.labelEn;
     }
     if (currentLang === 'es') {
-      const esMap: any = { All: 'Todo', Tech: 'Tecnología', Sports: 'Deportes', Science: 'Ciencia', Economy: 'Economía', Politics: 'Política', Entertainment: 'Entretenimiento', Local: 'Local', Weather: 'Clima', GoodNews: 'Buenas Noticias' };
+      const esMap: any = { All: 'Todo', Tech: 'Tecnología', Sports: 'Deportes', Science: 'Ciencia', Economy: 'Economía', Politics: 'Política', Entertainment: 'Entretenimiento', Local: 'Local', Weather: 'Clima', GoodNews: 'Buenas Noticias', Jobs: 'Empleos + Carrera', Farmer: 'Agricultura', Auto: 'Autos + Motos', Crime: 'Seguridad + Alerta', Astrology: 'Astrología' };
       return esMap[catId] || cat.labelEn;
     }
     if (currentLang === 'fr') {
-      const frMap: any = { All: 'Tous', Tech: 'Tech', Sports: 'Sports', Science: 'Science', Economy: 'Économie', Politics: 'Politique', Entertainment: 'Divertissement', Local: 'Local', Weather: 'Météo', GoodNews: 'Bonne Nouvelle' };
+      const frMap: any = { All: 'Tous', Tech: 'Tech', Sports: 'Sports', Science: 'Science', Economy: 'Économie', Politics: 'Politique', Entertainment: 'Divertissement', Local: 'Local', Weather: 'Météo', GoodNews: 'Bonne Nouvelle', Jobs: 'Emplois + Carrière', Farmer: 'Agriculture', Auto: 'Auto + Moto', Crime: 'Sécurité + Alerte', Astrology: 'Astrologie' };
       return frMap[catId] || cat.labelEn;
     }
     return cat.labelEn;
@@ -2812,6 +3009,7 @@ function AppCore() {
 
   const [currentCountry, setCurrentCountry] = useState('all');
   const [currentCategory, setCurrentCategory] = useState('All');
+  const [selectedRashi, setSelectedRashi] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   useEffect(() => {
@@ -5894,6 +6092,15 @@ function AppCore() {
       : false
   ), [myCity, baseSourcePool]);
 
+  const hasTodayJobNews = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    return baseSourcePool.some(item => {
+      if (!isJobNewsItem(item)) return false;
+      const ts = Number(item.pubDate || 0);
+      return ts > 0 && new Date(ts).toDateString() === todayStr;
+    });
+  }, [baseSourcePool]);
+
   const filteredNews = useMemo(() => {
     const qLower = debouncedSearchQuery.toLowerCase();
     const hasSearch = debouncedSearchQuery.trim() !== '';
@@ -5907,6 +6114,16 @@ function AppCore() {
         matchesCategory = !!item.isLocal || item.category === 'Local';
       } else if (currentCategory === 'Weather') {
         matchesCategory = item.category === 'Weather' || item.category === 'Science' || Boolean(item.title.en && item.title.en.toLowerCase().includes('weather'));
+      } else if (currentCategory === 'Jobs') {
+        matchesCategory = isJobNewsItem(item);
+      } else if (currentCategory === 'Farmer') {
+        matchesCategory = isFarmerNewsItem(item);
+      } else if (currentCategory === 'Auto') {
+        matchesCategory = isAutoNewsItem(item);
+      } else if (currentCategory === 'Crime') {
+        matchesCategory = isCrimeNewsItem(item);
+      } else if (currentCategory === 'Astrology') {
+        matchesCategory = isAstrologyNewsItem(item);
       } else {
         matchesCategory = item.category === currentCategory;
       }
@@ -9868,6 +10085,21 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   >
                     <span>{cat.icon}</span>
                     <span>{getCategoryLabel(cat.id)}</span>
+                    {cat.id === 'Jobs' && hasTodayJobNews && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase leading-none">
+                        NEW
+                      </span>
+                    )}
+                    {cat.id === 'Farmer' && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded bg-lime-800 text-white text-[9px] font-black leading-none">
+                        🌾
+                      </span>
+                    )}
+                    {cat.id === 'Auto' && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 text-white text-[9px] font-black leading-none">
+                        🚗
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -10059,7 +10291,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <h1 className="text-base sm:text-xl font-black tracking-tight text-gray-900 dark:text-white mb-3">
                 DWU24 - Daily World Update 24 | 24/7 Live Real News
               </h1>
-              {sortedNews.length > 0 && (() => {
+              {currentCategory !== 'Jobs' && currentCategory !== 'Farmer' && currentCategory !== 'Auto' && currentCategory !== 'Crime' && currentCategory !== 'Astrology' && sortedNews.length > 0 && (() => {
                 const heroItem = sortedNews[0];
                 const title = getLocalizedField(heroItem, 'title', currentLang);
                 const summary = getLocalizedField(heroItem, 'summary', currentLang);
@@ -10263,7 +10495,427 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               })()}
 
               {/* NEWS GRID */}
-              {sortedNews.length === 0 ? (
+              {currentCategory === 'Astrology' ? (() => {
+                const rashiMatched = sortedNews.filter(it => matchesRashiItem(it, selectedRashi));
+                const fallbackOrigUrl = sortedNews.find(it => it.link && it.link !== '#')?.link
+                  || `https://news.google.com/search?q=${encodeURIComponent(selectedRashi ? `${selectedRashi} Rashifal Horoscope Today` : 'Aajche Rashifal Horoscope Today')}`;
+                return (
+                  <div className="space-y-5">
+                    <div className="px-4 py-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs font-bold text-violet-900 dark:text-violet-200 flex flex-wrap items-center justify-between gap-2">
+                      <span>✨ For Entertainment Only - DWU24 does not predict future</span>
+                      {selectedRashi && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRashi('')}
+                          className="text-xs font-black underline cursor-pointer"
+                        >
+                          Show All Rashis
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                      {RASHI_LIST.map(r => (
+                        <button
+                          key={r.name}
+                          type="button"
+                          onClick={() => setSelectedRashi(prev => prev === r.name ? '' : r.name)}
+                          className={`px-3 py-2 rounded-lg text-xs font-black border transition-all cursor-pointer ${
+                            selectedRashi === r.name
+                              ? 'bg-violet-700 text-white border-violet-600 shadow-sm'
+                              : isDarkMode
+                                ? 'bg-gray-900 text-gray-200 border-gray-700 hover:border-violet-500'
+                                : 'bg-white text-gray-800 border-gray-200 hover:border-violet-500'
+                          }`}
+                        >
+                          ✨ {r.name}
+                        </button>
+                      ))}
+                    </div>
+
+                    {rashiMatched.length === 0 ? (
+                      <div className="p-10 text-center rounded-xl border border-violet-200 dark:border-violet-800 bg-white dark:bg-gray-900 space-y-3">
+                        <div className="text-3xl">✨</div>
+                        <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                          Aajche Rashifal - Not in Source - Original Source var Bagha
+                        </h3>
+                        <div>
+                          <a
+                            href={fallbackOrigUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-4 py-2 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-black inline-flex items-center gap-1"
+                          >
+                            Original Source ↗
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+                        {rashiMatched.slice(0, visibleCardCount).map((item, cardIdx) => {
+                          const title = getLocalizedField(item, 'title', currentLang) || item.title?.en || 'Not in Source';
+                          const summary = getLocalizedField(item, 'summary', currentLang) || item.summary?.en || '';
+                          const sourceName = item.source && item.source !== 'News' ? item.source : 'Not in Source';
+                          const origLink = item.link && item.link !== '#' ? item.link : '';
+                          return (
+                            <article
+                              key={`astro-${item.id || getStableNewsKey(item) || cardIdx}`}
+                              onClick={() => openDetail(item)}
+                              className={`rounded-xl border border-violet-200 dark:border-violet-800 p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                  <span className="px-2 py-0.5 rounded bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-300">
+                                    ✨ {selectedRashi || 'Astrology'}
+                                  </span>
+                                  <span className="text-gray-500 dark:text-gray-400">
+                                    🕒 {formatTimeAgo(item.pubDate)}
+                                  </span>
+                                </div>
+                                <h3 className="text-base font-black leading-snug text-gray-900 dark:text-white">
+                                  {title}
+                                </h3>
+                                {summary && (
+                                  <p className="text-xs text-gray-600 dark:text-gray-300 line-clamp-3">
+                                    {summary}
+                                  </p>
+                                )}
+                                <div className="text-xs text-gray-500 dark:text-gray-400 font-bold">
+                                  Source: {sourceName}
+                                </div>
+                              </div>
+                              <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
+                                {origLink ? (
+                                  <a
+                                    href={origLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="px-3.5 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
+                                  >
+                                    Original Source ↗
+                                  </a>
+                                ) : (
+                                  <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); openDetail(item); }}
+                                  className="text-xs font-black text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                >
+                                  {ui.readMore} →
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })() : currentCategory === 'Crime' ? (
+                sortedNews.length === 0 ? (
+                  <div className="p-12 text-center rounded-xl border-2 border-red-600 bg-white dark:bg-gray-900">
+                    <div className="text-3xl mb-2">🚨</div>
+                    <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                      No Crime Alert Today - Not in Source
+                    </h3>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                      const cInfo = extractCrimeAlertInfo(item, currentLang);
+                      return (
+                        <article
+                          key={`crime-${item.id || getStableNewsKey(item) || cardIdx}`}
+                          className={`rounded-xl border-2 border-red-600 p-5 shadow-sm flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                              <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
+                                🚨 Crime + Alert
+                              </span>
+                              <span className="text-gray-500 dark:text-gray-400">
+                                {cInfo.timeText}
+                              </span>
+                            </div>
+                            <h3 className="text-base font-black leading-snug text-gray-900 dark:text-white">
+                              {cInfo.title}
+                            </h3>
+                            <div className="text-xs space-y-1 pt-1 text-gray-700 dark:text-gray-300">
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Location: </span>
+                                <span className="font-semibold">{cInfo.locationText}</span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Time: </span>
+                                <span className="font-semibold">{cInfo.timeText}</span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold">{cInfo.sourceName}</span>
+                              </div>
+                            </div>
+                            <div className="px-2.5 py-1.5 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[11px] font-bold text-red-700 dark:text-red-300">
+                              Stay Safe - Verify from Original Source
+                            </div>
+                          </div>
+                          <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
+                            {cInfo.sourceLink ? (
+                              <a
+                                href={cInfo.sourceLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
+                              >
+                                Original Source ↗
+                              </a>
+                            ) : (
+                              <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )
+              ) : currentCategory === 'Auto' ? (
+                sortedNews.length === 0 ? (
+                  <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    <div className="text-3xl mb-2">🚗</div>
+                    <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                      No Auto News Today - Not in Source
+                    </h3>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                      const autoInfo = extractAutoCardInfo(item, currentLang);
+                      return (
+                        <article
+                          key={`auto-${item.id || getStableNewsKey(item) || cardIdx}`}
+                          onClick={() => openDetail(item)}
+                          className={`rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+                        >
+                          {autoInfo.rawPhoto && (
+                            <SmartNewsImage
+                              src={autoInfo.rawPhoto}
+                              originalSrc={(item as any).originalImage}
+                              alt={autoInfo.title}
+                              headline={autoInfo.title}
+                              category="Auto + Bike"
+                              rawCategory="Auto"
+                              source={autoInfo.sourceName}
+                              dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : undefined}
+                              heightClass="h-44"
+                              imgClassName="w-full h-44 object-cover"
+                            />
+                          )}
+                          <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                                  🚗 Auto + Bike
+                                </span>
+                                <span className="text-gray-500 dark:text-gray-400">
+                                  🕒 {formatTimeAgo(item.pubDate)}
+                                </span>
+                              </div>
+                              <h3 className="text-base font-black leading-snug text-gray-900 dark:text-white">
+                                {autoInfo.title}
+                              </h3>
+                              <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
+                                <div>
+                                  <span className="font-bold text-gray-500 dark:text-gray-400">Launch / Price: </span>
+                                  <span className={autoInfo.launchPriceText === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
+                                    {autoInfo.launchPriceText}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                  <span className="font-bold">{autoInfo.sourceName}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
+                              {autoInfo.sourceLink ? (
+                                <a
+                                  href={autoInfo.sourceLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
+                                >
+                                  Original Source ↗
+                                </a>
+                              ) : (
+                                <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openDetail(item); }}
+                                className="text-xs font-black text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              >
+                                {ui.readMore} →
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )
+              ) : currentCategory === 'Farmer' ? (
+                sortedNews.length === 0 ? (
+                  <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    <div className="text-3xl mb-2">🌾</div>
+                    <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                      No Farmer News Today - Not in Source - Check Tomorrow
+                    </h3>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                      const fInfo = extractFarmerCardInfo(item, currentLang);
+                      return (
+                        <article
+                          key={`farmer-${item.id || getStableNewsKey(item) || cardIdx}`}
+                          onClick={() => openDetail(item)}
+                          className={`rounded-xl border border-lime-200 dark:border-lime-800 p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                              <span className="px-2 py-0.5 rounded bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-300">
+                                🌾 Farmer + Sheti
+                              </span>
+                              <span className="text-gray-500 dark:text-gray-400">
+                                🕒 {formatTimeAgo(item.pubDate)}
+                              </span>
+                            </div>
+                            <h3 className="text-base font-black leading-snug text-gray-900 dark:text-white">
+                              {fInfo.title}
+                            </h3>
+                            <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Bajar Bhav: </span>
+                                <span className={fInfo.bajarBhav === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
+                                  {fInfo.bajarBhav}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Havaman: </span>
+                                <span className={fInfo.havaman === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-sky-700 dark:text-sky-400 font-semibold'}>
+                                  {fInfo.havaman}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold">{fInfo.sourceName}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
+                            {fInfo.sourceLink ? (
+                              <a
+                                href={fInfo.sourceLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-3.5 py-1.5 rounded-lg bg-lime-700 hover:bg-lime-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
+                              >
+                                Original Source ↗
+                              </a>
+                            ) : (
+                              <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); openDetail(item); }}
+                              className="text-xs font-black text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              {ui.readMore} →
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )
+              ) : currentCategory === 'Jobs' ? (
+                sortedNews.length === 0 ? (
+                  <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    <div className="text-3xl mb-2">💼</div>
+                    <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                      No Job News Today - Not in Source - Check Tomorrow
+                    </h3>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                      const jobInfo = extractJobCardInfo(item, currentLang);
+                      return (
+                        <article
+                          key={`job-${item.id || getStableNewsKey(item) || cardIdx}`}
+                          onClick={() => openDetail(item)}
+                          className={`rounded-xl border border-indigo-200 dark:border-indigo-800 p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                              <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                                💼 Jobs + Career
+                              </span>
+                              <span className="text-gray-500 dark:text-gray-400">
+                                🕒 {formatTimeAgo(item.pubDate)}
+                              </span>
+                            </div>
+                            <h3 className="text-base font-black leading-snug text-gray-900 dark:text-white">
+                              {jobInfo.title}
+                            </h3>
+                            <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Post Name: </span>
+                                <span className="font-semibold">{jobInfo.postName}</span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Last Date: </span>
+                                <span className={`font-semibold ${jobInfo.lastDate === 'Not in Source' ? 'text-gray-500' : 'text-red-600 dark:text-red-400'}`}>
+                                  {jobInfo.lastDate}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold">{jobInfo.sourceName}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
+                            {jobInfo.applyLink ? (
+                              <a
+                                href={jobInfo.applyLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
+                              >
+                                Apply Link ↗
+                              </a>
+                            ) : (
+                              <span className="text-xs font-bold text-gray-500">Apply Link: Not in Source</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); openDetail(item); }}
+                              className="text-xs font-black text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              {ui.readMore} →
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )
+              ) : sortedNews.length === 0 ? (
                 <div className="p-12 text-center">
                   <h3 className="text-lg font-bold">{ui.noNewsTitle}</h3>
                   <p className="text-sm">{ui.noNews}</p>

@@ -733,6 +733,139 @@ async function startServer() {
   let lastGoodRssPayload: any = null;
   const apiFailStreaks = { news: 0, score: 0, rss: 0 };
 
+  // Free Google News RSS Sources for New Categories (Jobs, Farmer, Auto, Crime, Astrology)
+  const NEW_CATEGORY_RSS_FEEDS: { category: string; url: string }[] = [
+    {
+      category: 'Jobs',
+      url: 'https://news.google.com/rss/search?q=Government+Jobs+India&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      category: 'Farmer',
+      url: 'https://news.google.com/rss/search?q=Farmer+Mandi+Bajar+Bhav&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      category: 'Auto',
+      url: 'https://news.google.com/rss/search?q=Car+Bike+Launch+India&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      category: 'Crime',
+      url: 'https://news.google.com/rss/search?q=Crime+Alert+India&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      category: 'Astrology',
+      url: 'https://news.google.com/rss/search?q=Horoscope+Today+Rashifal&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+  ];
+
+  const categoryRssCache = new Map<string, { items: any[]; updatedAt: number; failed: boolean }>();
+  let categoryRssRefreshPromise: Promise<void> | null = null;
+
+  const decodeXmlText = (raw: string) =>
+    String(raw || '')
+      .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_m, d) => String.fromCharCode(Number(d)))
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const extractTag = (block: string, tag: string) => {
+    const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+    return m ? m[1] : '';
+  };
+
+  const parseGoogleRssItems = (xml: string, category: string) => {
+    const items: any[] = [];
+    const matches = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+    for (let i = 0; i < Math.min(matches.length, 15); i++) {
+      const block = matches[i];
+      const rawTitle = decodeXmlText(extractTag(block, 'title'));
+      if (!rawTitle) continue;
+      const link = decodeXmlText(extractTag(block, 'link')) || '';
+      const pubRaw = decodeXmlText(extractTag(block, 'pubDate'));
+      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
+      const pubDate = Number.isFinite(pubMs) ? pubMs : Date.now();
+      const source = decodeXmlText(extractTag(block, 'source')) || 'Google News RSS';
+      const desc = decodeXmlText(extractTag(block, 'description')) || 'Not in Source';
+      const cleanTitle = rawTitle.replace(/\s+-\s+[^-]+$/, '').trim() || rawTitle;
+      const idSlug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+      const id = `cat-${category.toLowerCase()}-${idSlug || i}`;
+      items.push({
+        id,
+        title: { en: cleanTitle, mr: cleanTitle, hi: cleanTitle, es: cleanTitle, fr: cleanTitle },
+        summary: { en: desc, mr: desc, hi: desc, es: desc, fr: desc },
+        fullStory: { en: desc, mr: desc, hi: desc, es: desc, fr: desc },
+        source,
+        link: link || '#',
+        image: '',
+        category,
+        country: 'India',
+        flagEmoji: '🇮🇳',
+        pubDate,
+      });
+    }
+    return items;
+  };
+
+  const refreshCategoryRssFeeds = async () => {
+    if (categoryRssRefreshPromise) return categoryRssRefreshPromise;
+    categoryRssRefreshPromise = (async () => {
+      await Promise.all(
+        NEW_CATEGORY_RSS_FEEDS.map(async (feed) => {
+          try {
+            const r = await fetch(feed.url, {
+              headers: { 'User-Agent': 'DWU24-NewsBot/1.0 (+https://dwu24.vercel.app)' },
+              signal: AbortSignal.timeout(7000),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const xml = await r.text();
+            const parsed = parseGoogleRssItems(xml, feed.category);
+            if (parsed.length > 0) {
+              categoryRssCache.set(feed.category, {
+                items: parsed,
+                updatedAt: Date.now(),
+                failed: false,
+              });
+            } else if (!categoryRssCache.has(feed.category)) {
+              categoryRssCache.set(feed.category, { items: [], updatedAt: Date.now(), failed: true });
+            }
+          } catch (err: any) {
+            const prev = categoryRssCache.get(feed.category);
+            if (prev) {
+              categoryRssCache.set(feed.category, { ...prev, failed: true });
+            } else {
+              categoryRssCache.set(feed.category, { items: [], updatedAt: Date.now(), failed: true });
+            }
+            console.error(`[DWU24 Category RSS] ${feed.category} fetch failed (${err?.message || 'error'}); using cached/Not in Source`);
+          }
+        })
+      );
+    })().finally(() => {
+      categoryRssRefreshPromise = null;
+    });
+    return categoryRssRefreshPromise;
+  };
+
+  const getCachedCategoryRssItems = async () => {
+    if (categoryRssCache.size === 0) {
+      await Promise.race([
+        refreshCategoryRssFeeds(),
+        new Promise((resolve) => setTimeout(resolve, 3500)),
+      ]);
+    }
+    const merged: any[] = [];
+    for (const feed of NEW_CATEGORY_RSS_FEEDS) {
+      const entry = categoryRssCache.get(feed.category);
+      if (entry?.items?.length) merged.push(...entry.items);
+    }
+    return merged;
+  };
+
   app.get('/api/public/news', async (req, res, next) => {
     if (req.headers['x-dwu-bypass-cache'] === '1') {
       const origJson = res.json.bind(res);
@@ -748,6 +881,20 @@ async function startServer() {
       return next();
     }
 
+    const extraCatItems = await getCachedCategoryRssItems();
+    const mapPublicCatItem = (it: any) => ({
+      id: it.id,
+      headline: it.title?.en || '',
+      summary: it.summary?.en || 'Not in Source',
+      source: it.source || 'Google News RSS',
+      url: it.link || 'https://dwu24.vercel.app/',
+      image: it.image || '',
+      category: it.category,
+      country: it.country || 'India',
+      pubDate: it.pubDate,
+      date: new Date(it.pubDate || Date.now()).toISOString(),
+    });
+
     let lastErr: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -759,6 +906,22 @@ async function startServer() {
           const payload = await r.json();
           if (payload && ((Array.isArray(payload.data) && payload.data.length > 0) || payload.item)) {
             apiFailStreaks.news = 0;
+            if (Array.isArray(payload.data) && !req.query.id && extraCatItems.length > 0) {
+              const seen = new Set(payload.data.map((x: any) => String(x?.id || x?.headline || '').toLowerCase()));
+              const mappedExtra = extraCatItems
+                .filter((x) => {
+                  const topic = String(req.query.topic || req.query.category || '').trim().toLowerCase();
+                  if (topic && topic !== 'all') return String(x.category).toLowerCase() === topic;
+                  return true;
+                })
+                .map(mapPublicCatItem)
+                .filter((x) => !seen.has(String(x.id).toLowerCase()) && !seen.has(String(x.headline).toLowerCase()));
+              if (mappedExtra.length > 0) {
+                const limit = Number(req.query.limit || 0);
+                const merged = [...payload.data, ...mappedExtra];
+                payload.data = limit > 0 ? merged.slice(0, limit) : merged;
+              }
+            }
             publicNewsCache.set(req.originalUrl, payload);
             if (Array.isArray(payload.data) && payload.data.length > 0) {
               lastGoodPublicNewsPayload = payload;
@@ -784,9 +947,11 @@ async function startServer() {
     const fallback =
       publicNewsCache.get(req.originalUrl) ||
       lastGoodPublicNewsPayload ||
-      (engineCache.newsItems.length > 0
-        ? { success: true, data: engineCache.newsItems, count: engineCache.newsItems.length }
-        : { success: true, data: [], count: 0 });
+      (extraCatItems.length > 0
+        ? { success: true, data: extraCatItems.map(mapPublicCatItem), count: extraCatItems.length }
+        : engineCache.newsItems.length > 0
+          ? { success: true, data: engineCache.newsItems, count: engineCache.newsItems.length }
+          : { success: true, data: [], count: 0, note: 'Not in Source' });
     return res.status(200).json({
       ...fallback,
       success: true,
@@ -840,13 +1005,35 @@ async function startServer() {
       return next();
     }
 
+    const extraCatItems = await getCachedCategoryRssItems();
+    const mergeExtraIntoRss = (payload: any) => {
+      if (!payload || typeof payload !== 'object' || extraCatItems.length === 0) return payload;
+      const sinceMs = Number(req.query.since || 0);
+      if (Array.isArray(payload.news)) {
+        const seen = new Set(payload.news.map((n: any) => String(n?.id || n?.link || n?.title?.en || '').toLowerCase()));
+        const additions = extraCatItems.filter((it) => !seen.has(String(it.id).toLowerCase()) && !seen.has(String(it.link).toLowerCase()) && !seen.has(String(it.title?.en || '').toLowerCase()));
+        if (additions.length > 0) {
+          payload.news = [...payload.news, ...additions];
+          payload.total = payload.news.length;
+        }
+      }
+      if (sinceMs > 0 && Array.isArray(payload.newItems)) {
+        const seenNew = new Set(payload.newItems.map((n: any) => String(n?.id || '').toLowerCase()));
+        const recentExtras = extraCatItems.filter((it) => Number(it.pubDate || 0) > sinceMs && !seenNew.has(String(it.id).toLowerCase()));
+        if (recentExtras.length > 0) {
+          payload.newItems = [...payload.newItems, ...recentExtras];
+        }
+      }
+      return payload;
+    };
+
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}${req.originalUrl}`, {
         headers: { 'x-dwu-bypass-cache': '1' },
         signal: AbortSignal.timeout(8000),
       });
       if (r.ok) {
-        const payload = await r.json();
+        const payload = mergeExtraIntoRss(await r.json());
         if (payload && Array.isArray(payload.news) && payload.news.length > 0) {
           apiFailStreaks.rss = 0;
           lastGoodRssPayload = payload;
@@ -859,7 +1046,7 @@ async function startServer() {
       if (apiFailStreaks.rss >= 3) {
         console.error(`[DWU24 Self-Healing] /api/rss failed ${apiFailStreaks.rss} times (${err?.message}); serving fallback cache`);
       }
-      const fallback = lastGoodRssPayload || { news: [], total: 0, showingCached: true };
+      const fallback = lastGoodRssPayload || { news: extraCatItems, total: extraCatItems.length, showingCached: true, note: extraCatItems.length === 0 ? 'Not in Source' : undefined };
       return res.status(200).json({ ...fallback, cached: true, showingCached: true });
     }
   });
@@ -1002,6 +1189,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`DWU24 Full-Stack server running on http://localhost:${PORT}`);
     setTimeout(() => {
+      refreshCategoryRssFeeds().catch(() => {});
       runEngineWorker().catch(() => {});
     }, 4000);
     // 24/7 Always-Live Keep-Alive + Hidden Auto-Pilot Worker every 5 minutes
@@ -1009,6 +1197,7 @@ async function startServer() {
       try {
         await fetch(`http://127.0.0.1:${PORT}/api/health`);
       } catch {}
+      await refreshCategoryRssFeeds();
       await runEngineWorker();
     }, 5 * 60 * 1000);
     // Auto-refresh sitemap.xml + rss.xml cache every 10 minutes
