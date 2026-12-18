@@ -180,6 +180,10 @@ async function startServer() {
     rssUpdatedAt: number;
     failCount: number;
     lastError: string | null;
+    lastRssFetchAt: number | null;
+    lastRssFetchStatus: 'Success' | 'FAIL' | 'IDLE';
+    lastRssNewsAdded: number;
+    knownRssKeys: Set<string>;
   } = {
     engine: 'LIVE',
     lastUpdate: null,
@@ -195,6 +199,10 @@ async function startServer() {
     rssUpdatedAt: 0,
     failCount: 0,
     lastError: null,
+    lastRssFetchAt: null,
+    lastRssFetchStatus: 'IDLE',
+    lastRssNewsAdded: 0,
+    knownRssKeys: new Set<string>(),
   };
 
   const buildSitemapXml = (items: any[]) => {
@@ -284,16 +292,18 @@ async function startServer() {
   };
 
   let activeWorkerPromise: Promise<void> | null = null;
-  const runEngineWorker = async () => {
+  const runEngineWorker = async (forceRss = false) => {
     if (activeWorkerPromise) return activeWorkerPromise;
     activeWorkerPromise = (async () => {
       const errors: string[] = [];
       let fetchedNews: any[] = [];
       let scoreOk = false;
       let rssOk = false;
+      let rssNewsAdded = 0;
 
       try {
         const newsRes = await fetch(`http://127.0.0.1:${PORT}/api/public/news?limit=200`, {
+          headers: forceRss ? { 'x-dwu-bypass-cache': '1' } : undefined,
           signal: AbortSignal.timeout(8000),
         });
         if (!newsRes.ok) {
@@ -330,14 +340,32 @@ async function startServer() {
       }
 
       try {
-        const rssRes = await fetch(`http://127.0.0.1:${PORT}/api/rss`, {
-          signal: AbortSignal.timeout(8000),
+        const rssRes = await fetch(`http://127.0.0.1:${PORT}/api/rss${forceRss ? '?force=true' : ''}`, {
+          signal: AbortSignal.timeout(12000),
         });
         if (!rssRes.ok) {
           errors.push(`/api/rss HTTP ${rssRes.status}`);
         } else {
-          await rssRes.json();
-          rssOk = true;
+          const rssJson = await rssRes.json();
+          const rssList = Array.isArray(rssJson?.news) ? rssJson.news : [];
+          rssOk = rssList.length > 0;
+          if (rssOk) {
+            const currentKeys = new Set<string>();
+            for (const it of rssList) {
+              const k = String(it?.id || it?.link || it?.title?.en || '').trim();
+              if (!k) continue;
+              currentKeys.add(k);
+              if (engineCache.knownRssKeys.size > 0 && !engineCache.knownRssKeys.has(k)) {
+                rssNewsAdded += 1;
+              }
+            }
+            if (engineCache.knownRssKeys.size === 0) {
+              rssNewsAdded = currentKeys.size;
+            }
+            engineCache.knownRssKeys = currentKeys;
+          } else {
+            errors.push('/api/rss returned 0 items');
+          }
         }
       } catch (e: any) {
         errors.push(`/api/rss: ${e?.message || 'fetch failed'}`);
@@ -345,6 +373,9 @@ async function startServer() {
 
       engineCache.scoreStatus = scoreOk ? 'LIVE' : 'ERROR';
       engineCache.rssStatus = rssOk ? 'OK' : 'ERROR';
+      engineCache.lastRssFetchAt = Date.now();
+      engineCache.lastRssFetchStatus = rssOk ? 'Success' : 'FAIL';
+      engineCache.lastRssNewsAdded = rssOk ? rssNewsAdded : 0;
 
       if (fetchedNews.length > 0) {
         const sig = fetchedNews.map((it) => `${it.id}:${it.published}`).join('|');
@@ -388,6 +419,9 @@ async function startServer() {
       scoreStatus: engineCache.scoreStatus,
       sitemapStatus: engineCache.sitemapStatus,
       rssStatus: engineCache.rssStatus,
+      lastRssFetchAt: engineCache.lastRssFetchAt,
+      lastRssFetchStatus: engineCache.lastRssFetchStatus,
+      lastRssNewsAdded: engineCache.lastRssNewsAdded,
       uptime: Math.floor((Date.now() - serverStartedAt) / 1000),
       failCount: engineCache.failCount,
       lastError: engineCache.lastError,
@@ -852,7 +886,10 @@ async function startServer() {
   };
 
   const getCachedCategoryRssItems = async () => {
-    if (categoryRssCache.size === 0) {
+    const isStale =
+      categoryRssCache.size === 0 ||
+      Array.from(categoryRssCache.values()).every((entry) => Date.now() - entry.updatedAt > 5 * 60 * 1000);
+    if (isStale) {
       await Promise.race([
         refreshCategoryRssFeeds(),
         new Promise((resolve) => setTimeout(resolve, 3500)),
@@ -920,6 +957,7 @@ async function startServer() {
                 const limit = Number(req.query.limit || 0);
                 const merged = [...payload.data, ...mappedExtra];
                 payload.data = limit > 0 ? merged.slice(0, limit) : merged;
+                payload.count = payload.data.length;
               }
             }
             publicNewsCache.set(req.originalUrl, payload);
@@ -1049,6 +1087,126 @@ async function startServer() {
       const fallback = lastGoodRssPayload || { news: extraCatItems, total: extraCatItems.length, showingCached: true, note: extraCatItems.length === 0 ? 'Not in Source' : undefined };
       return res.status(200).json({ ...fallback, cached: true, showingCached: true });
     }
+  });
+
+  const normalizeNewsCategory = (raw: string) => {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'all') return 'All';
+    if (s === 'world') return 'World';
+    if (s === 'india') return 'India';
+    if (s === 'tech' || s === 'technology') return 'Tech';
+    if (s === 'science') return 'Science';
+    if (s === 'sports' || s === 'sport') return 'Sports';
+    if (s === 'cricket') return 'Cricket';
+    if (s === 'economy' || s === 'business') return 'Economy';
+    if (s === 'politics') return 'Politics';
+    if (s === 'entertainment') return 'Entertainment';
+    if (s === 'local') return 'Local';
+    if (s === 'weather') return 'Weather';
+    if (s === 'good news' || s === 'goodnews') return 'GoodNews';
+    if (s === 'education + gk' || s === 'education' || s === 'gk') return 'Education';
+    if (s === 'jobs + career' || s === 'jobs' || s === 'career') return 'Jobs';
+    if (s === 'farmer + sheti' || s === 'farmer' || s === 'sheti') return 'Farmer';
+    if (s === 'auto + bike' || s === 'auto' || s === 'bike') return 'Auto';
+    if (s === 'crime + alert' || s === 'crime' || s === 'alert') return 'Crime';
+    if (s === 'astrology' || s === 'horoscope') return 'Astrology';
+    return raw.trim();
+  };
+
+  const matchesServerNewsCategory = (item: any, catId: string): boolean => {
+    if (!item || !catId || catId === 'All') return true;
+    const itemCat = String(item.category || '').trim().toLowerCase();
+    const itemCountry = String(item.country || '').trim().toLowerCase();
+    const titleEn = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
+    const sumEn = typeof item.summary === 'object' && item.summary !== null ? (item.summary.en || '') : String(item.summary || '');
+    const titleMr = typeof item.title === 'object' && item.title !== null ? (item.title.mr || '') : '';
+    const titleHi = typeof item.title === 'object' && item.title !== null ? (item.title.hi || '') : '';
+    const hay = `${titleEn} ${sumEn} ${titleMr} ${titleHi} ${itemCat} ${itemCountry} ${item.source || ''}`.toLowerCase();
+
+    switch (catId) {
+      case 'World':
+        return itemCat === 'world' || /\b(world|global|international|united nations|nato|usa|u\.s\.|china|russia|ukraine|europe|uk|britain|france|germany|japan|israel|gaza|iran|middle east|summit|diplomacy|foreign)\b/i.test(hay);
+      case 'India':
+        return itemCountry === 'india' || itemCat === 'india' || /\b(india|indian|delhi|new delhi|mumbai|maharashtra|modi|parliament|lok sabha|rajya sabha|supreme court|rbi|isro|bcci|rupee|upi|bengaluru|chennai|kolkata|hyderabad|pune)\b/i.test(hay);
+      case 'Tech':
+        return itemCat === 'tech' || /\b(tech|technology|ai|artificial intelligence|software|app|google|apple|microsoft|meta|openai|chatgpt|cyber|smartphone|iphone|android|5g|chip|semiconductor|startup|gadget)\b/i.test(hay);
+      case 'Science':
+        return itemCat === 'science' || /\b(science|scientific|space|nasa|isro|climate|research|quantum|rocket|satellite|moon|mars|planet|asteroid|biology|physics|discovery|scientist)\b/i.test(hay);
+      case 'Sports':
+        return itemCat === 'sports' || /\b(sports?|cricket|football|soccer|ipl|fifa|tennis|hockey|badminton|olympics|match|tournament|goal|wicket|championship|medal|league|athlete)\b/i.test(hay);
+      case 'Cricket':
+        return itemCat === 'cricket' || /\b(cricket|ipl|bcci|icc|t20|odi|test match|wicket|wickets|runs|century|batsman|bowler|kohli|rohit|bumrah|dhoni|wpl)\b/i.test(hay);
+      case 'Economy':
+        return itemCat === 'economy' || itemCat === 'business' || /\b(economy|economic|market|stock|sensex|nifty|gdp|inflation|rbi|bank|banking|rupee|dollar|trade|tariff|business|finance|tax|budget|investment|crypto)\b/i.test(hay);
+      case 'Politics':
+        return itemCat === 'politics' || /\b(politics|political|election|elections|vote|voting|parliament|minister|prime minister|chief minister|government|cabinet|party|bjp|congress|senate|president|bill|policy|mp|mla)\b/i.test(hay);
+      case 'Entertainment':
+        return itemCat === 'entertainment' || /\b(entertainment|bollywood|hollywood|movie|movies|film|cinema|actor|actress|singer|music|ott|netflix|amazon prime|box office|trailer|celebrity)\b/i.test(hay);
+      case 'Local':
+        return Boolean(item.isLocal) || itemCat === 'local' || /\b(maharashtra|mumbai|pune|kolhapur|sangli|satara|nagpur|nashik|thane|solapur|vita|karad|local|municipal|district|taluka|मराठी|महाराष्ट्र|कोल्हापूर|पुणे|सांगली)\b/i.test(hay);
+      case 'Weather':
+        return itemCat === 'weather' || /\b(weather|rain|rainfall|monsoon|imd|forecast|cyclone|storm|heatwave|cold wave|flood|flooding|temperature|humidity|drought|hailstorm|havaman|हवामान|पाऊस)\b/i.test(hay);
+      case 'GoodNews':
+        return itemCat === 'goodnews' || itemCat === 'good news' || /\b(good news|positive|milestone|breakthrough|award|record|hero|rescue|inspire|achievement|clean energy|solar|recovery|charity|success story)\b/i.test(hay);
+      case 'Education':
+        return itemCat === 'education' || /\b(education|school|schools|college|university|student|students|exam|exams|board|cbse|icse|ssc|hsc|upsc|mpsc|jee|neet|gate|gk|general knowledge|scholarship|admission|syllabus)\b/i.test(hay);
+      case 'Jobs':
+        return itemCat === 'jobs' || /\b(jobs?|recruitment|vacanc(?:y|ies)|career|hiring|sarkari|admit card|salary|interview|employment|apprentice|govt job)\b/i.test(hay);
+      case 'Farmer':
+        return itemCat === 'farmer' || /\b(farmers?|sheti|kisan|crops?|mandi|bajar\s*bhav|msp|agricultur(?:e|al)|monsoon|fertilizer|irrigation|sugarcane|soybean|onion|wheat|rice)\b/i.test(hay);
+      case 'Auto':
+        return itemCat === 'auto' || /\b(cars?|bikes?|motorcycles?|scooters?|evs?|electric vehicle|suv|maruti|tata motors|hyundai|mahindra|honda|bajaj|mileage|ex-showroom)\b/i.test(hay);
+      case 'Crime':
+        return itemCat === 'crime' || /\b(crimes?|police|arrest(?:ed|s)?|accidents?|alerts?|thefts?|murders?|frauds?|scams?|cybercrime|fir|missing|warnings?)\b/i.test(hay);
+      case 'Astrology':
+        return itemCat === 'astrology' || /\b(astrology|horoscopes?|rashis?|rashifal|jyotish|zodiac|aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces)\b/i.test(hay);
+      default:
+        return itemCat === catId.toLowerCase();
+    }
+  };
+
+  app.get('/api/news', async (req, res) => {
+    const rawCat = String(req.query.category || 'All').trim();
+    const normalizedCategory = normalizeNewsCategory(rawCat);
+    const limit = Number(req.query.limit || 0);
+
+    let allNews: any[] = [];
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/api/rss`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        const payload = await r.json();
+        if (Array.isArray(payload?.news)) {
+          allNews = payload.news;
+        }
+      }
+    } catch {}
+
+    if (allNews.length === 0) {
+      const fallbackExtras = await getCachedCategoryRssItems();
+      allNews = Array.isArray(lastGoodRssPayload?.news) && lastGoodRssPayload.news.length > 0
+        ? lastGoodRssPayload.news
+        : fallbackExtras;
+    }
+
+    const filtered = normalizedCategory === 'All'
+      ? allNews
+      : allNews.filter((item) => matchesServerNewsCategory(item, normalizedCategory));
+
+    const result = limit > 0 ? filtered.slice(0, limit) : filtered;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({
+      success: true,
+      category: rawCat || 'All',
+      normalizedCategory,
+      count: result.length,
+      total: allNews.length,
+      news: result,
+      note: result.length === 0 ? `No News in ${rawCat || normalizedCategory} - Not in Source` : undefined,
+    });
   });
 
   app.get('/api/health', async (req, res, next) => {
@@ -1192,13 +1350,13 @@ async function startServer() {
       refreshCategoryRssFeeds().catch(() => {});
       runEngineWorker().catch(() => {});
     }, 4000);
-    // 24/7 Always-Live Keep-Alive + Hidden Auto-Pilot Worker every 5 minutes
+    // 24/7 Always-Live Keep-Alive + Hidden Auto-Pilot Worker every 5 minutes (forces fresh RSS fetch)
     setInterval(async () => {
       try {
         await fetch(`http://127.0.0.1:${PORT}/api/health`);
       } catch {}
       await refreshCategoryRssFeeds();
-      await runEngineWorker();
+      await runEngineWorker(true);
     }, 5 * 60 * 1000);
     // Auto-refresh sitemap.xml + rss.xml cache every 10 minutes
     setInterval(async () => {

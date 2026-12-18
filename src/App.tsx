@@ -55,6 +55,26 @@ const CATEGORIES = [
     sources: [] 
   },
   { 
+    id: 'World', 
+    labelMr: 'जग (World)', 
+    labelEn: 'World', 
+    color: 'bg-slate-800', 
+    border: 'border-slate-500', 
+    icon: '🌐', 
+    banner: 'World & Global Affairs', 
+    sources: [] 
+  },
+  { 
+    id: 'India', 
+    labelMr: 'भारत (India)', 
+    labelEn: 'India', 
+    color: 'bg-orange-700', 
+    border: 'border-orange-500', 
+    icon: '🇮🇳', 
+    banner: 'India National News', 
+    sources: [] 
+  },
+  { 
     id: 'Tech', 
     labelMr: 'तंत्रज्ञान (Tech)', 
     labelEn: 'Tech', 
@@ -71,22 +91,6 @@ const CATEGORIES = [
     ] 
   },
   { 
-    id: 'Sports', 
-    labelMr: 'खेळ (Sports)', 
-    labelEn: 'Sports', 
-    color: 'bg-emerald-600', 
-    border: 'border-emerald-500', 
-    icon: '🏏', 
-    banner: 'Sports, Cricket & Olympics', 
-    sources: [
-      'https://feeds.bbci.co.uk/sport/rss.xml',
-      'https://news.google.com/rss/search?q=cricket&hl=en-IN&gl=IN&ceid=IN:en',
-      'https://news.google.com/rss/search?q=football&hl=en-IN&gl=IN&ceid=IN:en',
-      'https://news.google.com/rss/search?q=Olympics&hl=en-IN&gl=IN&ceid=IN:en',
-      'https://www.espn.com/espn/rss/news'
-    ] 
-  },
-  { 
     id: 'Science', 
     labelMr: 'विज्ञान (Science)', 
     labelEn: 'Science', 
@@ -100,6 +104,32 @@ const CATEGORIES = [
       'https://news.google.com/rss/search?q=science%20discovery&hl=en-IN&gl=IN&ceid=IN:en',
       'https://www.nasa.gov/rss/dyn/breaking_news.rss'
     ] 
+  },
+  { 
+    id: 'Sports', 
+    labelMr: 'खेळ (Sports)', 
+    labelEn: 'Sports', 
+    color: 'bg-emerald-600', 
+    border: 'border-emerald-500', 
+    icon: '🏅', 
+    banner: 'Sports, Football & Olympics', 
+    sources: [
+      'https://feeds.bbci.co.uk/sport/rss.xml',
+      'https://news.google.com/rss/search?q=cricket&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://news.google.com/rss/search?q=football&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://news.google.com/rss/search?q=Olympics&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://www.espn.com/espn/rss/news'
+    ] 
+  },
+  { 
+    id: 'Cricket', 
+    labelMr: 'क्रिकेट (Cricket)', 
+    labelEn: 'Cricket', 
+    color: 'bg-green-700', 
+    border: 'border-green-500', 
+    icon: '🏏', 
+    banner: 'Cricket, IPL, ICC & Team India', 
+    sources: [] 
   },
   { 
     id: 'Economy', 
@@ -182,11 +212,21 @@ const CATEGORIES = [
     color: 'bg-teal-600', 
     border: 'border-teal-500', 
     icon: '😊', 
-    banner: 'Good News & Education', 
+    banner: 'Good News & Positive Stories', 
     sources: [
       'https://news.google.com/rss/search?q=good%20news%20positive&hl=en-IN&gl=IN&ceid=IN:en',
       'https://news.google.com/rss/search?q=education%20exam%20result&hl=en-IN&gl=IN&ceid=IN:en'
     ] 
+  },
+  {
+    id: 'Education',
+    labelMr: 'शिक्षण + GK (Education + GK)',
+    labelEn: 'Education + GK',
+    color: 'bg-cyan-700',
+    border: 'border-cyan-500',
+    icon: '🎓',
+    banner: 'Education, Exams & General Knowledge',
+    sources: []
   },
   {
     id: 'Jobs',
@@ -526,9 +566,9 @@ const LiveHeaderClock = React.memo(({
     <div className="flex items-center flex-wrap gap-x-2 mt-0.5 text-xs font-semibold text-gray-300">
       {!isOnline ? (
         <span className="text-amber-300 font-bold">🟡 OFFLINE - Cached News - {newsCount} News</span>
-      ) : rssFetchFailed && newsCount === 0 ? (
+      ) : rssFetchFailed ? (
         <span className="flex items-center gap-2 text-amber-300 font-bold">
-          <span>Trying to load...</span>
+          <span>{newsCount > 0 ? `Not in Source (Cached: ${newsCount})` : 'Not in Source'}</span>
           {onRetryFetch && (
             <button
               type="button"
@@ -1381,6 +1421,7 @@ interface MemoNewsCardProps {
   copyForAiLabel: string;
   forCreatorsLabel: string;
   verifiedSourceFallback: string;
+  translationFallbackNote?: string;
   onOpenDetail: (item: any) => void;
   onShowTrustModal: () => void;
   onTrackShare: () => void;
@@ -1426,6 +1467,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   copyForAiLabel,
   forCreatorsLabel,
   verifiedSourceFallback,
+  translationFallbackNote,
   onOpenDetail,
   onShowTrustModal,
   onTrackShare,
@@ -1486,6 +1528,11 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
       <p className="text-[13px] leading-[1.6] text-gray-700 dark:text-gray-300 line-clamp-3">
         {summary}
       </p>
+      {translationFallbackNote && (
+        <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+          ⚠️ {translationFallbackNote}
+        </div>
+      )}
 
       {/* Optional 1 line small Real Insight below description */}
       {insight && (
@@ -2993,18 +3040,66 @@ function AppCore() {
     if (!cat) return catId;
     if (currentLang === 'mr') return cat.labelMr;
     if (currentLang === 'hi') {
-      const hiMap: any = { All: 'सभी', Tech: 'टेक', Sports: 'खेल', Science: 'विज्ञान', Economy: 'अर्थव्यवस्था', Politics: 'राजनीति', Entertainment: 'मनोरंजन', Local: 'स्थानीय', Weather: 'मौसम', GoodNews: 'सकारात्मक', Jobs: 'नौकरी + करियर', Farmer: 'किसान + खेती', Auto: 'ऑटो + बाइक', Crime: 'अपराध + अलर्ट', Astrology: 'राशिफल (Astrology)' };
+      const hiMap: any = { All: 'सभी (All)', World: 'विश्व (World)', India: 'भारत (India)', Tech: 'टेक (Tech)', Science: 'विज्ञान (Science)', Sports: 'खेल (Sports)', Cricket: 'क्रिकेट (Cricket)', Economy: 'अर्थव्यवस्था (Economy)', Politics: 'राजनीति (Politics)', Entertainment: 'मनोरंजन (Entertainment)', Local: 'स्थानीय (Local)', Weather: 'मौसम (Weather)', GoodNews: 'सकारात्मक (Good News)', Education: 'शिक्षा + GK (Education + GK)', Jobs: 'नौकरी + करियर (Jobs + Career)', Farmer: 'किसान + खेती (Farmer + Sheti)', Auto: 'ऑटो + बाइक (Auto + Bike)', Crime: 'अपराध + अलर्ट (Crime + Alert)', Astrology: 'राशिफल (Astrology)' };
       return hiMap[catId] || cat.labelEn;
     }
     if (currentLang === 'es') {
-      const esMap: any = { All: 'Todo', Tech: 'Tecnología', Sports: 'Deportes', Science: 'Ciencia', Economy: 'Economía', Politics: 'Política', Entertainment: 'Entretenimiento', Local: 'Local', Weather: 'Clima', GoodNews: 'Buenas Noticias', Jobs: 'Empleos + Carrera', Farmer: 'Agricultura', Auto: 'Autos + Motos', Crime: 'Seguridad + Alerta', Astrology: 'Astrología' };
+      const esMap: any = { All: 'Todo', World: 'Mundo', India: 'India', Tech: 'Tecnología', Science: 'Ciencia', Sports: 'Deportes', Cricket: 'Críquet', Economy: 'Economía', Politics: 'Política', Entertainment: 'Entretenimiento', Local: 'Local', Weather: 'Clima', GoodNews: 'Buenas Noticias', Education: 'Educación + GK', Jobs: 'Empleos + Carrera', Farmer: 'Agricultura', Auto: 'Autos + Motos', Crime: 'Seguridad + Alerta', Astrology: 'Astrología' };
       return esMap[catId] || cat.labelEn;
     }
     if (currentLang === 'fr') {
-      const frMap: any = { All: 'Tous', Tech: 'Tech', Sports: 'Sports', Science: 'Science', Economy: 'Économie', Politics: 'Politique', Entertainment: 'Divertissement', Local: 'Local', Weather: 'Météo', GoodNews: 'Bonne Nouvelle', Jobs: 'Emplois + Carrière', Farmer: 'Agriculture', Auto: 'Auto + Moto', Crime: 'Sécurité + Alerte', Astrology: 'Astrologie' };
+      const frMap: any = { All: 'Tous', World: 'Monde', India: 'Inde', Tech: 'Tech', Science: 'Science', Sports: 'Sports', Cricket: 'Cricket', Economy: 'Économie', Politics: 'Politique', Entertainment: 'Divertissement', Local: 'Local', Weather: 'Météo', GoodNews: 'Bonne Nouvelle', Education: 'Éducation + GK', Jobs: 'Emplois + Carrière', Farmer: 'Agriculture', Auto: 'Auto + Moto', Crime: 'Sécurité + Alerte', Astrology: 'Astrologie' };
       return frMap[catId] || cat.labelEn;
     }
     return cat.labelEn;
+  };
+
+  const matchesCategoryFilter = (item: any, catId: string): boolean => {
+    if (!item || !catId || catId === 'All') return true;
+    const itemCat = String(item.category || '').trim().toLowerCase();
+    const itemCountry = String(item.country || '').trim().toLowerCase();
+    const hay = `${item.title?.en || ''} ${item.summary?.en || ''} ${item.title?.mr || ''} ${item.title?.hi || ''} ${itemCat} ${itemCountry} ${item.source || ''}`.toLowerCase();
+
+    switch (catId) {
+      case 'World':
+        return itemCat === 'world' || /\b(world|global|international|united nations|nato|usa|u\.s\.|china|russia|ukraine|europe|uk|britain|france|germany|japan|israel|gaza|iran|middle east|summit|diplomacy|foreign)\b/i.test(hay);
+      case 'India':
+        return itemCountry === 'india' || itemCat === 'india' || /\b(india|indian|delhi|new delhi|mumbai|maharashtra|modi|parliament|lok sabha|rajya sabha|supreme court|rbi|isro|bcci|rupee|upi|bengaluru|chennai|kolkata|hyderabad|pune)\b/i.test(hay);
+      case 'Tech':
+        return itemCat === 'tech' || /\b(tech|technology|ai|artificial intelligence|software|app|google|apple|microsoft|meta|openai|chatgpt|cyber|smartphone|iphone|android|5g|chip|semiconductor|startup|gadget)\b/i.test(hay);
+      case 'Science':
+        return itemCat === 'science' || /\b(science|scientific|space|nasa|isro|climate|research|quantum|rocket|satellite|moon|mars|planet|asteroid|biology|physics|discovery|scientist)\b/i.test(hay);
+      case 'Sports':
+        return itemCat === 'sports' || /\b(sports?|cricket|football|soccer|ipl|fifa|tennis|hockey|badminton|olympics|match|tournament|goal|wicket|championship|medal|league|athlete)\b/i.test(hay);
+      case 'Cricket':
+        return itemCat === 'cricket' || /\b(cricket|ipl|bcci|icc|t20|odi|test match|wicket|wickets|runs|century|batsman|bowler|kohli|rohit|bumrah|dhoni|wpl)\b/i.test(hay);
+      case 'Economy':
+        return itemCat === 'economy' || itemCat === 'business' || /\b(economy|economic|market|stock|sensex|nifty|gdp|inflation|rbi|bank|banking|rupee|dollar|trade|tariff|business|finance|tax|budget|investment|crypto)\b/i.test(hay);
+      case 'Politics':
+        return itemCat === 'politics' || /\b(politics|political|election|elections|vote|voting|parliament|minister|prime minister|chief minister|government|cabinet|party|bjp|congress|senate|president|bill|policy|mp|mla)\b/i.test(hay);
+      case 'Entertainment':
+        return itemCat === 'entertainment' || /\b(entertainment|bollywood|hollywood|movie|movies|film|cinema|actor|actress|singer|music|ott|netflix|amazon prime|box office|trailer|celebrity)\b/i.test(hay);
+      case 'Local':
+        return Boolean(item.isLocal) || itemCat === 'local' || /\b(maharashtra|mumbai|pune|kolhapur|sangli|satara|nagpur|nashik|thane|solapur|vita|karad|local|municipal|district|taluka|मराठी|महाराष्ट्र|कोल्हापूर|पुणे|सांगली)\b/i.test(hay);
+      case 'Weather':
+        return itemCat === 'weather' || /\b(weather|rain|rainfall|monsoon|imd|forecast|cyclone|storm|heatwave|cold wave|flood|flooding|temperature|humidity|drought|hailstorm|havaman|हवामान|पाऊस)\b/i.test(hay);
+      case 'GoodNews':
+        return itemCat === 'goodnews' || itemCat === 'good news' || /\b(good news|positive|milestone|breakthrough|award|record|hero|rescue|inspire|achievement|clean energy|solar|recovery|charity|success story)\b/i.test(hay);
+      case 'Education':
+        return itemCat === 'education' || /\b(education|school|schools|college|university|student|students|exam|exams|board|cbse|icse|ssc|hsc|upsc|mpsc|jee|neet|gate|gk|general knowledge|scholarship|admission|syllabus)\b/i.test(hay);
+      case 'Jobs':
+        return isJobNewsItem(item);
+      case 'Farmer':
+        return isFarmerNewsItem(item);
+      case 'Auto':
+        return isAutoNewsItem(item);
+      case 'Crime':
+        return isCrimeNewsItem(item);
+      case 'Astrology':
+        return isAstrologyNewsItem(item);
+      default:
+        return itemCat === catId.toLowerCase();
+    }
   };
 
   const [currentCountry, setCurrentCountry] = useState('all');
@@ -3026,7 +3121,7 @@ function AppCore() {
         }
       }
     } catch {}
-    return INITIAL_NEWS;
+    return [];
   });
   const [originalArticles, setOriginalArticles] = useState<any[]>(() => {
     try {
@@ -3059,6 +3154,7 @@ function AppCore() {
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null);
   const [isFetchingRss, setIsFetchingRss] = useState(false);
   const [rssFetchFailed, setRssFetchFailed] = useState(false);
+  const [lastClientRssFetch, setLastClientRssFetch] = useState<{ at: number; status: 'Success' | 'FAIL'; newsAdded: number } | null>(null);
   const [failedHeroImgUrl, setFailedHeroImgUrl] = useState<string>('');
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [lastSyncAt, setLastSyncAt] = useState<number>(() => {
@@ -3069,7 +3165,7 @@ function AppCore() {
     return 0;
   });
   const lastSyncAtRef = useRef<number>(lastSyncAt);
-  const [nextUpdateAt, setNextUpdateAt] = useState<number>(() => Date.now() + 2 * 60 * 1000);
+  const [nextUpdateAt, setNextUpdateAt] = useState<number>(() => Date.now() + 5 * 60 * 1000);
   const [pendingNewItems, setPendingNewItems] = useState<any[]>([]);
   const [newArrivalKeys, setNewArrivalKeys] = useState<Record<string, number>>({});
   const [showingCachedNotice, setShowingCachedNotice] = useState<boolean>(false);
@@ -3986,6 +4082,8 @@ function AppCore() {
   };
 
   const [autoUpdateOn, setAutoUpdateOn] = useState(true);
+  const autoUpdateOnRef = useRef(true);
+  autoUpdateOnRef.current = autoUpdateOn;
   const [lastUpdatedText, setLastUpdatedText] = useState('Live');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -3995,7 +4093,7 @@ function AppCore() {
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminLoginError, setAdminLoginError] = useState(false);
-  const [backgroundEngineStatus, setBackgroundEngineStatus] = useState('Background Engine: 🟢 RUNNING (67 RSS + 4 YouTube feeds, 12 AI Providers Active)');
+  const [backgroundEngineStatus, setBackgroundEngineStatus] = useState('Background Engine: 🟢 RUNNING (Real RSS Auto-Fetch)');
   const loadSavedGeoLocation = () => {
     try {
       const localOn = localStorage.getItem('dwu24_local_first') === 'true';
@@ -4634,6 +4732,9 @@ function AppCore() {
     rssStatus: string;
     uptime: number;
     lastError?: string | null;
+    lastRssFetchAt?: number | null;
+    lastRssFetchStatus?: 'Success' | 'FAIL' | 'IDLE';
+    lastRssNewsAdded?: number;
   } | null>(null);
   const [engineStatusError, setEngineStatusError] = useState<string | null>(null);
 
@@ -5056,22 +5157,7 @@ function AppCore() {
     return prompt;
   };
 
-  useEffect(() => {
-    if (!autoUpdateOn) return;
-
-    const interval = setInterval(async () => {
-      try {
-        await fetchLiveNews();
-        setLastUpdatedText('Last Updated: Just now');
-        setToastMessage('🔄 5 Navin Batmya Aalya');
-        setTimeout(() => setToastMessage(null), 4000);
-      } catch (e) {
-        console.error('Background update error:', e);
-      }
-    }, 15 * 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [autoUpdateOn]);
+  // 5-min auto-fetch handled in unified RSS polling effect below
 
   useEffect(() => {
     const checkMidnight = setInterval(() => {
@@ -5213,6 +5299,8 @@ function AppCore() {
 
   const handleCategoryClick = (catId: string) => {
     setCurrentCategory(catId);
+    setActiveTab('news');
+    if (catId !== 'Astrology') setSelectedRashi('');
     if (catId !== 'All') {
       loadCategoryNews(catId);
     }
@@ -5277,6 +5365,24 @@ function AppCore() {
     return sanitizePlainText(String(enVal || ''), fieldName);
   };
 
+  const hasGenuineTranslation = (item: any, lang: string): boolean => {
+    if (!item || lang === 'en') return true;
+    const stableKey = getStableNewsKey(item);
+    const enTitle = (typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '')).trim();
+    const cachedEntry = translatedCards[`${lang}:${stableKey}`];
+    if (cachedEntry?.title?.trim() && (cachedEntry.title.trim() !== enTitle || ((lang === 'mr' || lang === 'hi') && /[\u0900-\u097F]/.test(cachedEntry.title)))) {
+      return true;
+    }
+    const cachedDetail = translatedDetails[`${lang}:${stableKey}`];
+    if (cachedDetail?.title?.trim() && cachedDetail.title.trim() !== enTitle) {
+      return true;
+    }
+    const staticTitle = typeof item.title === 'object' && item.title !== null && typeof item.title[lang] === 'string' ? item.title[lang].trim() : '';
+    if (staticTitle && staticTitle !== enTitle) return true;
+    if ((lang === 'mr' || lang === 'hi') && /[\u0900-\u097F]/.test(enTitle)) return true;
+    return false;
+  };
+
   // Batch translate visible cards + hero + ticker + top10 via quota-saving /api/translate
   const requestCardBatchTranslation = async (itemsToTranslate: any[], lang: string) => {
     if (lang === 'en' || itemsToTranslate.length === 0) return;
@@ -5287,11 +5393,9 @@ function AppCore() {
       if (!stableKey) continue;
       const cacheKey = `${lang}:${stableKey}`;
       if (translatedCards[cacheKey] || inFlightBatchKeysRef.current.has(cacheKey)) continue;
+      if (hasGenuineTranslation(item, lang)) continue;
 
       const enTitle = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
-      const hasStaticNonEn = typeof item.title === 'object' && item.title !== null && item.title[lang] && item.title[lang] !== enTitle;
-      if (hasStaticNonEn) continue;
-
       const enSummary = typeof item.summary === 'object' && item.summary !== null ? (item.summary.en || '') : String(item.summary || '');
       if (!enTitle) continue;
 
@@ -5318,17 +5422,21 @@ function AppCore() {
         });
 
         const data = await safeParseJson(res);
-        if (data) {
-          if (data?.translations && Object.keys(data.translations).length > 0) {
-            setTranslatedCards(prev => {
-              const next = { ...prev };
-              for (const [k, val] of Object.entries(data.translations as Record<string, { title: string; summary: string }>)) {
-                next[`${lang}:${k}`] = val;
-              }
-              return next;
-            });
+        if (res.ok && data && !data?.unavailable && data?.translations && Object.keys(data.translations).length > 0) {
+          const validEntries: Record<string, { title: string; summary: string }> = {};
+          const origMap = new Map(chunk.map(c => [c.key, c]));
+          for (const [k, val] of Object.entries(data.translations as Record<string, { title: string; summary: string }>)) {
+            const orig = origMap.get(k);
+            const tTitle = String(val?.title || '').trim();
+            const tSummary = String(val?.summary || '').trim();
+            if (tTitle && (!orig || tTitle !== orig.title.trim() || /[\u0900-\u097F]/.test(tTitle))) {
+              validEntries[`${lang}:${k}`] = { title: tTitle, summary: tSummary || orig?.summary || '' };
+            }
+          }
+          if (Object.keys(validEntries).length > 0) {
+            setTranslatedCards(prev => ({ ...prev, ...validEntries }));
             setTranslationUnavailable(false);
-          } else if (data?.unavailable) {
+          } else {
             setTranslationUnavailable(true);
           }
         } else {
@@ -5361,7 +5469,7 @@ function AppCore() {
     const activeLangPool = (geoFilteredNews !== null && !showOnlySaved) ? geoFilteredNews : newsList;
     const filteredForLang = activeLangPool.filter(item => {
       const matchesCountry = matchesCountryItem(item, currentCountry);
-      const matchesCat = currentCategory === 'All' || item.category === currentCategory || (currentCategory === 'Local' && item.isLocal);
+      const matchesCat = matchesCategoryFilter(item, currentCategory);
       return matchesCountry && matchesCat;
     });
     const combinedVisible = [
@@ -5403,7 +5511,7 @@ function AppCore() {
     } catch {}
   };
 
-  // Fetch Live News from all RSS sources via unified /api/rss (2-min cached + 1h offline fallback)
+  // Fetch Live News from real RSS + /api/public/news (no demo fallback, auto-prepends new arrivals)
   const fetchLiveNews = async (force = false) => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsOnline(false);
@@ -5413,7 +5521,7 @@ function AppCore() {
     }
 
     const cached = clientRssCacheRef.current;
-    if (!force && cached && Date.now() - cached.fetchedAt < 2 * 60 * 1000 && Array.isArray(cached.data?.news) && cached.data.news.length > 0) {
+    if (!force && cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000 && Array.isArray(cached.data?.news) && cached.data.news.length > 0) {
       setNewsList(prev => dedupeNewsItems([...cached.data.news, ...prev.filter((p: any) => p?.isLocal)]));
       setShowQuickSkeleton(false);
       return;
@@ -5421,69 +5529,95 @@ function AppCore() {
 
     setIsFetchingRss(true);
     setRssFetchFailed(false);
-    if (newsList.length > 0 && !force) {
+    if (newsListRef.current.length > 0 && !force) {
       setShowingCachedNotice(true);
     }
     try {
-      let data: any = null;
-      const res = await fetch(`/api/rss${force ? '?force=true' : ''}`, {
-        headers: { Accept: 'application/json' }
-      });
-      data = await safeParseJson(res);
-      if (!data || !Array.isArray(data.news) || data.news.length === 0) {
-        const pubRes = await fetch('/api/public/news?limit=30', {
-          headers: { Accept: 'application/json' }
-        });
-        const pubJson = await safeParseJson(pubRes);
-        if (Array.isArray(pubJson?.data) && pubJson.data.length > 0) {
-          data = {
-            news: pubJson.data.map((it: any) => ({
-              id: it.id,
-              title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
-              summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-              fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-              source: it.source || 'Verified Source',
-              link: it.url || '#',
-              image: it.image || '',
-              category: it.category || 'World',
-              country: it.country || 'World',
-              flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
-              pubDate: it.pubDate || Date.now(),
-              sourceScore: it.sourceScore,
-              confirmedSources: it.confirmedSources
-            })),
-            total: pubJson.data.length
-          };
-        }
-      }
+      const [rssResult, pubResult] = await Promise.allSettled([
+        fetch(`/api/rss${force ? '?force=true' : ''}`, { cache: 'no-store', headers: { Accept: 'application/json' } }).then(safeParseJson),
+        fetch('/api/public/news?limit=500', { cache: 'no-store', headers: { Accept: 'application/json' } }).then(safeParseJson)
+      ]);
 
-      if (data && Array.isArray(data.news) && data.news.length > 0) {
+      const rssData = rssResult.status === 'fulfilled' ? rssResult.value : null;
+      const pubJson = pubResult.status === 'fulfilled' ? pubResult.value : null;
+
+      const rssItems = Array.isArray(rssData?.news) ? rssData.news : [];
+      const pubItems = Array.isArray(pubJson?.data)
+        ? pubJson.data.map((it: any) => ({
+            id: it.id,
+            title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
+            summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+            fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+            source: it.source || 'Verified Source',
+            link: it.url || '#',
+            image: it.image || '',
+            category: it.category || 'World',
+            country: it.country || 'World',
+            flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
+            pubDate: it.pubDate || Date.now(),
+            isNew: Boolean(it.isNew) || (Date.now() - Number(it.pubDate || 0) <= 6 * 3600 * 1000),
+            sourceScore: it.sourceScore,
+            confirmedSources: it.confirmedSources
+          }))
+        : [];
+
+      const combinedReal = dedupeNewsItems([...rssItems, ...pubItems]);
+      const rssLiveOk = rssItems.length > 0 && !rssData?.cached && !rssData?.showingCached;
+      const pubLiveOk = pubItems.length > 0 && !pubJson?.cached;
+      const fetchSucceeded = rssLiveOk || pubLiveOk;
+
+      if (combinedReal.length > 0) {
         const nowTs = Date.now();
-        clientRssCacheRef.current = { data, fetchedAt: nowTs };
+        const prevList = newsListRef.current;
+        const prevKeys = new Set(prevList.map(n => getStableNewsKey(n)).filter(Boolean));
+        const newArrivals = combinedReal.filter(it => {
+          const k = getStableNewsKey(it);
+          return k && !prevKeys.has(k);
+        });
+        const merged = prevList.length > 0 && newArrivals.length > 0
+          ? dedupeNewsItems([...newArrivals, ...combinedReal, ...prevList.filter((p: any) => p?.isLocal)])
+          : dedupeNewsItems(combinedReal);
 
-        const merged = dedupeNewsItems(data.news);
+        clientRssCacheRef.current = { data: { ...(rssData || {}), news: merged }, fetchedAt: nowTs };
         setNewsList(merged);
         saveOfflineNewsCache(merged);
         setPendingNewItems([]);
         setLastSyncAt(nowTs);
         lastSyncAtRef.current = nowTs;
-        setNextUpdateAt(Number(data.nextFetchAt || (nowTs + 2 * 60 * 1000)));
-        setShowingCachedNotice(Boolean(data.showingCached));
-        setRssFetchFailed(false);
+        setNextUpdateAt(nowTs + 5 * 60 * 1000);
+        setShowingCachedNotice(!fetchSucceeded);
+        setRssFetchFailed(!fetchSucceeded);
         setShowQuickSkeleton(false);
+        setLastClientRssFetch({
+          at: nowTs,
+          status: fetchSucceeded ? 'Success' : 'FAIL',
+          newsAdded: prevList.length === 0 ? merged.length : newArrivals.length
+        });
 
-        if (data.stats) {
-          setDataFetchStats(data.stats);
+        if (rssData?.stats) {
+          setDataFetchStats(rssData.stats);
         }
         const timeNow = new Date(nowTs).toLocaleTimeString();
         setLastRealUpdateTime(timeNow);
+        setLastUpdatedText('Last Updated: Just now');
+        if (prevList.length > 0 && newArrivals.length > 0) {
+          const arrivingKeys: Record<string, number> = {};
+          for (const item of newArrivals) {
+            const k = getStableNewsKey(item);
+            if (k) arrivingKeys[k] = nowTs;
+          }
+          setNewArrivalKeys(arrivingKeys);
+          setTimeout(() => setNewArrivalKeys({}), 6000);
+        }
         setRealLogs(prev => [
-          { time: timeNow, text: `${timeNow} - All RSS Feeds Synchronized (2m Fast Mode) - ${data.total || data.news.length} items` },
+          { time: timeNow, text: `${timeNow} - Real RSS Synchronized - ${merged.length} total (+${prevList.length === 0 ? merged.length : newArrivals.length} new)` },
           ...prev
         ].slice(0, 100));
       } else {
+        const nowTs = Date.now();
         setRssFetchFailed(true);
         setShowingCachedNotice(true);
+        setLastClientRssFetch({ at: nowTs, status: 'FAIL', newsAdded: 0 });
         setNewsList(prev => {
           if (prev.length > 0) return prev;
           try {
@@ -5493,13 +5627,14 @@ function AppCore() {
               if (Array.isArray(parsed?.news) && parsed.news.length > 0) return parsed.news;
             }
           } catch {}
-          return INITIAL_NEWS;
+          return [];
         });
-        setTimeout(() => { fetchLiveNews(true); }, 15000);
       }
     } catch {
+      const nowTs = Date.now();
       setRssFetchFailed(true);
       setShowingCachedNotice(true);
+      setLastClientRssFetch({ at: nowTs, status: 'FAIL', newsAdded: 0 });
       setNewsList(prev => {
         if (prev.length > 0) return prev;
         try {
@@ -5509,9 +5644,8 @@ function AppCore() {
             if (Array.isArray(parsed?.news) && parsed.news.length > 0) return parsed.news;
           }
         } catch {}
-        return INITIAL_NEWS;
+        return [];
       });
-      setTimeout(() => { fetchLiveNews(true); }, 15000);
     } finally {
       hasFetchedRssOnceRef.current = true;
       setIsFetchingRss(false);
@@ -5519,36 +5653,7 @@ function AppCore() {
     }
   };
 
-  // Quiet 2-min background poll — never flickers page, shows clickable "New News - Tap to Refresh" banner
-  const pollForNewNews = async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setIsOnline(false);
-      return;
-    }
-    try {
-      const since = lastSyncAtRef.current || (Date.now() - 2 * 60 * 1000);
-      const res = await fetch(`/api/rss?since=${since}`, { headers: { Accept: 'application/json' } });
-      const data = await safeParseJson(res);
-      if (!data) return;
-      if (data?.nextFetchAt) {
-        setNextUpdateAt(Number(data.nextFetchAt));
-      } else {
-        setNextUpdateAt(Date.now() + 2 * 60 * 1000);
-      }
-      if (Array.isArray(data?.newItems) && data.newItems.length > 0) {
-        const existingKeys = new Set(newsList.map(n => getStableNewsKey(n)).filter(Boolean));
-        const trulyNew = data.newItems.filter((n: any) => {
-          const k = getStableNewsKey(n);
-          return k && !existingKeys.has(k);
-        });
-        if (trulyNew.length > 0) {
-          setPendingNewItems(trulyNew);
-        }
-      }
-    } catch {}
-  };
-
-  // Smoothly prepend pending arrivals to top without reloading page or replacing old cards
+  // Auto-prepend new RSS arrivals smoothly (no manual refresh needed)
   const applyPendingNewItems = () => {
     if (pendingNewItems.length === 0) {
       fetchLiveNews(true);
@@ -5570,7 +5675,7 @@ function AppCore() {
     });
     setLastSyncAt(nowTs);
     lastSyncAtRef.current = nowTs;
-    setNextUpdateAt(nowTs + 2 * 60 * 1000);
+    setNextUpdateAt(nowTs + 5 * 60 * 1000);
     setLastRealUpdateTime(new Date(nowTs).toLocaleTimeString());
     setPendingNewItems([]);
     setShowingCachedNotice(false);
@@ -5579,10 +5684,10 @@ function AppCore() {
   useEffect(() => {
     fetchLiveNews();
     const interval = setInterval(() => {
-      if (autoUpdateOn) {
-        pollForNewNews();
+      if (autoUpdateOnRef.current) {
+        fetchLiveNews(true);
       }
-    }, 2 * 60 * 1000);
+    }, 5 * 60 * 1000);
 
     const onOnline = () => {
       setIsOnline(true);
@@ -5908,8 +6013,8 @@ function AppCore() {
     };
     setMeta('meta[name="google-site-verification"]', 'name', 'google-site-verification', 'QhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ');
     setMeta('meta[name="msvalidate.01"]', 'name', 'msvalidate.01', '73356403BD398D794D12DE34CAB85C94');
-    const defaultOgTitle = 'DWU24 - Daily World Update 24 | 24/7 Live Real News';
-    const defaultOgDesc = 'Fastest Real News First - Truth Score - Live Scores - 5 Languages - No Fake News';
+    const defaultOgTitle = 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, World News';
+    const defaultOgDesc = 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, Live Score, World Map in 12 Languages. Trusted, Real, Fast.';
     const defaultOgUrl = 'https://dwu24.vercel.app/';
     const defaultOgImage = 'https://dwu24.vercel.app/icon-512.png';
     setMeta('meta[property="og:title"]', 'property', 'og:title', defaultOgTitle);
@@ -6044,9 +6149,10 @@ function AppCore() {
       setMeta('meta[property="og:url"]', 'property', 'og:url', `https://dwu24.vercel.app/topic/${encodeURIComponent(slug)}`);
       setMeta('meta[name="twitter:url"]', 'name', 'twitter:url', `https://dwu24.vercel.app/topic/${encodeURIComponent(slug)}`);
     } else {
-      document.title = 'DAILY WORLD UPDATE 24 | Live Global & Local Verified News';
+      document.title = 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, World News';
       setCanonical('https://dwu24.vercel.app/');
       setHreflangLinks('https://dwu24.vercel.app/');
+      setMeta('meta[name="description"]', 'name', 'description', 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, Live Score, World Map in 12 Languages. Trusted, Real, Fast.');
       setMeta('meta[property="og:url"]', 'property', 'og:url', 'https://dwu24.vercel.app/');
       setMeta('meta[name="twitter:url"]', 'name', 'twitter:url', 'https://dwu24.vercel.app/');
     }
@@ -6107,26 +6213,7 @@ function AppCore() {
     return baseSourcePool.filter(item => {
       const matchesCountry = matchesCountryItem(item, currentCountry);
 
-      let matchesCategory = true;
-      if (currentCategory === 'All') {
-        matchesCategory = true;
-      } else if (currentCategory === 'Local') {
-        matchesCategory = !!item.isLocal || item.category === 'Local';
-      } else if (currentCategory === 'Weather') {
-        matchesCategory = item.category === 'Weather' || item.category === 'Science' || Boolean(item.title.en && item.title.en.toLowerCase().includes('weather'));
-      } else if (currentCategory === 'Jobs') {
-        matchesCategory = isJobNewsItem(item);
-      } else if (currentCategory === 'Farmer') {
-        matchesCategory = isFarmerNewsItem(item);
-      } else if (currentCategory === 'Auto') {
-        matchesCategory = isAutoNewsItem(item);
-      } else if (currentCategory === 'Crime') {
-        matchesCategory = isCrimeNewsItem(item);
-      } else if (currentCategory === 'Astrology') {
-        matchesCategory = isAstrologyNewsItem(item);
-      } else {
-        matchesCategory = item.category === currentCategory;
-      }
+      const matchesCategory = matchesCategoryFilter(item, currentCategory);
 
       let matchesBarFilter = true;
       if (myFeedBarFilter !== 'All') {
@@ -6848,7 +6935,7 @@ STRICT RULES:
           contact: 'संपर्क',
           privacy: 'गोपनीयता',
           translatingBadge: 'मराठीत भाषांतर होत आहे...',
-          translationUnavailable: 'भाषांतर उपलब्ध नाही - मूळ इंग्रजी दाखवत आहे',
+          translationUnavailable: 'Translation Not in Source - Showing English',
           wikiEdition: 'थेट सत्यापित विश्वकोश',
           backToList: '← यादीकडे परत',
           closeBtn: 'बंद करा',
@@ -7029,7 +7116,7 @@ STRICT RULES:
           contact: 'संपर्क',
           privacy: 'गोपनीयता',
           translatingBadge: 'हिंदी में अनुवाद हो रहा है...',
-          translationUnavailable: 'अनुवाद उपलब्ध नहीं - अंग्रेज़ी में दिखाया जा रहा है',
+          translationUnavailable: 'Translation Not in Source - Showing English',
           wikiEdition: 'लाइव सत्यापित विश्वकोश',
           backToList: '← सूची पर वापस',
           closeBtn: 'बंद करें',
@@ -7572,7 +7659,7 @@ STRICT RULES:
           contact: 'Contact',
           privacy: 'Privacy',
           translatingBadge: 'Translating...',
-          translationUnavailable: 'Translation: Not Available - Showing English',
+          translationUnavailable: 'Translation Not in Source - Showing English',
           wikiEdition: 'Live Verified Encyclopedia',
           backToList: '← Back to List',
           closeBtn: 'Close',
@@ -8320,6 +8407,30 @@ STRICT RULES:
               </span>
             )}
           </div>
+
+          {/* 18+1 SCROLLABLE CATEGORY FILTER ROW (Homepage Top, Below Search Bar) */}
+          <div className="flex items-center space-x-2 overflow-x-auto pt-1 pb-1 scrollbar-none">
+            {CATEGORIES.map(cat => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleCategoryClick(cat.id)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 min-h-[34px] flex items-center space-x-1.5 transition-all cursor-pointer ${
+                  currentCategory === cat.id
+                    ? `${cat.color} text-white shadow-sm ring-2 ring-white/50`
+                    : isDarkMode ? 'bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                <span>{cat.icon}</span>
+                <span>{getCategoryLabel(cat.id)}</span>
+                {cat.id === 'Jobs' && hasTodayJobNews && (
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase leading-none">
+                    NEW
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -8503,7 +8614,8 @@ STRICT RULES:
               <Activity className="w-4 h-4 text-emerald-500 animate-pulse" /> 🌍 GLOBAL PULSE - LIVE INTELLIGENCE
             </h3>
             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-black px-2 py-0.5 rounded bg-emerald-500/15">
-              {(adminMetrics.activeRssCount ?? (Object.keys(adminMetrics.rssFetchAudit || {}).length || new Set(newsList.map((n: any) => n.source).filter(Boolean)).size)) || 0} {ui.sourcesActiveLabel}
+              {rssFetchFailed ? `Not in Source (Cached: ${newsList.length}) • ` : ''}
+              {new Set(newsList.map((n: any) => n.source).filter((s: string) => s && s !== 'Not in Source')).size} {ui.sourcesActiveLabel}
             </span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -8512,7 +8624,7 @@ STRICT RULES:
               <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.totalNewsTodayLabel}</div>
             </div>
             <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
-              <div className="text-2xl sm:text-3xl font-black text-blue-500">{newsList.filter(n => n.isNew).length}</div>
+              <div className="text-2xl sm:text-3xl font-black text-blue-500">{newsList.filter(n => n.isNew || (n.pubDate && Date.now() - Number(n.pubDate) <= 6 * 3600 * 1000)).length}</div>
               <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.breakingNowBadge.replace(/^🔴\s*/, '')}</div>
             </div>
             <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
@@ -9932,7 +10044,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       className="min-w-0 flex-1 flex flex-wrap items-center gap-2 cursor-pointer"
                     >
                       <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase shrink-0">
-                        📌 Pin Breaking
+                        {currentLang === 'mr' ? '📌 ठळक बातमी' : currentLang === 'hi' ? '📌 पिन ब्रेकिंग' : '📌 Pin Breaking'}
                       </span>
                       <span className="text-xs sm:text-sm font-black truncate hover:underline">
                         {pinTitle}
@@ -9956,7 +10068,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               {/* FEATURE 6: MY FEED BAR & MY CITY SELECTOR (Saved in localStorage dwu24_feed) */}
               <div className={`mb-4 p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-black uppercase text-red-600 mr-1">My Feed:</span>
+                  <span className="text-[11px] font-black uppercase text-red-600 mr-1">{ui.myFeedBtn}:</span>
                   {['All', 'World', 'India', 'Sports', 'Tech', 'Business', 'Pune', 'Mumbai'].map(tab => (
                     <button
                       key={tab}
@@ -9973,13 +10085,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   ))}
                 </div>
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-bold text-gray-600 dark:text-gray-400">📍 My City:</span>
+                  <span className="font-bold text-gray-600 dark:text-gray-400">📍 {currentLang === 'mr' ? 'माझे शहर:' : currentLang === 'hi' ? 'मेरा शहर:' : 'My City:'}</span>
                   <select
                     value={myCity}
                     onChange={(e) => setMyCity(e.target.value)}
                     className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-2.5 py-1 font-bold text-xs cursor-pointer"
                   >
-                    <option value="">All Cities</option>
+                    <option value="">{currentLang === 'mr' ? 'सर्व शहरे' : currentLang === 'hi' ? 'सभी शहर' : 'All Cities'}</option>
                     <option value="Pune">Pune</option>
                     <option value="Mumbai">Mumbai</option>
                     <option value="Kolhapur">Kolhapur</option>
@@ -10031,7 +10143,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               )}
               {isOnline && (showingCachedNotice || rssFetchFailed) && (isFetchingRss || rssFetchFailed) && (
                 <div className="mb-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                  Showing cached news - Live retrying...
+                  {rssFetchFailed && !isFetchingRss
+                    ? `Not in Source (Cached: ${newsList.length}) - Retrying in 5m`
+                    : 'Showing cached news - Live retrying...'}
                 </div>
               )}
               {pendingNewItems.length > 0 && (
@@ -10047,7 +10161,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               )}
 
               {/* MAX 1-SEC INITIAL SKELETON SHIMMER (ONLY ON EMPTY COLD START) */}
-              {showQuickSkeleton && isFetchingRss && newsList.length <= INITIAL_NEWS.length && (
+              {showQuickSkeleton && isFetchingRss && newsList.length === 0 && (
                 <div className="mb-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {[0, 1, 2].map(idx => (
                     <div key={`sk-${idx}`} className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 animate-pulse space-y-2.5">
@@ -10061,7 +10175,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               )}
 
               {/* TRANSLATION STATUS BAR (Only when non-English is active) */}
-              {currentLang !== 'en' && (isTranslatingCards || translationUnavailable) && (
+              {currentLang !== 'en' && (isTranslatingCards || translationUnavailable || sortedNews.slice(0, 1 + visibleCardCount).some(it => !hasGenuineTranslation(it, currentLang))) && (
                 <div className="mb-3 flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-bold bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
                   {isTranslatingCards ? (
                     <span className="animate-pulse text-[#0645AD] dark:text-blue-400">🌐 {ui.translatingBadge}</span>
@@ -10070,39 +10184,6 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   )}
                 </div>
               )}
-              
-              {/* Category Pills with Icons & Colors */}
-              <div className="flex items-center space-x-2 overflow-x-auto pb-6 scrollbar-none">
-                {CATEGORIES.map(cat => (
-                  <button
-                    key={cat.id}
-                    onClick={() => handleCategoryClick(cat.id)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shrink-0 min-h-[38px] flex items-center space-x-1.5 transition-all ${
-                      currentCategory === cat.id 
-                        ? `${cat.color} text-white shadow-sm ring-2 ring-white/50` 
-                        : isDarkMode ? 'bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    <span>{cat.icon}</span>
-                    <span>{getCategoryLabel(cat.id)}</span>
-                    {cat.id === 'Jobs' && hasTodayJobNews && (
-                      <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase leading-none">
-                        NEW
-                      </span>
-                    )}
-                    {cat.id === 'Farmer' && (
-                      <span className="ml-1 px-1.5 py-0.5 rounded bg-lime-800 text-white text-[9px] font-black leading-none">
-                        🌾
-                      </span>
-                    )}
-                    {cat.id === 'Auto' && (
-                      <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 text-white text-[9px] font-black leading-none">
-                        🚗
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
 
               {/* Category Header Banner on Category Click */}
               {currentCategory !== 'All' && (() => {
@@ -10120,7 +10201,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           {getCategoryLabel(currentCategory)}
                         </h2>
                         <p className="text-xs text-white/90 mt-1 font-bold">
-                          Live - {count} news items loaded
+                          {ui.liveBadge} - {count} {ui.newsWord}
                         </p>
                       </div>
                     </div>
@@ -10384,6 +10465,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           </div>
                           <h2 className="text-2xl sm:text-3xl font-black hover:text-red-600 mb-3 line-clamp-2">{title}</h2>
                           <p className={`text-base sm:text-lg mb-3 ${isExtremeMode ? 'line-clamp-1' : 'line-clamp-3'}`}>{summary}</p>
+                          {currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(heroItem, currentLang) && (
+                            <div className="mb-2 text-xs font-bold text-amber-700 dark:text-amber-400">
+                              ⚠️ Translation Not in Source - Showing English
+                            </div>
+                          )}
                           {!isExtremeMode && (heroRealImpact !== 'Not in Source' || heroWhatNext !== 'Not in Source') && (
                             <div className={`mt-3 p-3 rounded-xl border text-xs space-y-1 ${isDarkMode ? 'bg-gray-800/80 border-gray-700 text-gray-200' : 'bg-gray-50 border-gray-200 text-gray-800'}`}>
                               {heroRealImpact !== 'Not in Source' && (
@@ -10537,7 +10623,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <div className="p-10 text-center rounded-xl border border-violet-200 dark:border-violet-800 bg-white dark:bg-gray-900 space-y-3">
                         <div className="text-3xl">✨</div>
                         <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                          Aajche Rashifal - Not in Source - Original Source var Bagha
+                          No News in Astrology - Not in Source
                         </h3>
                         <div>
                           <a
@@ -10618,7 +10704,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border-2 border-red-600 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚨</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No Crime Alert Today - Not in Source
+                      No News in Crime + Alert - Not in Source
                     </h3>
                   </div>
                 ) : (
@@ -10684,7 +10770,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚗</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No Auto News Today - Not in Source
+                      No News in Auto + Bike - Not in Source
                     </h3>
                   </div>
                 ) : (
@@ -10770,7 +10856,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🌾</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No Farmer News Today - Not in Source - Check Tomorrow
+                      No News in Farmer + Sheti - Not in Source
                     </h3>
                   </div>
                 ) : (
@@ -10846,7 +10932,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">💼</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No Job News Today - Not in Source - Check Tomorrow
+                      No News in Jobs + Career - Not in Source
                     </h3>
                   </div>
                 ) : (
@@ -10916,9 +11002,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 )
               ) : sortedNews.length === 0 ? (
-                <div className="p-12 text-center">
-                  <h3 className="text-lg font-bold">{ui.noNewsTitle}</h3>
-                  <p className="text-sm">{ui.noNews}</p>
+                <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                  <h3 className="text-lg font-bold">
+                    No News in {CATEGORIES.find(c => c.id === currentCategory)?.labelEn || currentCategory} - Not in Source
+                  </h3>
+                  <p className="text-sm text-gray-500 mt-1">{ui.noNews}</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
@@ -10980,6 +11068,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         copyForAiLabel={ui.copyForAiBtn}
                         forCreatorsLabel={ui.forCreatorsBtn}
                         verifiedSourceFallback={ui.verifiedSourceFallback}
+                        translationFallbackNote={currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(item, currentLang) ? 'Translation Not in Source - Showing English' : ''}
                         onOpenDetail={handleCardOpenDetail}
                         onShowTrustModal={handleShowTrustModal}
                         onTrackShare={handleTrackShare}
@@ -11235,9 +11324,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <span>{match.isLive ? '🔴 LIVE' : '📅 SCHEDULED'}</span>
                       <span>• {match.sportIcon} {match.league}</span>
                     </div>
-                    <h1 className="text-2xl sm:text-3xl font-serif font-black leading-tight">
+                    <h2 className="text-2xl sm:text-3xl font-serif font-black leading-tight">
                       {match.title} - {match.isLive ? 'Live' : 'Upcoming Match'}
-                    </h1>
+                    </h2>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                       Author: <strong>DWU24 Live</strong> | Time: <strong>{updatedDisplay}</strong>
                     </p>
@@ -11797,9 +11886,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         {topicMeta.title} →
                       </button>
                     </div>
-                    <h1 className="text-2xl sm:text-[32px] font-black leading-[1.2] text-black dark:text-white font-serif">
+                    <h2 className="text-2xl sm:text-[32px] font-black leading-[1.2] text-black dark:text-white font-serif">
                       {title}
-                    </h1>
+                    </h2>
                     {subHeadline && subHeadline !== title && (
                       <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 leading-snug line-clamp-2">
                         {subHeadline}
@@ -13235,9 +13324,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <div className="flex items-center space-x-3">
                           <span className="text-3xl">🛰️</span>
                           <div>
-                            <h1 className="text-xl font-black text-white tracking-wider">
+                            <h2 className="text-xl font-black text-white tracking-wider">
                               🔒 DWU24 ADMIN CONSOLE | {healthInfo?.status === 'LIVE' ? '🟢 LIVE' : `⚠️ ${healthInfo?.status || 'OPERATIONAL'}`}
-                            </h1>
+                            </h2>
                             <div className="text-xs text-cyan-500">
                               System Status: {healthInfo?.status || 'OPERATIONAL'}
                               {healthInfo?.lastFetch ? ` • Last Fetch: ${new Date(healthInfo.lastFetch).toLocaleTimeString()}` : ''}
@@ -13351,6 +13440,21 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             RSS: {engineStatus.rssStatus} • Uptime: {Math.floor(engineStatus.uptime / 60)}m
                           </span>
                         )}
+                        {(() => {
+                          const fetchTs = engineStatus?.lastRssFetchAt || lastClientRssFetch?.at || null;
+                          const fetchStatus = engineStatus?.lastRssFetchStatus && engineStatus.lastRssFetchStatus !== 'IDLE'
+                            ? engineStatus.lastRssFetchStatus
+                            : (lastClientRssFetch?.status || (rssFetchFailed ? 'FAIL' : 'Success'));
+                          const addedCount = engineStatus?.lastRssFetchAt
+                            ? (engineStatus.lastRssNewsAdded ?? 0)
+                            : (lastClientRssFetch?.newsAdded ?? 0);
+                          const minsAgo = fetchTs ? Math.max(0, Math.floor((Date.now() - Number(fetchTs)) / 60000)) : 0;
+                          return (
+                            <span className={`w-full text-[11px] font-bold pt-1 border-t border-current/20 ${fetchStatus === 'FAIL' ? 'text-red-300' : 'text-emerald-200'}`}>
+                              Last RSS Fetch: {fetchTs ? `${minsAgo} min ago` : 'Just now'} - {fetchStatus} - News Added: {addedCount}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       {/* AUTO FIX LIVE PROGRESS BAR & SCAN RESULT */}
