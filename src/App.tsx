@@ -8,7 +8,7 @@ import {
   Globe, Clock, Search, Share2,
   Cpu, DollarSign, Flame, RefreshCw,
   Send, Check, Zap,
-  Rocket, Activity, BarChart2, Sun, Moon, MapPin, Eye, Star, Filter, History, Download
+  Rocket, Activity, BarChart2, Sun, Moon, MapPin, Eye, Star, Filter, History, Download, X, Pin
 } from 'lucide-react';
 
 // Languages supported
@@ -516,6 +516,57 @@ function usePWAInstall() {
   };
 }
 
+const LATN_LOCALE = 'en-US';
+
+const formatLatnTime = (val?: string | number | Date, opts: Intl.DateTimeFormatOptions = {}) => {
+  const d = val !== undefined ? new Date(val) : new Date();
+  if (isNaN(d.getTime())) return 'Not in Source';
+  return d.toLocaleTimeString(LATN_LOCALE, { ...opts, numberingSystem: 'latn' });
+};
+
+const formatLatnDate = (val?: string | number | Date, opts: Intl.DateTimeFormatOptions = {}) => {
+  const d = val !== undefined ? new Date(val) : new Date();
+  if (isNaN(d.getTime())) return 'Not in Source';
+  return d.toLocaleDateString(LATN_LOCALE, { ...opts, numberingSystem: 'latn' });
+};
+
+const formatLatnDateTime = (val?: string | number | Date, opts: Intl.DateTimeFormatOptions = {}) => {
+  const d = val !== undefined ? new Date(val) : new Date();
+  if (isNaN(d.getTime())) return 'Not in Source';
+  return d.toLocaleString(LATN_LOCALE, { ...opts, numberingSystem: 'latn' });
+};
+
+const decodeHtmlEntities = (raw: any): string => {
+  let s = String(raw || '');
+  if (!s) return '';
+  for (let i = 0; i < 2; i++) {
+    s = s
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0*39;|&apos;|&#x0*27;/gi, "'")
+      .replace(/&#0*34;|&#x0*22;/gi, '"')
+      .replace(/&#0*38;|&#x0*26;/gi, '&')
+      .replace(/&#(\d+);/g, (_m, dec) => {
+        const code = Number(dec);
+        return Number.isFinite(code) && code > 0 ? String.fromCharCode(code) : '';
+      })
+      .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 ? String.fromCharCode(code) : '';
+      });
+  }
+  return s;
+};
+
+const sanitizeExternalUrl = (raw: any): string => {
+  const decoded = decodeHtmlEntities(raw).trim();
+  if (!decoded || decoded === '#') return '';
+  return /^https?:\/\//i.test(decoded) ? decoded : '';
+};
+
 const LiveHeaderClock = React.memo(({
   isOnline,
   lastSyncAt,
@@ -525,6 +576,7 @@ const LiveHeaderClock = React.memo(({
   lastRealUpdateTime,
   rssFetchFailed,
   onRetryFetch,
+  onCountdownZero,
 }: {
   isOnline: boolean;
   lastSyncAt: number;
@@ -534,18 +586,29 @@ const LiveHeaderClock = React.memo(({
   lastRealUpdateTime: string;
   rssFetchFailed?: boolean;
   onRetryFetch?: () => void;
+  onCountdownZero?: () => void;
 }) => {
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
-  const [liveTime, setLiveTime] = useState<string>(() => new Date().toLocaleTimeString());
+  const [liveTime, setLiveTime] = useState<string>(() => formatLatnTime());
+  const triggeredForRef = useRef<number>(0);
 
   useEffect(() => {
     const timer = setInterval(() => {
       const now = Date.now();
       setNowTick(now);
-      setLiveTime(new Date(now).toLocaleTimeString());
+      setLiveTime(formatLatnTime(now));
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const remSec = Math.max(0, Math.ceil((nextUpdateAt - nowTick) / 1000));
+
+  useEffect(() => {
+    if (remSec === 0 && nextUpdateAt > 0 && !isFetchingRss && triggeredForRef.current !== nextUpdateAt) {
+      triggeredForRef.current = nextUpdateAt;
+      onCountdownZero?.();
+    }
+  }, [remSec, nextUpdateAt, isFetchingRss, onCountdownZero]);
 
   const agoText = (() => {
     if (!lastSyncAt) {
@@ -558,14 +621,16 @@ const LiveHeaderClock = React.memo(({
     return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : 'Just now';
   })();
 
-  const remSec = Math.max(0, Math.ceil((nextUpdateAt - nowTick) / 1000));
   const mm = Math.floor(remSec / 60);
   const ss = String(remSec % 60).padStart(2, '0');
 
   return (
     <div className="flex items-center flex-wrap gap-x-2 mt-0.5 text-xs font-semibold text-gray-300">
       {!isOnline ? (
-        <span className="text-amber-300 font-bold">🟡 OFFLINE - Cached News - {newsCount} News</span>
+        <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
+          <span className="inline-block w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
+          OFFLINE - Cached News - {newsCount} News
+        </span>
       ) : rssFetchFailed ? (
         <span className="flex items-center gap-2 text-amber-300 font-bold">
           <span>{newsCount > 0 ? `Not in Source (Cached: ${newsCount})` : 'Not in Source'}</span>
@@ -580,8 +645,12 @@ const LiveHeaderClock = React.memo(({
           )}
         </span>
       ) : (
-        <span>
-          <span className="text-emerald-400">● LIVE</span> - Last Updated: {agoText} - Next Update in {mm}:{ss} ({newsCount} News)
+        <span className="inline-flex items-center gap-1.5 flex-wrap">
+          <span className="inline-flex items-center gap-1 text-emerald-400">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            LIVE
+          </span>
+          <span>- Last Updated: {agoText} - Next Update in {mm}:{ss} ({newsCount} News)</span>
         </span>
       )}
       <span className="text-gray-500">| {liveTime}</span>
@@ -1212,7 +1281,7 @@ function Dwu24BrandedCard({
   variantBadge?: string;
 }) {
   const theme = getCategoryBrandTheme(rawCategory, category);
-  const displayDate = dateText || new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const displayDate = dateText || formatLatnDate(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border ${theme.border} bg-gradient-to-br ${variantGradient || theme.gradient} text-white p-3.5 flex flex-col justify-between shrink-0 shadow-xs`}>
       <div className="flex items-center justify-between gap-2">
@@ -1250,8 +1319,8 @@ function SmartNewsImage({
   dateText,
   heightClass = 'h-36',
   imgClassName = 'w-full h-full object-cover rounded-md',
-  eager = false,
   watermarkBottomClass = 'bottom-1.5 right-1.5',
+  isOriginal = false,
   onAllFailed,
 }: {
   src?: string;
@@ -1266,37 +1335,34 @@ function SmartNewsImage({
   imgClassName?: string;
   eager?: boolean;
   watermarkBottomClass?: string;
+  isOriginal?: boolean;
   onAllFailed?: () => void;
 }) {
   const candidates = useMemo(() => {
-    const clean = (u?: string) => (u && !u.includes('unsplash.com') ? u.trim() : '');
+    const clean = (u?: string) => {
+      const dec = decodeHtmlEntities(u || '').trim();
+      return dec && !dec.includes('unsplash.com') ? dec : '';
+    };
     const s = clean(src);
     const orig = clean(originalSrc);
     let external = orig;
     if (!external && s) {
       if (s.startsWith('/api/public-news?img=')) {
         try {
-          external = decodeURIComponent(s.split('img=')[1].split('&')[0] || '');
+          external = decodeHtmlEntities(decodeURIComponent(s.split('img=')[1].split('&')[0] || ''));
         } catch {}
-      } else if (s.startsWith('http')) {
+      } else if (/^https?:\/\//i.test(s)) {
         external = s;
       }
     }
-    const isLocalHost =
-      typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' ||
-        window.location.hostname === '127.0.0.1' ||
-        window.location.hostname.includes('run.app'));
 
-    const list: { url: string; useCors: boolean }[] = [];
-    const proxyUrl = external ? `/api/public-news?img=${encodeURIComponent(external)}` : (s.startsWith('/api/') ? s : '');
+    const list: { url: string }[] = [];
+    const proxyUrl = external
+      ? `/api/public-news?img=${encodeURIComponent(external)}`
+      : (s.startsWith('/api/') ? s : '');
 
-    if (!isLocalHost && proxyUrl) {
-      if (!FAILED_IMG_URLS.has(proxyUrl)) list.push({ url: proxyUrl, useCors: true });
-      if (external && !FAILED_IMG_URLS.has(external)) list.push({ url: external, useCors: false });
-    } else {
-      if (external && !FAILED_IMG_URLS.has(external)) list.push({ url: external, useCors: false });
-      else if (s && !FAILED_IMG_URLS.has(s)) list.push({ url: s, useCors: s.startsWith('/api/') });
+    if (proxyUrl && !FAILED_IMG_URLS.has(proxyUrl)) {
+      list.push({ url: proxyUrl });
     }
     return list;
   }, [src, originalSrc]);
@@ -1315,7 +1381,7 @@ function SmartNewsImage({
     const t = setTimeout(() => {
       if (current?.url) FAILED_IMG_URLS.add(current.url);
       setIdx(prev => (prev + 1 < candidates.length ? prev + 1 : candidates.length));
-    }, 6000);
+    }, 6500);
     return () => clearTimeout(t);
   }, [current, loadedUrl, candidates.length]);
 
@@ -1343,6 +1409,8 @@ function SmartNewsImage({
   }
 
   const isImgReady = loadedUrl === current.url;
+  const cleanSource = decodeHtmlEntities(source || '').trim();
+  const isDwuCreated = Boolean(isOriginal || /^dwu24\b/i.test(cleanSource));
 
   return (
     <div className={`relative w-full ${heightClass} overflow-hidden rounded-md shrink-0`}>
@@ -1361,14 +1429,12 @@ function SmartNewsImage({
       <img
         src={current.url}
         alt={alt}
-        loading={eager ? 'eager' : 'lazy'}
+        loading="lazy"
         decoding="async"
-        fetchPriority={eager ? 'high' : undefined}
         referrerPolicy="no-referrer"
-        crossOrigin={current.useCors ? 'anonymous' : undefined}
         onError={advance}
         onLoad={(e) => {
-          if (e.currentTarget.naturalWidth === 0) {
+          if (e.currentTarget.naturalWidth < 40 || e.currentTarget.naturalHeight < 40) {
             advance();
           } else {
             LOADED_IMG_URLS.add(current.url);
@@ -1377,9 +1443,17 @@ function SmartNewsImage({
         }}
         className={`${imgClassName} relative z-10 transition-opacity duration-200 ${isImgReady ? 'opacity-100' : 'opacity-0'}`}
       />
-      <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide`}>
-        © DWU24
-      </span>
+      {isImgReady && (
+        isDwuCreated ? (
+          <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide`}>
+            © DWU24
+          </span>
+        ) : cleanSource ? (
+          <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide max-w-[85%] truncate`}>
+            Image: {cleanSource}
+          </span>
+        ) : null
+      )}
     </div>
   );
 }
@@ -1494,7 +1568,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
       {/* 1. Category + Time / LIVE Badge */}
       <div className="flex items-center justify-between text-xs font-bold text-red-600 uppercase tracking-wide gap-1">
         <span className="truncate flex items-center gap-1.5">
-          <span>{categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">🔴 {liveLabel.toUpperCase()}</span> : liveLabel.toUpperCase()}</span>
+          <span>{categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">{liveLabel.toUpperCase()}</span> : liveLabel.toUpperCase()}</span>
           {item.isOriginal && (
             <span className="bg-blue-700 text-white px-1.5 py-0.5 rounded text-[10px] font-black shrink-0">DWU24 ORIGINAL</span>
           )}
@@ -1520,8 +1594,9 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         category={categoryLabel}
         rawCategory={item.category || 'World'}
         source={item.source || verifiedSourceFallback}
-        dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+        dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
         heightClass="h-36"
+        isOriginal={Boolean(item.isOriginal)}
       />
 
       {/* 4. Description */}
@@ -1603,7 +1678,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
           onClick={(e) => onOpenCreatorKit(item, e)}
           className="px-1.5 py-0.5 rounded bg-purple-600 hover:bg-purple-700 text-white font-bold cursor-pointer"
         >
-          🎬 {forCreatorsLabel}
+          {forCreatorsLabel}
         </button>
       </div>
 
@@ -2491,9 +2566,9 @@ function AppCore() {
       unique.push('Not in Source');
     }
 
-    const srcName = String(item?.source || '').trim() || 'Not in Source';
-    const srcUrl = (item?.link && item.link !== '#') ? String(item.link) : 'Not in Source';
-    const dateLabel = item?.pubDate ? new Date(item.pubDate).toLocaleDateString() : 'Not in Source';
+    const srcName = decodeHtmlEntities(String(item?.source || '').trim()) || 'Not in Source';
+    const srcUrl = sanitizeExternalUrl(item?.link) || 'Not in Source';
+    const dateLabel = item?.pubDate ? formatLatnDate(item.pubDate) : 'Not in Source';
     const auth = computeSourceAuthority(item, newsList);
     const fc = extractRealFactCheck(item);
 
@@ -2566,7 +2641,7 @@ function AppCore() {
       headline: getLocalizedField(it, 'title', langCode) || 'Not in Source',
       summaryEn: String(it?.summary?.en || ''),
       headlineEn: String(it?.title?.en || ''),
-      date: it?.pubDate ? new Date(it.pubDate).toLocaleDateString() : 'Not in Source',
+      date: it?.pubDate ? formatLatnDate(it.pubDate) : 'Not in Source',
     }));
 
     let agree: string[] = ['Not in Source'];
@@ -2997,11 +3072,11 @@ function AppCore() {
 
     const hasValidTime = Boolean(item.pubDate && !isNaN(new Date(item.pubDate).getTime()));
     const timeText = hasValidTime
-      ? new Date(item.pubDate).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      ? formatLatnDateTime(item.pubDate, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       : 'Not in Source';
 
-    const sourceLink = item.link && item.link !== '#' ? String(item.link) : '';
-    const sourceName = item.source && item.source !== 'News' ? String(item.source) : 'Not in Source';
+    const sourceLink = sanitizeExternalUrl(item.link);
+    const sourceName = item.source && item.source !== 'News' ? decodeHtmlEntities(String(item.source)) : 'Not in Source';
     return { title, locationText, timeText, sourceLink, sourceName };
   };
 
@@ -3153,6 +3228,8 @@ function AppCore() {
   const [activeTab, setActiveTab] = useState<'news' | 'timeline' | 'poll' | 'quiz'>('news');
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null);
   const [isFetchingRss, setIsFetchingRss] = useState(false);
+  const isFetchingRssRef = useRef(false);
+  const isPopStateRef = useRef(false);
   const [rssFetchFailed, setRssFetchFailed] = useState(false);
   const [lastClientRssFetch, setLastClientRssFetch] = useState<{ at: number; status: 'Success' | 'FAIL'; newsAdded: number } | null>(null);
   const [failedHeroImgUrl, setFailedHeroImgUrl] = useState<string>('');
@@ -3255,7 +3332,7 @@ function AppCore() {
       return;
     }
     const nowTs = Date.now();
-    const timeStr = new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeStr = formatLatnTime(nowTs, { hour: '2-digit', minute: '2-digit' });
     setBugHistory(prev => {
       const idx = prev.findIndex(b => b.id === idKey && !b.resolved);
       const entry: ClientBugItem = {
@@ -3282,14 +3359,14 @@ function AppCore() {
     setBugHistory(prev =>
       prev.map(b =>
         b.id === idKey && !b.resolved
-          ? { ...b, resolved: true, status: `Auto-Recovered (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` }
+          ? { ...b, resolved: true, status: `Auto-Recovered (${formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' })})` }
           : b
       )
     );
   };
 
   const handleMarkBugsFixed = async () => {
-    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const nowStr = formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' });
     apiFailStreakRef.current = 0;
     try {
       await fetch('/api/admin/bugs/fix', { method: 'POST' });
@@ -3567,7 +3644,7 @@ function AppCore() {
       // Step 9: 9. Console & Bug Watchman Cleanup (100%)
       setAutoFixStage('9/9 Resolving Watchman Bugs...');
       setAutoFixProgress(100);
-      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const nowStr = formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' });
       let noiseRemoved = 0;
       let realBugsResolved = 0;
 
@@ -3733,6 +3810,7 @@ function AppCore() {
   const hasFetchedRssOnceRef = useRef(false);
 
   const navigateTo = (path: string) => {
+    isPopStateRef.current = false;
     setSelectedArticle(null);
     setExpiredNewsId(null);
     setMobileMenuOpen(false);
@@ -3741,13 +3819,14 @@ function AppCore() {
       if (window.location.pathname !== path || window.location.search) {
         window.history.pushState({}, '', path);
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
     }
   };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
+      isPopStateRef.current = true;
       const next = window.location.pathname || '/';
       setExpiredNewsId(null);
       setRoutePath(next);
@@ -3762,6 +3841,15 @@ function AppCore() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    window.scrollTo(0, 0);
+  }, [routePath, selectedArticle?.id, activeTab]);
 
   // Wikipedia & Interactive Detail View States
   const [wikiInfo, setWikiInfo] = useState<{ loading: boolean; data: any | null; error?: string }>({ loading: false, data: null });
@@ -4125,8 +4213,8 @@ function AppCore() {
   const [selectedVillage, setSelectedVillage] = useState(initialGeoLoc.current.village);
   const [geoCountries, setGeoCountries] = useState<string[]>(GEO_HIERARCHY_FALLBACK.countries);
   const [geoStates, setGeoStates] = useState<string[]>(() =>
-    initialGeoLoc.current.country !== 'All World'
-      ? (GEO_HIERARCHY_FALLBACK.states[initialGeoLoc.current.country] || GEO_HIERARCHY_FALLBACK.states.India)
+    initialGeoLoc.current.country && initialGeoLoc.current.country !== 'All World'
+      ? (GEO_HIERARCHY_FALLBACK.states[initialGeoLoc.current.country] || [])
       : []
   );
   const [geoDistricts, setGeoDistricts] = useState<string[]>(() =>
@@ -4141,7 +4229,9 @@ function AppCore() {
   );
   const [geoVillages, setGeoVillages] = useState<string[]>(() =>
     initialGeoLoc.current.taluka
-      ? (GEO_HIERARCHY_FALLBACK.villages[initialGeoLoc.current.taluka] || DEFAULT_DISTRICT_VILLAGES)
+      ? (GEO_HIERARCHY_FALLBACK.villages[initialGeoLoc.current.taluka] || []).filter(
+          v => v !== initialGeoLoc.current.district && v !== initialGeoLoc.current.taluka
+        )
       : []
   );
   const [loadingStates, setLoadingStates] = useState(false);
@@ -4288,7 +4378,7 @@ function AppCore() {
               if (b.id.startsWith('srv_') && !b.resolved) {
                 const rawId = b.id.slice(4);
                 if (!activeBackendIds.has(rawId)) {
-                  return { ...b, resolved: true, status: `Resolved (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` };
+                  return { ...b, resolved: true, status: `Resolved (${formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' })})` };
                 }
               }
               return b;
@@ -4481,9 +4571,61 @@ function AppCore() {
     }
   };
 
+  const sanitizeGeoChildren = (
+    items: string[],
+    excludeValues: string[] = []
+  ): string[] => {
+    const excluded = new Set(
+      excludeValues
+        .map(v => String(v || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of items) {
+      const val = String(raw || '').trim();
+      const low = val.toLowerCase();
+      if (!val || low === 'all world' || low === 'world' || low === 'global' || low === 'unknown' || low === 'not in source') {
+        continue;
+      }
+      if (excluded.has(low) || seen.has(low)) continue;
+      seen.add(low);
+      out.push(val);
+    }
+    return out;
+  };
+
   const handleSelectGeoCountry = async (countryVal: string) => {
     setSelectedCountry(countryVal);
     setSelectedState('');
+    setSelectedDistrict('');
+    setSelectedTaluka('');
+    setSelectedVillage('');
+    setGeoStates([]);
+    setGeoDistricts([]);
+    setGeoTalukas([]);
+    setGeoVillages([]);
+
+    if (!countryVal || countryVal === 'All World') {
+      await fetchGeoFilteredNews({ country: 'All World', state: '', district: '', taluka: '', village: '' });
+      return;
+    }
+
+    setLoadingStates(true);
+    const { items } = await fetchGeoChildren({ country: countryVal });
+    const fbStates = resolveGeoFallback({ country: countryVal }).items;
+    const nextStates = sanitizeGeoChildren(items.length > 0 ? items : fbStates, [
+      countryVal,
+      ...GEO_HIERARCHY_FALLBACK.countries
+    ]);
+    setGeoStates(nextStates);
+    setLoadingStates(false);
+    await fetchGeoFilteredNews({ country: countryVal, state: '', district: '', taluka: '', village: '' });
+  };
+
+  const handleSelectGeoState = async (stateVal: string) => {
+    if (!selectedCountry || selectedCountry === 'All World') return;
+    setSelectedState(stateVal);
     setSelectedDistrict('');
     setSelectedTaluka('');
     setSelectedVillage('');
@@ -4491,106 +4633,92 @@ function AppCore() {
     setGeoTalukas([]);
     setGeoVillages([]);
 
-    if (!countryVal || countryVal === 'All World') {
-      setGeoStates([]);
-      await fetchGeoFilteredNews({ country: 'All World', state: '', district: '', taluka: '', village: '' });
+    if (!stateVal) {
+      await fetchGeoFilteredNews({ country: selectedCountry, state: '', district: '', taluka: '', village: '' });
       return;
     }
 
-    setLoadingStates(true);
-    const { items } = await fetchGeoChildren({ country: countryVal });
-    setGeoStates(items);
-    setLoadingStates(false);
-    await fetchGeoFilteredNews({ country: countryVal, state: '', district: '', taluka: '', village: '' });
+    const fbDistricts = sanitizeGeoChildren(
+      resolveGeoFallback({ country: selectedCountry, state: stateVal }).items,
+      [selectedCountry, stateVal]
+    );
+    if (fbDistricts.length > 0) setGeoDistricts(fbDistricts);
+
+    setLoadingDistricts(true);
+    const { items } = await fetchGeoChildren({ country: selectedCountry, state: stateVal });
+    const cleanDistricts = sanitizeGeoChildren(items.length > 0 ? items : fbDistricts, [
+      selectedCountry,
+      stateVal
+    ]);
+    setGeoDistricts(cleanDistricts);
+    setLoadingDistricts(false);
+    await fetchGeoFilteredNews({ country: selectedCountry, state: stateVal, district: '', taluka: '', village: '' });
   };
 
-  const handleSelectGeoState = async (stateVal: string) => {
-    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
-    if (selectedCountry === 'All World' && stateVal) {
-      setSelectedCountry('India');
-      setGeoStates(GEO_HIERARCHY_FALLBACK.states.India);
-    }
-    setSelectedState(stateVal);
-    setSelectedDistrict('');
+  const handleSelectGeoDistrict = async (districtVal: string) => {
+    if (!selectedCountry || selectedCountry === 'All World' || !selectedState) return;
+    setSelectedDistrict(districtVal);
     setSelectedTaluka('');
     setSelectedVillage('');
     setGeoTalukas([]);
     setGeoVillages([]);
 
-    if (!stateVal) {
-      setGeoDistricts([]);
-      await fetchGeoFilteredNews({ country: effectiveCountry, state: '', district: '', taluka: '', village: '' });
-      return;
-    }
-
-    const fbDistricts = resolveGeoFallback({ country: effectiveCountry, state: stateVal }).items;
-    if (fbDistricts.length > 0) setGeoDistricts(fbDistricts);
-
-    setLoadingDistricts(true);
-    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: stateVal });
-    if (items.length > 0) setGeoDistricts(items);
-    setLoadingDistricts(false);
-    await fetchGeoFilteredNews({ country: effectiveCountry, state: stateVal, district: '', taluka: '', village: '' });
-  };
-
-  const handleSelectGeoDistrict = async (districtVal: string) => {
-    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
-    const effectiveState = selectedState || 'Maharashtra';
-    if (selectedCountry === 'All World' && districtVal) setSelectedCountry('India');
-    if (!selectedState && districtVal) {
-      setSelectedState('Maharashtra');
-      setGeoDistricts(GEO_HIERARCHY_FALLBACK.districts.Maharashtra);
-    }
-    setSelectedDistrict(districtVal);
-    setSelectedTaluka('');
-    setSelectedVillage('');
-    setGeoVillages([]);
-
     if (!districtVal) {
-      setGeoTalukas([]);
-      await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: '', taluka: '', village: '' });
+      await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: '', taluka: '', village: '' });
       return;
     }
 
-    const fbTalukas = resolveGeoFallback({ country: effectiveCountry, state: effectiveState, district: districtVal }).items;
+    const fbTalukas = sanitizeGeoChildren(
+      resolveGeoFallback({ country: selectedCountry, state: selectedState, district: districtVal }).items,
+      [selectedCountry, selectedState, districtVal]
+    );
     if (fbTalukas.length > 0) setGeoTalukas(fbTalukas);
 
     setLoadingTalukas(true);
-    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: effectiveState, district: districtVal });
-    if (items.length > 0) setGeoTalukas(items);
+    const { items } = await fetchGeoChildren({ country: selectedCountry, state: selectedState, district: districtVal });
+    const cleanTalukas = sanitizeGeoChildren(items.length > 0 ? items : fbTalukas, [
+      selectedCountry,
+      selectedState,
+      districtVal
+    ]);
+    setGeoTalukas(cleanTalukas);
     setLoadingTalukas(false);
-    await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: districtVal, taluka: '', village: '' });
+    await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: districtVal, taluka: '', village: '' });
   };
 
   const handleSelectGeoTaluka = async (talukaVal: string) => {
-    const effectiveCountry = selectedCountry === 'All World' ? 'India' : selectedCountry;
-    const effectiveState = selectedState || 'Maharashtra';
-    const effectiveDistrict = selectedDistrict || 'Kolhapur';
+    if (!selectedCountry || selectedCountry === 'All World' || !selectedState || !selectedDistrict) return;
     setSelectedTaluka(talukaVal);
     setSelectedVillage('');
+    setGeoVillages([]);
 
     if (!talukaVal) {
-      setGeoVillages(DEFAULT_DISTRICT_VILLAGES);
-      await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: '', village: '' });
+      await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: '', village: '' });
       return;
     }
 
-    const fbVillages = resolveGeoFallback({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal }).items;
+    const excludeParentNames = [selectedCountry, selectedState, selectedDistrict, talukaVal, ...geoDistricts];
+    const fbVillages = sanitizeGeoChildren(
+      resolveGeoFallback({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: talukaVal }).items,
+      excludeParentNames
+    );
     if (fbVillages.length > 0) setGeoVillages(fbVillages);
 
     setLoadingVillages(true);
-    const { items } = await fetchGeoChildren({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal });
-    if (items.length > 0) setGeoVillages(items);
+    const { items } = await fetchGeoChildren({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: talukaVal });
+    const cleanVillages = sanitizeGeoChildren(items.length > 0 ? items : fbVillages, excludeParentNames);
+    setGeoVillages(cleanVillages);
     setLoadingVillages(false);
-    await fetchGeoFilteredNews({ country: effectiveCountry, state: effectiveState, district: effectiveDistrict, taluka: talukaVal, village: '' });
+    await fetchGeoFilteredNews({ country: selectedCountry, state: selectedState, district: selectedDistrict, taluka: talukaVal, village: '' });
   };
 
   const handleSelectGeoVillage = async (villageVal: string) => {
+    if (!selectedCountry || selectedCountry === 'All World' || !selectedState || !selectedDistrict || !selectedTaluka) return;
     setSelectedVillage(villageVal);
     await fetchGeoFilteredNews({
-      country: selectedCountry === 'All World' ? 'India' : selectedCountry,
-      state: selectedState || 'Maharashtra',
-      district: selectedDistrict || 'Kolhapur',
+      country: selectedCountry,
+      state: selectedState,
+      district: selectedDistrict,
       taluka: selectedTaluka,
       village: villageVal
     });
@@ -4989,7 +5117,7 @@ function AppCore() {
   });
 
   const recordRealEvent = (aiName: string, success: boolean, latencyMs: number | null, errorMsg?: string, statusText?: string, usedModel?: string) => {
-    const timeNow = new Date().toLocaleTimeString();
+    const timeNow = formatLatnTime();
     const st = String(statusText || '');
     const isNonErrorState =
       st.includes('Waiting') ||
@@ -5317,14 +5445,8 @@ function AppCore() {
   const sanitizePlainText = (raw: string, fieldName: 'title' | 'summary'): string => {
     const s = String(raw || '');
     if (!s) return '';
-    // Decode common HTML entities then strip any HTML tags
-    const decoded = s
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#0*39;|&apos;|&#x0*27;/gi, "'");
+    // Decode common HTML entities (including multi-encoded) then strip any HTML tags
+    const decoded = decodeHtmlEntities(s);
     const stripped = decoded
       .replace(/<[^>]*>/g, ' ')
       .replace(/\b(?:href|target|rel|oc)=["'][^"']*["']/gi, ' ')
@@ -5517,8 +5639,11 @@ function AppCore() {
       setIsOnline(false);
       setShowingCachedNotice(true);
       setShowQuickSkeleton(false);
+      setNextUpdateAt(Date.now() + 5 * 60 * 1000);
       return;
     }
+
+    if (isFetchingRssRef.current) return;
 
     const cached = clientRssCacheRef.current;
     if (!force && cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000 && Array.isArray(cached.data?.news) && cached.data.news.length > 0) {
@@ -5527,6 +5652,7 @@ function AppCore() {
       return;
     }
 
+    isFetchingRssRef.current = true;
     setIsFetchingRss(true);
     setRssFetchFailed(false);
     if (newsListRef.current.length > 0 && !force) {
@@ -5541,9 +5667,23 @@ function AppCore() {
       const rssData = rssResult.status === 'fulfilled' ? rssResult.value : null;
       const pubJson = pubResult.status === 'fulfilled' ? pubResult.value : null;
 
-      const rssItems = Array.isArray(rssData?.news) ? rssData.news : [];
+      const normalizeIngestedItem = (it: any) => {
+        const cleanLink = sanitizeExternalUrl(it?.link || it?.url) || '#';
+        const cleanSource = decodeHtmlEntities(it?.source || 'Verified Source').trim() || 'Verified Source';
+        const cleanImg = decodeHtmlEntities(it?.image || '').trim();
+        const cleanOrigImg = decodeHtmlEntities(it?.originalImage || '').trim();
+        return {
+          ...it,
+          link: cleanLink,
+          source: cleanSource,
+          image: cleanImg,
+          originalImage: cleanOrigImg || undefined,
+        };
+      };
+
+      const rssItems = Array.isArray(rssData?.news) ? rssData.news.map(normalizeIngestedItem) : [];
       const pubItems = Array.isArray(pubJson?.data)
-        ? pubJson.data.map((it: any) => ({
+        ? pubJson.data.map((it: any) => normalizeIngestedItem({
             id: it.id,
             title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
             summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
@@ -5597,7 +5737,7 @@ function AppCore() {
         if (rssData?.stats) {
           setDataFetchStats(rssData.stats);
         }
-        const timeNow = new Date(nowTs).toLocaleTimeString();
+        const timeNow = formatLatnTime(nowTs);
         setLastRealUpdateTime(timeNow);
         setLastUpdatedText('Last Updated: Just now');
         if (prevList.length > 0 && newArrivals.length > 0) {
@@ -5617,6 +5757,7 @@ function AppCore() {
         const nowTs = Date.now();
         setRssFetchFailed(true);
         setShowingCachedNotice(true);
+        setNextUpdateAt(nowTs + 5 * 60 * 1000);
         setLastClientRssFetch({ at: nowTs, status: 'FAIL', newsAdded: 0 });
         setNewsList(prev => {
           if (prev.length > 0) return prev;
@@ -5634,6 +5775,7 @@ function AppCore() {
       const nowTs = Date.now();
       setRssFetchFailed(true);
       setShowingCachedNotice(true);
+      setNextUpdateAt(nowTs + 5 * 60 * 1000);
       setLastClientRssFetch({ at: nowTs, status: 'FAIL', newsAdded: 0 });
       setNewsList(prev => {
         if (prev.length > 0) return prev;
@@ -5647,6 +5789,7 @@ function AppCore() {
         return [];
       });
     } finally {
+      isFetchingRssRef.current = false;
       hasFetchedRssOnceRef.current = true;
       setIsFetchingRss(false);
       setShowQuickSkeleton(false);
@@ -5676,7 +5819,7 @@ function AppCore() {
     setLastSyncAt(nowTs);
     lastSyncAtRef.current = nowTs;
     setNextUpdateAt(nowTs + 5 * 60 * 1000);
-    setLastRealUpdateTime(new Date(nowTs).toLocaleTimeString());
+    setLastRealUpdateTime(formatLatnTime(nowTs));
     setPendingNewItems([]);
     setShowingCachedNotice(false);
   };
@@ -6208,8 +6351,8 @@ function AppCore() {
   }, [baseSourcePool]);
 
   const filteredNews = useMemo(() => {
-    const qLower = debouncedSearchQuery.toLowerCase();
-    const hasSearch = debouncedSearchQuery.trim() !== '';
+    const qLower = debouncedSearchQuery.trim().toLowerCase();
+    const hasSearch = qLower !== '';
     return baseSourcePool.filter(item => {
       const matchesCountry = matchesCountryItem(item, currentCountry);
 
@@ -6228,15 +6371,18 @@ function AppCore() {
       if (hasSearch) {
         const locTitle = getLocalizedField(item, 'title', currentLang).toLowerCase();
         const locSummary = getLocalizedField(item, 'summary', currentLang).toLowerCase();
-        const enTitle = (item.title?.en || '').toLowerCase();
-        const enSummary = (item.summary?.en || '').toLowerCase();
+        const enTitle = decodeHtmlEntities(item.title?.en || '').toLowerCase();
+        const enSummary = decodeHtmlEntities(item.summary?.en || '').toLowerCase();
+        const srcLower = decodeHtmlEntities(item.source || '').toLowerCase();
+        const locHay = `${item.country || ''} ${(item as any).state || ''} ${(item as any).district || ''} ${(item as any).taluka || ''} ${(item as any).village || ''} ${(item as any).location || ''}`.toLowerCase();
         matchesSearch =
           locTitle.includes(qLower) ||
           locSummary.includes(qLower) ||
           enTitle.includes(qLower) ||
           enSummary.includes(qLower) ||
-          item.country.toLowerCase().includes(qLower) ||
-          item.category.toLowerCase().includes(qLower);
+          srcLower.includes(qLower) ||
+          locHay.includes(qLower) ||
+          String(item.category || '').toLowerCase().includes(qLower);
       }
 
       const matchesSaved = !showOnlySaved || isItemSaved(item);
@@ -6364,14 +6510,18 @@ function AppCore() {
   // Push to Recently Read (Max 10) + navigate URL to /news/{id}
   const handleArticleClick = (item: any) => {
     if (!item) return;
+    isPopStateRef.current = false;
     const rawId = String(item.id || slugifyTopic(item.title?.en || 'story'));
     const nextPath = `/news/${encodeURIComponent(rawId)}`;
     initialArticleOpenedRef.current = rawId;
     setSelectedArticle(item);
     setDetailImgError(false);
     setRoutePath(nextPath);
-    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
-      window.history.pushState({ newsId: rawId }, '', nextPath);
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({ newsId: rawId }, '', nextPath);
+      }
+      window.scrollTo(0, 0);
     }
     setRecentlyRead(prev => {
       const filtered = prev.filter(p => p.id !== item.id);
@@ -6924,7 +7074,7 @@ STRICT RULES:
           tabPoll: 'जागतिक मत',
           tabQuiz: 'जीके क्विझ',
           moodTitle: '🌐 जगाचा मूड',
-          trendingTitle: '🔥 ट्रेंडिंग नाऊ',
+          trendingTitle: 'ट्रेंडिंग नाऊ',
           top10Title: '🏆 टॉप १० ट्रेंडिंग',
           mapTitle: '🗺️ आंतरराष्ट्रीय जग नकाशा',
           chartsTitle: '📊 दुनिया आज कशी आहे?',
@@ -7105,7 +7255,7 @@ STRICT RULES:
           tabPoll: 'ग्लोबल पोल',
           tabQuiz: 'जीके क्विज़',
           moodTitle: '🌐 दुनिया का मूड',
-          trendingTitle: '🔥 ट्रेंडिंग नाउ',
+          trendingTitle: 'ट्रेंडिंग नाउ',
           top10Title: '🏆 टॉप 10 ट्रेंडिंग',
           mapTitle: '🗺️ विश्व मानचित्र',
           chartsTitle: '📊 दुनिया आज कैसी है?',
@@ -7286,7 +7436,7 @@ STRICT RULES:
           tabPoll: 'Encuesta',
           tabQuiz: 'Desafío GK',
           moodTitle: '🌐 Estado del Mundo',
-          trendingTitle: '🔥 Tendencias',
+          trendingTitle: 'Tendencias',
           top10Title: '🏆 Top 10 Tendencias',
           mapTitle: '🗺️ Mapa del Mundo',
           chartsTitle: '📊 ¿Cómo está el mundo hoy?',
@@ -7467,7 +7617,7 @@ STRICT RULES:
           tabPoll: 'Sondage',
           tabQuiz: 'Défi Culture',
           moodTitle: '🌐 Humeur du Monde',
-          trendingTitle: '🔥 Tendances',
+          trendingTitle: 'Tendances',
           top10Title: '🏆 Top 10 Tendances',
           mapTitle: '🗺️ Carte du Monde',
           chartsTitle: '📊 Comment va le monde aujourd’hui ?',
@@ -7648,7 +7798,7 @@ STRICT RULES:
           tabPoll: 'Global Poll',
           tabQuiz: 'GK Challenge',
           moodTitle: '🌐 Mood of the World',
-          trendingTitle: '🔥 Trending Now',
+          trendingTitle: 'Trending Now',
           top10Title: '🏆 Top 10 Trending',
           mapTitle: '🗺️ Interactive World Map',
           chartsTitle: '📊 How Is the World Today?',
@@ -7772,7 +7922,7 @@ STRICT RULES:
           daysWord: 'days',
           realLocalWire: 'Real Local Wire',
           shareVillageWa: 'Share Daily Brief on WhatsApp',
-          dailyBriefTitle: '🌍 Duniya 1 Minutat - Today',
+          dailyBriefTitle: '🌍 World in 1 Minute - Today',
           dailyBriefSub: '• 10 Real News in 1 Min',
           shareBriefWa: 'Share Daily Brief on WhatsApp',
           researchReportBtn: 'Research Report →',
@@ -7836,6 +7986,7 @@ STRICT RULES:
                       lastRealUpdateTime={lastRealUpdateTime}
                       rssFetchFailed={rssFetchFailed}
                       onRetryFetch={() => fetchLiveNews(true)}
+                      onCountdownZero={() => fetchLiveNews(true)}
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
@@ -7866,7 +8017,7 @@ STRICT RULES:
                   onClick={() => setMobileMenuOpen(prev => !prev)}
                   className="bg-gray-800 hover:bg-gray-700 text-white px-3 py-2 rounded-xl border border-gray-700 text-xs font-black min-h-[36px] cursor-pointer"
                 >
-                  {mobileMenuOpen ? '✕' : `☰ ${ui.menuLabel}`}
+                  {mobileMenuOpen ? 'X' : `Menu: ${ui.menuLabel}`}
                 </button>
               </div>
             </div>
@@ -8225,108 +8376,192 @@ STRICT RULES:
                 onChange={(e) => handleSelectGeoCountry(e.target.value)}
                 className="appearance-none bg-black text-white border-2 border-black rounded-full pl-4 pr-8 py-2.5 text-xs font-bold shadow-md hover:bg-gray-900 cursor-pointer outline-none transition-all"
               >
-                {Array.from(new Set([...geoCountries, ...newsList.map(n => n.country).filter(c => c && c !== 'World')])).map(c => (
-                  <option key={c} value={c} className="bg-black text-white">{c === 'All World' ? `🌍 ${ui.allWorldLabel}` : c}</option>
-                ))}
+                {(() => {
+                  const seenCountries = new Set<string>();
+                  const countryOptions: string[] = [];
+                  for (const raw of [
+                    'All World',
+                    ...geoCountries,
+                    ...newsList.map((n: any) => n?.country)
+                  ]) {
+                    const val = String(raw || '').trim();
+                    const low = val.toLowerCase();
+                    if (!val || low === 'world' || low === 'global' || low === 'unknown' || low === 'not in source') {
+                      continue;
+                    }
+                    if (seenCountries.has(low)) continue;
+                    seenCountries.add(low);
+                    countryOptions.push(val);
+                  }
+                  return countryOptions.map(c => (
+                    <option key={c} value={c} className="bg-black text-white">
+                      {c === 'All World' ? `🌍 ${ui.allWorldLabel}` : c}
+                    </option>
+                  ));
+                })()}
               </select>
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-white">▼</span>
             </div>
 
             {/* 2. STATE */}
-            <div className="relative shrink-0">
-              <select
-                aria-label="Select State"
-                value={selectedState}
-                onChange={(e) => handleSelectGeoState(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
-                  selectedState
-                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
-                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
-                }`}
-              >
-                <option value="" className="bg-white text-black">
-                  {loadingStates ? ui.translatingBadge : ui.allStatesOpt}
-                </option>
-                {(geoStates.length > 0 ? geoStates : GEO_HIERARCHY_FALLBACK.states.India).map(st => (
-                  <option key={st} value={st} className="bg-white text-black">{st}</option>
-                ))}
-              </select>
-              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                selectedState ? 'text-red-700' : 'text-gray-800'
-              }`}>▼</span>
-            </div>
+            {(() => {
+              const hasCountry = Boolean(selectedCountry && selectedCountry !== 'All World');
+              const stateOptions = hasCountry
+                ? sanitizeGeoChildren(geoStates, [selectedCountry, ...GEO_HIERARCHY_FALLBACK.countries])
+                : [];
+              const stateDisabled = !hasCountry || (!loadingStates && stateOptions.length === 0);
+              return (
+                <div className="relative shrink-0">
+                  <select
+                    aria-label="Select State"
+                    value={selectedState}
+                    disabled={stateDisabled}
+                    onChange={(e) => handleSelectGeoState(e.target.value)}
+                    className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
+                      stateDisabled
+                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        : selectedState
+                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
+                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                    }`}
+                  >
+                    <option value="" className="bg-white text-black">
+                      {loadingStates
+                        ? ui.translatingBadge
+                        : hasCountry && stateOptions.length === 0
+                          ? 'Not in Source'
+                          : ui.allStatesOpt}
+                    </option>
+                    {stateOptions.map(st => (
+                      <option key={st} value={st} className="bg-white text-black">{st}</option>
+                    ))}
+                  </select>
+                  <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
+                    stateDisabled ? 'text-gray-400' : selectedState ? 'text-red-700' : 'text-gray-800'
+                  }`}>▼</span>
+                </div>
+              );
+            })()}
 
             {/* 3. DISTRICT */}
-            <div className="relative shrink-0">
-              <select
-                aria-label="Select District"
-                value={selectedDistrict}
-                onChange={(e) => handleSelectGeoDistrict(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
-                  selectedDistrict
-                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
-                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
-                }`}
-              >
-                <option value="" className="bg-white text-black">
-                  {loadingDistricts ? ui.translatingBadge : ui.allDistrictsOpt}
-                </option>
-                {(geoDistricts.length > 0 ? geoDistricts : GEO_HIERARCHY_FALLBACK.districts.Maharashtra).map(d => (
-                  <option key={d} value={d} className="bg-white text-black">{d}</option>
-                ))}
-              </select>
-              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                selectedDistrict ? 'text-red-700' : 'text-gray-800'
-              }`}>▼</span>
-            </div>
+            {(() => {
+              const hasState = Boolean(selectedCountry && selectedCountry !== 'All World' && selectedState);
+              const districtOptions = hasState
+                ? sanitizeGeoChildren(geoDistricts, [selectedCountry, selectedState])
+                : [];
+              const districtDisabled = !hasState || (!loadingDistricts && districtOptions.length === 0);
+              return (
+                <div className="relative shrink-0">
+                  <select
+                    aria-label="Select District"
+                    value={selectedDistrict}
+                    disabled={districtDisabled}
+                    onChange={(e) => handleSelectGeoDistrict(e.target.value)}
+                    className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
+                      districtDisabled
+                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        : selectedDistrict
+                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
+                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                    }`}
+                  >
+                    <option value="" className="bg-white text-black">
+                      {loadingDistricts
+                        ? ui.translatingBadge
+                        : hasState && districtOptions.length === 0
+                          ? 'Not in Source'
+                          : ui.allDistrictsOpt}
+                    </option>
+                    {districtOptions.map(d => (
+                      <option key={d} value={d} className="bg-white text-black">{d}</option>
+                    ))}
+                  </select>
+                  <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
+                    districtDisabled ? 'text-gray-400' : selectedDistrict ? 'text-red-700' : 'text-gray-800'
+                  }`}>▼</span>
+                </div>
+              );
+            })()}
 
             {/* 4. TALUKA */}
-            <div className="relative shrink-0">
-              <select
-                aria-label="Select Taluka"
-                value={selectedTaluka}
-                onChange={(e) => handleSelectGeoTaluka(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
-                  selectedTaluka
-                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
-                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
-                }`}
-              >
-                <option value="" className="bg-white text-black">
-                  {loadingTalukas ? ui.translatingBadge : ui.allTalukasOpt}
-                </option>
-                {(geoTalukas.length > 0 ? geoTalukas : GEO_HIERARCHY_FALLBACK.talukas.Kolhapur).map(t => (
-                  <option key={t} value={t} className="bg-white text-black">{t}</option>
-                ))}
-              </select>
-              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                selectedTaluka ? 'text-red-700' : 'text-gray-800'
-              }`}>▼</span>
-            </div>
+            {(() => {
+              const hasDistrict = Boolean(selectedCountry && selectedCountry !== 'All World' && selectedState && selectedDistrict);
+              const talukaOptions = hasDistrict
+                ? sanitizeGeoChildren(geoTalukas, [selectedCountry, selectedState, selectedDistrict])
+                : [];
+              const talukaDisabled = !hasDistrict || (!loadingTalukas && talukaOptions.length === 0);
+              return (
+                <div className="relative shrink-0">
+                  <select
+                    aria-label="Select Taluka"
+                    value={selectedTaluka}
+                    disabled={talukaDisabled}
+                    onChange={(e) => handleSelectGeoTaluka(e.target.value)}
+                    className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
+                      talukaDisabled
+                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        : selectedTaluka
+                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
+                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                    }`}
+                  >
+                    <option value="" className="bg-white text-black">
+                      {loadingTalukas
+                        ? ui.translatingBadge
+                        : hasDistrict && talukaOptions.length === 0
+                          ? 'Not in Source'
+                          : ui.allTalukasOpt}
+                    </option>
+                    {talukaOptions.map(t => (
+                      <option key={t} value={t} className="bg-white text-black">{t}</option>
+                    ))}
+                  </select>
+                  <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
+                    talukaDisabled ? 'text-gray-400' : selectedTaluka ? 'text-red-700' : 'text-gray-800'
+                  }`}>▼</span>
+                </div>
+              );
+            })()}
 
             {/* 5. VILLAGE */}
-            <div className="relative shrink-0">
-              <select
-                aria-label="Select Village"
-                value={selectedVillage}
-                onChange={(e) => handleSelectGeoVillage(e.target.value)}
-                className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none cursor-pointer ${
-                  selectedVillage
-                    ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md'
-                    : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md'
-                }`}
-              >
-                <option value="" className="bg-white text-black">
-                  {loadingVillages ? ui.translatingBadge : ui.allVillagesOpt}
-                </option>
-                {(geoVillages.length > 0 ? geoVillages : DEFAULT_DISTRICT_VILLAGES).map(v => (
-                  <option key={v} value={v} className="bg-white text-black">{v}</option>
-                ))}
-              </select>
-              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                selectedVillage ? 'text-red-700' : 'text-gray-800'
-              }`}>▼</span>
-            </div>
+            {(() => {
+              const hasTaluka = Boolean(selectedCountry && selectedCountry !== 'All World' && selectedState && selectedDistrict && selectedTaluka);
+              const villageOptions = hasTaluka
+                ? sanitizeGeoChildren(geoVillages, [selectedCountry, selectedState, selectedDistrict, selectedTaluka, ...geoDistricts])
+                : [];
+              const villageDisabled = !hasTaluka || (!loadingVillages && villageOptions.length === 0);
+              return (
+                <div className="relative shrink-0">
+                  <select
+                    aria-label="Select Village"
+                    value={selectedVillage}
+                    disabled={villageDisabled}
+                    onChange={(e) => handleSelectGeoVillage(e.target.value)}
+                    className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
+                      villageDisabled
+                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        : selectedVillage
+                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
+                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                    }`}
+                  >
+                    <option value="" className="bg-white text-black">
+                      {loadingVillages
+                        ? ui.translatingBadge
+                        : hasTaluka && villageOptions.length === 0
+                          ? 'Not in Source'
+                          : ui.allVillagesOpt}
+                    </option>
+                    {villageOptions.map(v => (
+                      <option key={v} value={v} className="bg-white text-black">{v}</option>
+                    ))}
+                  </select>
+                  <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
+                    villageDisabled ? 'text-gray-400' : selectedVillage ? 'text-red-700' : 'text-gray-800'
+                  }`}>▼</span>
+                </div>
+              );
+            })()}
 
             {/* 6. SEARCH NEWS */}
             <input
@@ -8399,7 +8634,9 @@ STRICT RULES:
               </>
             )}
             <span className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full text-[10px] ml-1">
-              {loadingGeoNews ? 'Loading news...' : `${activeLocation} (${geoFilteredNews !== null ? geoFilteredNews.length : newsList.length})`}
+              {loadingGeoNews
+                ? 'Loading news...'
+                : `${activeLocation}${debouncedSearchQuery.trim() ? ` ${debouncedSearchQuery.trim()}` : ''} (${filteredNews.length})`}
             </span>
             {geoFallbackNote && (
               <span className="bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-full text-[10px] font-semibold">
@@ -8439,7 +8676,7 @@ STRICT RULES:
         <div className="max-w-7xl mx-auto space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-red-600" /> {ui.mapTitle} — Kuthe Kay Ghadla
+              <MapPin className="w-4 h-4 text-red-600" /> {ui.mapTitle} — {currentLang === 'mr' ? 'कुठे काय घडलं?' : currentLang === 'hi' ? 'कहाँ क्या हुआ?' : 'WHERE DID IT HAPPEN?'}
             </h3>
             <span className="text-[11px] text-gray-500 font-bold">Real locations extracted from RSS • Click dot to open story</span>
           </div>
@@ -8564,42 +8801,100 @@ STRICT RULES:
           </h3>
           {(() => {
             const totalItems = newsList.length;
-            const techCount = newsList.filter(n => n.category === 'Tech').length;
-            const econCount = newsList.filter(n => n.category === 'Economy').length;
-            const sciCount = newsList.filter(n => n.category === 'Science').length;
-            const techPct = totalItems > 0 ? Math.round((techCount / totalItems) * 100) : 0;
-            const econPct = totalItems > 0 ? Math.round((econCount / totalItems) * 100) : 0;
-            const sciPct = totalItems > 0 ? Math.round((sciCount / totalItems) * 100) : 0;
+            const hasHealthMatch = (n: any) => {
+              const cat = String(n?.category || '').trim().toLowerCase();
+              const hay = `${n?.title?.en || ''} ${n?.summary?.en || ''} ${cat}`.toLowerCase();
+              return cat === 'health' || /\b(health|medical|hospital|disease|vaccine|virus|doctor|mental health|nutrition|clinic)\b/i.test(hay);
+            };
+            const groups = [
+              {
+                key: 'tech',
+                label: 'Tech & AI',
+                count: newsList.filter((n: any) => {
+                  const cat = String(n?.category || '').trim().toLowerCase();
+                  return cat === 'tech' || cat === 'ai' || cat === 'technology' || matchesCategoryFilter(n, 'Tech');
+                }).length,
+                textColor: 'text-red-600',
+                barColor: 'bg-red-600',
+                icon: <Cpu className="w-4 h-4 text-red-500" />
+              },
+              {
+                key: 'economy',
+                label: 'Economy',
+                count: newsList.filter((n: any) => {
+                  const cat = String(n?.category || '').trim().toLowerCase();
+                  return cat === 'economy' || cat === 'business' || cat === 'finance' || matchesCategoryFilter(n, 'Economy');
+                }).length,
+                textColor: 'text-amber-600',
+                barColor: 'bg-amber-500',
+                icon: <DollarSign className="w-4 h-4 text-amber-500" />
+              },
+              {
+                key: 'science',
+                label: 'Science',
+                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Science')).length,
+                textColor: 'text-purple-600',
+                barColor: 'bg-purple-600',
+                icon: <Rocket className="w-4 h-4 text-purple-500" />
+              },
+              {
+                key: 'sports',
+                label: 'Sports',
+                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Sports')).length,
+                textColor: 'text-emerald-600',
+                barColor: 'bg-emerald-500',
+                icon: <Activity className="w-4 h-4 text-emerald-500" />
+              },
+              {
+                key: 'politics',
+                label: 'Politics',
+                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Politics')).length,
+                textColor: 'text-blue-600',
+                barColor: 'bg-blue-600',
+                icon: <Globe className="w-4 h-4 text-blue-500" />
+              },
+              {
+                key: 'entertainment',
+                label: 'Entertainment',
+                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Entertainment')).length,
+                textColor: 'text-pink-600',
+                barColor: 'bg-pink-500',
+                icon: <Star className="w-4 h-4 text-pink-500" />
+              },
+              {
+                key: 'health',
+                label: 'Health',
+                count: newsList.filter(hasHealthMatch).length,
+                textColor: 'text-teal-600',
+                barColor: 'bg-teal-500',
+                icon: <Activity className="w-4 h-4 text-teal-500" />
+              },
+              {
+                key: 'weather',
+                label: 'Weather',
+                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Weather')).length,
+                textColor: 'text-cyan-600',
+                barColor: 'bg-cyan-500',
+                icon: <Sun className="w-4 h-4 text-cyan-500" />
+              }
+            ];
 
             return (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
-                  <div className="flex justify-between text-xs font-bold mb-2">
-                    <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-red-500" /> Tech &amp; AI</span>
-                    <span className="text-red-600 font-black">{totalItems > 0 ? `${techPct}% (${techCount})` : '0% (0)'}</span>
-                  </div>
-                  <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                    <div style={{ width: `${techPct}%` }} className="h-full bg-red-600 rounded-full transition-all" />
-                  </div>
-                </div>
-                <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
-                  <div className="flex justify-between text-xs font-bold mb-2">
-                    <span className="flex items-center gap-1.5"><DollarSign className="w-4 h-4 text-amber-500" /> Economy</span>
-                    <span className="text-amber-600 font-black">{totalItems > 0 ? `${econPct}% (${econCount})` : '0% (0)'}</span>
-                  </div>
-                  <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                    <div style={{ width: `${econPct}%` }} className="h-full bg-amber-500 rounded-full transition-all" />
-                  </div>
-                </div>
-                <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
-                  <div className="flex justify-between text-xs font-bold mb-2">
-                    <span className="flex items-center gap-1.5"><Rocket className="w-4 h-4 text-purple-500" /> Science</span>
-                    <span className="text-purple-600 font-black">{totalItems > 0 ? `${sciPct}% (${sciCount})` : '0% (0)'}</span>
-                  </div>
-                  <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                    <div style={{ width: `${sciPct}%` }} className="h-full bg-purple-600 rounded-full transition-all" />
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                {groups.map(g => {
+                  const pct = totalItems > 0 ? Math.min(100, Math.round((g.count / totalItems) * 100)) : 0;
+                  return (
+                    <div key={g.key} className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
+                      <div className="flex justify-between text-xs font-bold mb-2">
+                        <span className="flex items-center gap-1.5">{g.icon} {g.label}</span>
+                        <span className={`${g.textColor} font-black`}>{totalItems > 0 ? `${pct}% (${g.count})` : '0% (0)'}</span>
+                      </div>
+                      <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div style={{ width: `${pct}%` }} className={`h-full ${g.barColor} rounded-full transition-all`} />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             );
           })()}
@@ -8629,7 +8924,24 @@ STRICT RULES:
             </div>
             <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
               <div className="text-2xl sm:text-3xl font-black text-amber-500">
-                {new Set(newsList.map(n => n.country).filter((c: string) => c && c !== 'Global' && c !== 'World')).size}
+                {newsList.length === 0
+                  ? 0
+                  : new Set(
+                      newsList
+                        .map((n: any) => String(n?.country || '').replace(/\s+/g, ' ').trim())
+                        .filter((c: string) => {
+                          const low = c.toLowerCase();
+                          return (
+                            Boolean(c) &&
+                            low !== 'all world' &&
+                            low !== 'world' &&
+                            low !== 'global' &&
+                            low !== 'unknown' &&
+                            low !== 'not in source'
+                          );
+                        })
+                        .map((c: string) => c.toLowerCase())
+                    ).size}
               </div>
               <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.countriesActiveLabel}</div>
             </div>
@@ -8889,7 +9201,7 @@ STRICT RULES:
           const todayOnly = sortedAll.filter(n => n.pubDate && new Date(n.pubDate).toISOString().slice(0, 10) === todayIso);
           const usingFallback = todayOnly.length === 0;
           const epaperItems = (todayOnly.length > 0 ? todayOnly : sortedAll).slice(0, 10);
-          const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+          const todayLabel = formatLatnDate(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
           const epaperShareUrl = typeof window !== 'undefined' ? window.location.href : 'https://dwu24.vercel.app/epaper';
 
           return (
@@ -8954,10 +9266,10 @@ STRICT RULES:
                         category={getCategoryLabel(item.category || 'World')}
                         rawCategory={item.category || 'World'}
                         source={item.source || 'Verified Source'}
-                        dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+                        dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                         heightClass="h-32"
                         imgClassName="w-full h-32 object-cover rounded border border-gray-200"
-                        eager={idx < 3}
+                        isOriginal={Boolean((item as any).isOriginal)}
                       />
                       <p className="text-xs leading-relaxed text-gray-800 line-clamp-3">{summary}</p>
                     </article>
@@ -9009,7 +9321,7 @@ STRICT RULES:
                   { method: 'GET', path: '/api/public/topics', desc: 'Auto-clustered topics with 3+ matching real articles & timeline counts' },
                   { method: 'GET', path: '/api/public/topic/india?lang=en', desc: 'Full Wikipedia-style topic data, timeline (newest first), sources & articles' },
                   { method: 'GET', path: '/api/public/search?q=trade', desc: 'Instant keyword search across real verified RSS news' },
-                  { method: 'GET', path: '/api/public/daily-brief?lang=en', desc: '10-bullet "Duniya 1 Minutat" daily verified summary in user language' },
+                  { method: 'GET', path: '/api/public/daily-brief?lang=en', desc: '10-bullet "World in 1 Minute" daily verified summary in user language' },
                   { method: 'GET', path: '/api/public/research', desc: 'Auto-generated Daily Research Report with citations & archive dates' }
                 ].map((ep, i) => (
                   <div key={i} className={`p-4 rounded-xl border space-y-2 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'}`}>
@@ -9600,7 +9912,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
         {/* PAGE 3: PRIVACY POLICY (/privacy - AdSense Ready + English + User Language AI Translation) */}
         {routePath === '/privacy' && (() => {
-          const todayRealDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+          const todayRealDate = formatLatnDate(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
           const translatedPrivacy = currentLang !== 'en' ? privacyTranslations[currentLang] : '';
 
           return (
@@ -9757,7 +10069,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             <li key={idx} className="ml-5">
                               <span className="absolute -left-[7px] w-3 h-3 rounded-full bg-red-600 border-2 border-white dark:border-gray-900 mt-1" />
                               <div className="text-[11px] font-mono font-bold text-red-600">
-                                {ev.date ? new Date(ev.date).toLocaleString() : formatTimeAgo(ev.pubDate)} • {ev.source || 'Verified Source'}
+                                {ev.date ? formatLatnDateTime(ev.date) : formatTimeAgo(ev.pubDate)} • {decodeHtmlEntities(ev.source || 'Verified Source')}
                               </div>
                               <div className="text-sm font-bold text-gray-900 dark:text-gray-100">{ev.headline || ev.title?.en || ev.title}</div>
                             </li>
@@ -10035,7 +10347,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 if (dismissedPinBreakingId === pinKey) return null;
                 const pinTitle = getLocalizedField(pinTarget, 'title', currentLang);
                 const pinTime = pinTarget.pubDate
-                  ? new Date(pinTarget.pubDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+                  ? formatLatnTime(pinTarget.pubDate, { hour: '2-digit', minute: '2-digit', hour12: false })
                   : 'LIVE';
                 return (
                   <div className={`mb-4 p-3 rounded-xl border-2 border-red-600 flex items-center justify-between gap-3 shadow-xs ${isDarkMode ? 'bg-red-950/30 text-white' : 'bg-red-50 text-gray-900'}`}>
@@ -10043,23 +10355,24 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       onClick={() => openDetail(pinTarget)}
                       className="min-w-0 flex-1 flex flex-wrap items-center gap-2 cursor-pointer"
                     >
-                      <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase shrink-0">
-                        {currentLang === 'mr' ? '📌 ठळक बातमी' : currentLang === 'hi' ? '📌 पिन ब्रेकिंग' : '📌 Pin Breaking'}
+                      <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase shrink-0 inline-flex items-center gap-1">
+                        <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{currentLang === 'mr' ? 'ठळक बातमी' : currentLang === 'hi' ? 'पिन ब्रेकिंग' : 'Pin Breaking'}</span>
                       </span>
                       <span className="text-xs sm:text-sm font-black truncate hover:underline">
                         {pinTitle}
                       </span>
                       <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300 shrink-0">
-                        ({pinTarget.source || 'DWU24'} • {pinTime})
+                        ({decodeHtmlEntities(pinTarget.source || 'DWU24')} • {pinTime})
                       </span>
                     </div>
                     <button
                       type="button"
                       aria-label="Close Pinned Breaking"
                       onClick={() => setDismissedPinBreakingId(pinKey)}
-                      className="px-2 py-1 rounded bg-red-600/15 hover:bg-red-600 hover:text-white text-red-700 dark:text-red-300 text-xs font-black shrink-0 cursor-pointer transition-colors"
+                      className="p-1.5 rounded bg-red-600/15 hover:bg-red-600 hover:text-white text-red-700 dark:text-red-300 shrink-0 cursor-pointer transition-colors inline-flex items-center justify-center"
                     >
-                      ✕
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 );
@@ -10102,15 +10415,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               </div>
 
               {/* GEO-LOCATION HEADING & FALLBACK NOTICE */}
-              {(geoFilteredNews !== null || selectedCountry !== 'All World') && (
+              {(geoFilteredNews !== null || selectedCountry !== 'All World' || debouncedSearchQuery.trim() !== '') && (
                 <div className="mb-4 space-y-2">
                   <div className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-900'}`}>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-base sm:text-lg font-black">
-                        📍 {selectedVillage || selectedTaluka || selectedDistrict || selectedState || selectedCountry || activeLocation} - Latest News
+                        {selectedVillage || selectedTaluka || selectedDistrict || selectedState || selectedCountry || activeLocation}{debouncedSearchQuery.trim() ? ` "${debouncedSearchQuery.trim()}"` : ''} - Latest News
                       </h2>
                       <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-xs font-black">
-                        {sortedNews.length} News Found
+                        {filteredNews.length} News Found
                       </span>
                     </div>
                     <button
@@ -10188,7 +10501,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               {/* Category Header Banner on Category Click */}
               {currentCategory !== 'All' && (() => {
                 const catObj = CATEGORIES.find(c => c.id === currentCategory);
-                const lastUpdatedTime = lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const lastUpdatedTime = lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' });
                 const count = filteredNews.length;
 
                 return (
@@ -10235,20 +10548,56 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   };
                 });
                 if (briefItems.length === 0) return null;
-                const briefWhatsappText = `${ui.dailyBriefTitle} (${new Date().toLocaleDateString()}):\n` +
+                const briefWhatsappText = `${ui.dailyBriefTitle} (${formatLatnDate()}):\n` +
                   briefItems.map((b: any, idx: number) => `${idx + 1}. ${b.headline} - ${ui.sourceWord}: ${b.source}`).join('\n');
 
                 const villagePlace = selectedVillage || selectedTaluka || selectedDistrict || 'Kolhapur';
-                const villageNeedle = villagePlace.toLowerCase();
-                const villagePool = (geoFilteredNews && geoFilteredNews.length > 0) ? geoFilteredNews : newsList;
-                const exactPlaceHits = villagePool.filter(it =>
-                  `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''}`.toLowerCase().includes(villageNeedle)
-                );
-                const stateHits = newsList.filter(it =>
-                  `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''}`.toLowerCase().includes((selectedState || 'maharashtra').toLowerCase()) || it?.country === 'India'
-                );
-                const villageBrief5 = dedupeNewsItems([...exactPlaceHits, ...villagePool, ...stateHits, ...newsList]).slice(0, 5);
-                const villageWhatsappText = `📍 ${villagePlace} ${ui.villageDailyBriefSuffix} (${new Date().toLocaleDateString()}):\n` +
+                const isDefaultKolhapurBrief = !selectedVillage && !selectedTaluka && !selectedDistrict;
+                const localSearchPool = dedupeNewsItems([
+                  ...(Array.isArray(geoFilteredNews) ? geoFilteredNews : []),
+                  ...newsList
+                ]);
+                const matchesPlaceTerms = (it: any, terms: string[]) => {
+                  if (!it) return false;
+                  const locFields = [
+                    it.location,
+                    it.locationLabel,
+                    it.country,
+                    it.state,
+                    it.district,
+                    it.taluka,
+                    it.village,
+                    it.city
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase();
+                  const textFields = [
+                    it.title?.en,
+                    it.title?.mr,
+                    it.title?.hi,
+                    it.summary?.en,
+                    it.summary?.mr,
+                    it.summary?.hi
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase();
+                  const combined = `${locFields} ${textFields}`;
+                  return terms.some(t => t && combined.includes(t));
+                };
+                const placeTerms = [villagePlace.toLowerCase()];
+                if (villagePlace.toLowerCase() === 'kolhapur') placeTerms.push('कोल्हापूर');
+                const stateNeedle = (selectedState || (isDefaultKolhapurBrief || villagePlace.toLowerCase() === 'kolhapur' ? 'Maharashtra' : '')).trim().toLowerCase();
+                const stateTerms = stateNeedle ? [stateNeedle] : [];
+                if (stateNeedle === 'maharashtra') stateTerms.push('महाराष्ट्र');
+
+                const exactPlaceHits = localSearchPool.filter(it => matchesPlaceTerms(it, placeTerms));
+                const stateHits = stateTerms.length > 0
+                  ? localSearchPool.filter(it => matchesPlaceTerms(it, stateTerms))
+                  : [];
+                const villageBrief5 = dedupeNewsItems([...exactPlaceHits, ...stateHits]).slice(0, 5);
+                const villageWhatsappText = `📍 ${villagePlace} ${ui.villageDailyBriefSuffix} (${formatLatnDate()}):\n` +
                   villageBrief5.map((vItem: any, vIdx: number) => `${vIdx + 1}. ${translatedCards[`${currentLang}:${getStableNewsKey(vItem)}`]?.title || getLocalizedField(vItem, 'title', currentLang)} — ${vItem.source || ui.verifiedSourceFallback}`).join('\n') +
                   `\n\nhttps://dwu24.vercel.app/`;
 
@@ -10277,21 +10626,21 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 return (
                   <div className="space-y-4 mb-6">
                     {/* MY VILLAGE BRIEF + STREAK */}
-                    {villageBrief5.length > 0 && (
-                      <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-amber-950/20 border-amber-800/60 text-white' : 'bg-amber-50/70 border-amber-200 text-gray-900'}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-amber-200 dark:border-amber-800/50">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm sm:text-base font-black text-amber-900 dark:text-amber-300">
-                              📍 {villagePlace} {ui.villageDailyBriefSuffix} - 5 {ui.newsWord}
-                            </h3>
-                            <span className="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-black">
-                              🔥 {streakDays} {ui.dayStreakLabel} • {ui.followedPrefix} {villagePlace} {ui.forWord ? `${ui.forWord} ` : ''}{streakDays} {streakDays === 1 ? ui.dayWord : ui.daysWord}!
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] font-bold text-gray-600 dark:text-gray-400">
-                              {selectedState || 'Maharashtra'} • {ui.realLocalWire}
-                            </span>
+                    <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-amber-950/20 border-amber-800/60 text-white' : 'bg-amber-50/70 border-amber-200 text-gray-900'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-amber-200 dark:border-amber-800/50">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm sm:text-base font-black text-amber-900 dark:text-amber-300">
+                            📍 {villagePlace} {ui.villageDailyBriefSuffix} - {villageBrief5.length} {ui.newsWord}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-black">
+                            🔥 {streakDays} {ui.dayStreakLabel} • {ui.followedPrefix} {villagePlace} {ui.forWord ? `${ui.forWord} ` : ''}{streakDays} {streakDays === 1 ? ui.dayWord : ui.daysWord}!
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold text-gray-600 dark:text-gray-400">
+                            {selectedState || (stateNeedle === 'maharashtra' ? 'Maharashtra' : selectedCountry)} • {ui.realLocalWire}
+                          </span>
+                          {villageBrief5.length > 0 && (
                             <a
                               href={`https://wa.me/?text=${encodeURIComponent(villageWhatsappText)}`}
                               target="_blank"
@@ -10301,8 +10650,16 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             >
                               {ui.shareVillageWa}
                             </a>
-                          </div>
+                          )}
                         </div>
+                      </div>
+                      {villageBrief5.length === 0 ? (
+                        <p className="text-xs font-semibold text-amber-900/80 dark:text-amber-200/80 py-1">
+                          {villagePlace.toLowerCase() === 'kolhapur'
+                            ? 'No verified Kolhapur news in current sources.'
+                            : `No verified ${villagePlace} news in current sources.`}
+                        </p>
+                      ) : (
                         <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
                           {villageBrief5.map((vItem: any, vIdx: number) => (
                             <li
@@ -10318,8 +10675,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </li>
                           ))}
                         </ul>
-                      </section>
-                    )}
+                      )}
+                    </section>
 
                     <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-[#F8FAFC] border-gray-200 text-gray-900'}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-gray-200 dark:border-gray-800">
@@ -10419,16 +10776,16 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           category={getCategoryLabel(heroItem.category || 'World')}
                           rawCategory={heroItem.category || 'World'}
                           source={heroItem.source || 'Verified Source'}
-                          dateText={heroItem.pubDate ? new Date(heroItem.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+                          dateText={heroItem.pubDate ? formatLatnDate(heroItem.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                           heightClass="h-56"
                           imgClassName="w-full h-56 object-cover"
-                          eager={true}
                           watermarkBottomClass="bottom-2 right-2.5"
+                          isOriginal={Boolean((heroItem as any).isOriginal)}
                           onAllFailed={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
                         />
                         <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2">
                           <span className="truncate font-medium">{title}</span>
-                          <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {heroItem.source || 'Verified Source'} • {new Date(heroItem.pubDate).toLocaleDateString()}</span>
+                          <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {decodeHtmlEntities(heroItem.source || 'Verified Source')} • {formatLatnDate(heroItem.pubDate)}</span>
                         </div>
                       </div>
                       {!isSimpleMode && (
@@ -10436,23 +10793,23 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <span className="text-5xl">{heroItem.flagEmoji}</span>
                           <div>
                             <span className="text-xs font-black text-red-400 uppercase">{heroItem.country}</span>
-                            <div className="text-xs text-gray-300 font-bold mt-1">⏱️ {formatTimeAgo(heroItem.pubDate)} • {heroItem.source}</div>
+                            <div className="text-xs text-gray-300 font-bold mt-1">⏱️ {formatTimeAgo(heroItem.pubDate)} • {decodeHtmlEntities(heroItem.source || '')}</div>
                           </div>
                         </div>
                       )}
                       <div className={`${isSimpleMode ? 'lg:col-span-12 p-6' : 'lg:col-span-7 p-6 sm:p-8'} flex flex-col justify-between`}>
                         <div>
                           <div className="flex items-center space-x-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mb-2 flex-wrap gap-y-1">
-                            <span>✓ {heroItem.source || 'Verified Source'}</span>
+                            <span>✓ {decodeHtmlEntities(heroItem.source || 'Verified Source')}</span>
                             <span>|</span>
                             <span>🕒 {formatTimeAgo(heroItem.pubDate)}</span>
                             <span>|</span>
                             <span>{heroItem.flagEmoji} {heroItem.country}</span>
-                            {heroItem.link && heroItem.link !== '#' && (
+                            {sanitizeExternalUrl(heroItem.link) && (
                               <>
                                 <span>|</span>
                                 <a
-                                  href={heroItem.link}
+                                  href={sanitizeExternalUrl(heroItem.link)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
@@ -10504,7 +10861,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-black">{getFirstBadgeText(heroItem)}</span>
                               )}
                               <span className="text-gray-600 dark:text-gray-400 font-semibold">
-                                {(heroItem as any).sourcesList?.length > 1 ? `${ui.sourcesWord}: ${(heroItem as any).sourcesList.join(' + ')}` : `${ui.sourceWord}: ${heroItem.source || ui.verifiedSourceFallback}`} | {ui.checkedLabel}: {new Date().toLocaleDateString()} | {ui.typeWord}: {getSourceTrustType(heroItem.source)}
+                                {(heroItem as any).sourcesList?.length > 1 ? `${ui.sourcesWord}: ${(heroItem as any).sourcesList.join(' + ')}` : `${ui.sourceWord}: ${decodeHtmlEntities(heroItem.source || ui.verifiedSourceFallback)}`} | {ui.checkedLabel}: {formatLatnDate()} | {ui.typeWord}: {getSourceTrustType(heroItem.source)}
                               </span>
                             </div>
                             <span className={`px-2 py-0.5 rounded font-black ${getLiveBadgeInfo(heroItem.pubDate).badgeClass}`}>
@@ -10792,9 +11149,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               category="Auto + Bike"
                               rawCategory="Auto"
                               source={autoInfo.sourceName}
-                              dateText={item.pubDate ? new Date(item.pubDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : undefined}
+                              dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric' }) : undefined}
                               heightClass="h-44"
                               imgClassName="w-full h-44 object-cover"
+                              isOriginal={Boolean((item as any).isOriginal)}
                             />
                           )}
                           <div className="p-5 flex-1 flex flex-col justify-between gap-3">
@@ -11016,7 +11374,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     const isSaved = isItemSaved(item);
                     const liveBadge = getLiveBadgeInfo(item.pubDate);
                     const sourceType = getSourceTrustType(item.source);
-                    const todayChecked = new Date().toLocaleDateString();
+                    const todayChecked = formatLatnDate();
                     const permUrl = buildArticlePermalink(item);
                     const rawImg = (item as any).image && !(item as any).image.includes('unsplash.com')
                       ? optimizeImageUrl((item as any).image)
@@ -11278,7 +11636,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
             return (a.length > 2 && hay.includes(a)) || (b.length > 2 && hay.includes(b)) || hay.includes(sp);
           })
           .slice(0, 6);
-        const updatedDisplay = new Date(match.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const updatedDisplay = formatLatnTime(match.updatedAt || Date.now(), { hour: '2-digit', minute: '2-digit' });
 
         return (
           <div className="fixed inset-0 z-50 overflow-y-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
@@ -11502,22 +11860,23 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const hasValidPubDate = Boolean(selectedArticle.pubDate && !isNaN(new Date(selectedArticle.pubDate).getTime()));
         const realPubDateIso = hasValidPubDate ? new Date(selectedArticle.pubDate).toISOString() : '';
         const realPubDateDisplay = hasValidPubDate
-          ? new Date(selectedArticle.pubDate).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          ? formatLatnDateTime(selectedArticle.pubDate, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
           : 'Not in Source';
         const realUpdatedRaw = (selectedArticle as any).updatedDate || selectedArticle.pubDate;
         const hasValidUpdatedDate = Boolean(realUpdatedRaw && !isNaN(new Date(realUpdatedRaw).getTime()));
         const realUpdatedDisplay = hasValidUpdatedDate
-          ? new Date(realUpdatedRaw).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          ? formatLatnDateTime(realUpdatedRaw, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
           : realPubDateDisplay;
         const realDateShort = hasValidPubDate
-          ? new Date(selectedArticle.pubDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+          ? formatLatnDate(selectedArticle.pubDate, { year: 'numeric', month: 'short', day: 'numeric' })
           : '';
 
-        const articleLink = selectedArticle.link && selectedArticle.link !== '#'
-          ? selectedArticle.link
+        const cleanSelectedLink = sanitizeExternalUrl(selectedArticle.link);
+        const articleLink = cleanSelectedLink
+          ? cleanSelectedLink
           : `https://www.google.com/search?q=${encodeURIComponent(baseEnTitle || title)}`;
         const shareUrl = articleLink;
-        const sourceName = selectedArticle.source && selectedArticle.source !== 'News' ? selectedArticle.source : 'Verified Source';
+        const sourceName = selectedArticle.source && selectedArticle.source !== 'News' ? decodeHtmlEntities(selectedArticle.source) : 'Verified Source';
         const sourceType = getSourceTrustType(sourceName);
         const detailAuth = computeSourceAuthority(selectedArticle, newsList);
         const detailFactCheck = extractRealFactCheck(selectedArticle);
@@ -11706,10 +12065,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       setSelectedArticle(null);
                       if (routePath.startsWith('/news/')) navigateTo('/');
                     }}
-                    className="text-gray-500 hover:text-black dark:hover:text-white font-bold text-lg px-2 cursor-pointer"
+                    className="text-gray-500 hover:text-black dark:hover:text-white font-bold p-1.5 cursor-pointer inline-flex items-center justify-center"
                     aria-label={ui.closeBtn}
                   >
-                    ✕
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -11910,7 +12269,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       🕒 {ui.publishedLabel}: {realPubDateDisplay} | {ui.updatedLabel}: {realUpdatedDisplay}
                     </div>
                     <div className="font-semibold text-emerald-700 dark:text-emerald-400">
-                      {ui.checkedLabel}: {realDateShort || new Date().toLocaleDateString()} | {ui.typeWord}: {sourceType}
+                      {ui.checkedLabel}: {realDateShort || formatLatnDate()} | {ui.typeWord}: {sourceType}
                     </div>
                   </section>
 
@@ -12043,8 +12402,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         dateText={realDateShort}
                         heightClass="h-64 sm:h-80"
                         imgClassName="w-full h-full object-cover rounded-lg"
-                        eager={true}
                         watermarkBottomClass="bottom-2 right-2"
+                        isOriginal={Boolean((selectedArticle as any).isOriginal)}
                         onAllFailed={() => setDetailImgError(true)}
                       />
                     )}
@@ -12286,7 +12645,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     const updMs = Number((selectedArticle as any).updatedAt || 0);
                     const formatHm = (ms: number) =>
                       ms > 0
-                        ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+                        ? formatLatnTime(ms, { hour: '2-digit', minute: '2-digit', hour12: false })
                         : 'Not in Source';
                     const pubHm = formatHm(pubMs);
                     const updHm = updMs > 0 ? formatHm(updMs) : pubHm;
@@ -12637,6 +12996,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             dateText={realDateShort}
                             heightClass="h-20"
                             imgClassName="w-full h-20 object-cover"
+                            isOriginal={Boolean((selectedArticle as any).isOriginal)}
                           />
                         </div>
                         <div className="py-2 pr-3 min-w-0 flex flex-col justify-between">
@@ -12808,7 +13168,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         const entry = {
                           id: `${Date.now()}`,
                           text: val,
-                          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                          createdAt: formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' }),
                           likes: 0,
                           liked: false
                         };
@@ -12950,7 +13310,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           {ui.dwuVerifiedBadge}
                         </span>
                         <span className="font-bold text-gray-900 dark:text-gray-100">
-                          {ui.sourceWord}: {sourceName} | {ui.checkedLabel}: {realDateShort || new Date().toLocaleDateString()} | {ui.typeWord}: {sourceType}
+                          {ui.sourceWord}: {sourceName} | {ui.checkedLabel}: {realDateShort || formatLatnDate()} | {ui.typeWord}: {sourceType}
                         </span>
                       </div>
                       <a
@@ -12987,6 +13347,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       dateText={realDateShort}
                       heightClass="h-40"
                       imgClassName="w-full h-40 object-cover rounded"
+                      isOriginal={Boolean((selectedArticle as any).isOriginal)}
                     />
                     <div className="text-[10px] text-center text-gray-500 italic">
                       {ui.photoLabel}: {sourceName}{placeName ? ` | ${placeName}` : ''}
@@ -13106,7 +13467,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               </button>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText('https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en');
+                  navigator.clipboard.writeText('https://dwu24.vercel.app/api/public/news');
                   setCopySuccess(true);
                   setTimeout(() => setCopySuccess(false), 3000);
                 }}
@@ -13115,7 +13476,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 {copySuccess ? ui.copiedApiBtn : ui.copyApiBtn}
               </button>
               <a
-                href="https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
+                href="/rss.xml"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black rounded-xl text-xs uppercase min-h-[38px] transition-all inline-flex items-center"
@@ -13167,9 +13528,6 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <button type="button" onClick={() => navigateTo('/creators')} className="cursor-pointer hover:text-red-500">{ui.creatorsFooter}</button>
             </div>
           </div>
-          <div className="mt-4 text-center text-[11px] font-mono text-cyan-400">
-            AI Chain: Gemini ✅ | Groq ✅ | Mistral ✅ | Cloudflare ✅ | OpenRouter ✅ | Cohere ✅ | GitHub ✅ | CoArena ✅ | Sarvam ✅ | NVIDIA ✅ | Grok ✅ | Ollama ✅
-          </div>
         </div>
       </footer>
 
@@ -13177,7 +13535,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
       {showLlmsModal && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
           <div className="bg-gray-900 text-gray-100 rounded-3xl max-w-2xl w-full p-6 relative shadow-sm border border-blue-500/40">
-            <button onClick={() => setShowLlmsModal(false)} className="absolute right-4 top-4 font-bold p-2 min-h-[38px] min-w-[38px] text-gray-400 hover:text-white">✕</button>
+            <button onClick={() => setShowLlmsModal(false)} aria-label="Close" className="absolute right-4 top-4 font-bold p-2 min-h-[38px] min-w-[38px] text-gray-400 hover:text-white inline-flex items-center justify-center"><X className="w-4 h-4" aria-hidden="true" /></button>
             <div className="flex items-center space-x-2 mb-4">
               <span className="bg-blue-600 text-white text-[10px] font-black px-2.5 py-1 rounded uppercase">llms.txt Specification</span>
               <h2 className="text-xl font-black">DWU24 Agent Intelligence Feed</h2>
@@ -13329,7 +13687,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </h2>
                             <div className="text-xs text-cyan-500">
                               System Status: {healthInfo?.status || 'OPERATIONAL'}
-                              {healthInfo?.lastFetch ? ` • Last Fetch: ${new Date(healthInfo.lastFetch).toLocaleTimeString()}` : ''}
+                              {healthInfo?.lastFetch ? ` • Last Fetch: ${formatLatnTime(healthInfo.lastFetch)}` : ''}
                               {healthInfo?.nextFetchIn !== undefined ? ` • Next: ${healthInfo.nextFetchIn}s` : ''}
                               {healthInfo?.aiWorking ? ` • AI: ${healthInfo.aiWorking}` : ''}
                               {aiWorkObj ? ` • AI Last Work: ${aiWorkAgeText} (${aiWorkObj.provider}) - ${aiWorkObj.task}` : ''}
@@ -13410,7 +13768,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             onClick={() => { setIsAdminOpen(false); setIsAdminAuthenticated(false); }}
                             className="bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider shadow-sm cursor-pointer"
                           >
-                            ✕ Close Admin
+                            X Close Admin
                           </button>
                         </div>
                       </div>
@@ -14507,7 +14865,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
                 <span>✅</span> Why Trust DWU24?
               </h3>
-              <button type="button" onClick={() => setShowTrustModal(false)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
+              <button type="button" aria-label="Close" onClick={() => setShowTrustModal(false)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer p-1"><X className="w-4 h-4" aria-hidden="true" /></button>
             </div>
             <ul className="space-y-2.5 text-sm text-gray-800 dark:text-gray-200">
               <li className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 font-semibold">
@@ -14558,7 +14916,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
                   <span>{ui.citeDwuBtn}</span>
                 </h3>
-                <button type="button" onClick={() => setCiteModalArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
+                <button type="button" aria-label="Close" onClick={() => setCiteModalArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer p-1"><X className="w-4 h-4" aria-hidden="true" /></button>
               </div>
 
               {/* Citation Card Visual with Live Scannable QR Code */}
@@ -14661,7 +15019,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     30s Script • 5 Hashtags • 3 Thumbnail Styles • 5-Language Captions • Uses Today: {adminMetrics.magnetMetrics?.creatorKitsUsedToday ?? 0}
                   </p>
                 </div>
-                <button type="button" onClick={() => setCreatorKitArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer">✕</button>
+                <button type="button" aria-label="Close" onClick={() => setCreatorKitArticle(null)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer p-1"><X className="w-4 h-4" aria-hidden="true" /></button>
               </div>
 
               <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-gray-100">

@@ -3,6 +3,8 @@ import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import dotenv from 'dotenv';
 import { mountDwuApi, startBackgroundEngine, startLiveScoreEngine } from './src/server/dwuApi';
 
@@ -495,6 +497,198 @@ async function startServer() {
   });
   app.use(express.static(publicDir, { maxAge: '1d' }));
 
+  const decodePublicEntities = (raw: any): string => {
+    let s = String(raw || '');
+    if (!s) return '';
+    for (let i = 0; i < 2; i++) {
+      s = s
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;|&apos;|&#x0*27;/gi, "'")
+        .replace(/&#0*34;|&#x0*22;/gi, '"')
+        .replace(/&#0*38;|&#x0*26;/gi, '&')
+        .replace(/&#(\d+);/g, (_m, dec) => {
+          const code = Number(dec);
+          return Number.isFinite(code) && code > 0 ? String.fromCharCode(code) : '';
+        })
+        .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+          const code = parseInt(hex, 16);
+          return Number.isFinite(code) && code > 0 ? String.fromCharCode(code) : '';
+        });
+    }
+    return s.trim();
+  };
+
+  const sanitizeNewsItemsEntities = (items: any[]) =>
+    items.map((it: any) => {
+      if (!it || typeof it !== 'object') return it;
+      const cleanLink = decodePublicEntities(it.link || it.url || '');
+      const cleanSrc = decodePublicEntities(it.source || '');
+      const cleanTitle =
+        typeof it.title === 'object' && it.title !== null
+          ? Object.fromEntries(Object.entries(it.title).map(([k, v]) => [k, decodePublicEntities(v)]))
+          : decodePublicEntities(it.title || '');
+      const cleanSummary =
+        typeof it.summary === 'object' && it.summary !== null
+          ? Object.fromEntries(Object.entries(it.summary).map(([k, v]) => [k, decodePublicEntities(v)]))
+          : decodePublicEntities(it.summary || '');
+      return {
+        ...it,
+        ...(it.link !== undefined ? { link: cleanLink || '#' } : {}),
+        ...(it.url !== undefined ? { url: cleanLink || 'https://dwu24.vercel.app/' } : {}),
+        ...(it.headline !== undefined ? { headline: decodePublicEntities(it.headline) } : {}),
+        ...(it.title !== undefined ? { title: cleanTitle } : {}),
+        ...(it.summary !== undefined ? { summary: cleanSummary } : {}),
+        ...(it.source !== undefined ? { source: cleanSrc || it.source } : {}),
+      };
+    });
+
+  // SSRF-safe & rate-limited image proxy for external news images (/api/public-news?img=ENCODED_IMAGE_URL)
+  const imageProxyRateLimit = new Map<string, { count: number; resetAt: number }>();
+
+  const isPrivateOrLocalIp = (rawIp: string): boolean => {
+    const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+    if (!ip) return true;
+    if (ip === '::1' || ip === '::' || ip === '0:0:0:0:0:0:0:1' || ip === '0:0:0:0:0:0:0:0') return true;
+    if (ip.startsWith('::ffff:')) {
+      const mapped = ip.slice('::ffff:'.length);
+      if (net.isIPv4(mapped)) return isPrivateOrLocalIp(mapped);
+      const hexMatch = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+      if (hexMatch) {
+        const hi = parseInt(hexMatch[1], 16);
+        const lo = parseInt(hexMatch[2], 16);
+        const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+        return isPrivateOrLocalIp(ipv4);
+      }
+      return true;
+    }
+    if (/^fe[89ab][0-9a-f]:/i.test(ip) || /^f[cd][0-9a-f]{2}:/i.test(ip)) return true;
+    const parts = ip.split('.');
+    if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p))) {
+      return net.isIPv6(ip) ? false : true;
+    }
+    const [a, b] = parts.map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    return false;
+  };
+
+  const validateSafeHttpsImageUrl = async (rawUrl: string): Promise<URL | null> => {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== '443') return null;
+
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+      return null;
+    }
+    if (net.isIP(host)) {
+      return isPrivateOrLocalIp(host) ? null : parsed;
+    }
+    try {
+      const resolved = await dns.lookup(host, { all: true, verbatim: true });
+      if (!Array.isArray(resolved) || resolved.length === 0) return null;
+      if (resolved.some((entry) => isPrivateOrLocalIp(entry.address))) return null;
+    } catch {
+      return null;
+    }
+    return parsed;
+  };
+
+  app.get('/api/public-news', async (req, res, next) => {
+    const rawImg = typeof req.query.img === 'string' ? req.query.img.trim() : '';
+    if (!rawImg) return next();
+
+    const now = Date.now();
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
+      .split(',')[0]
+      .trim() || 'unknown';
+    if (imageProxyRateLimit.size > 2000) {
+      for (const [k, v] of imageProxyRateLimit.entries()) {
+        if (now >= v.resetAt) imageProxyRateLimit.delete(k);
+      }
+    }
+    const rl = imageProxyRateLimit.get(clientIp);
+    if (!rl || now >= rl.resetAt) {
+      imageProxyRateLimit.set(clientIp, { count: 1, resetAt: now + 60_000 });
+    } else if (rl.count >= 120) {
+      return res.status(429).end();
+    } else {
+      rl.count += 1;
+    }
+
+    const decodedInput = decodePublicEntities(rawImg);
+    const deadline = now + 7000;
+    let currentUrl = await validateSafeHttpsImageUrl(decodedInput);
+    if (!currentUrl) {
+      return res.status(400).end();
+    }
+
+    try {
+      let upstream: Response | null = null;
+      for (let hop = 0; hop <= 3; hop++) {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 100) return res.status(404).end();
+
+        const resp = await fetch(currentUrl.toString(), {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; DWU24-ImageProxy/1.0; +https://dwu24.vercel.app)',
+            'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(remainingMs),
+        });
+
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc || hop === 3) return res.status(404).end();
+          let resolvedLoc: string;
+          try {
+            resolvedLoc = new URL(loc, currentUrl).toString();
+          } catch {
+            return res.status(404).end();
+          }
+          const validatedRedirect = await validateSafeHttpsImageUrl(resolvedLoc);
+          if (!validatedRedirect) return res.status(400).end();
+          currentUrl = validatedRedirect;
+          continue;
+        }
+
+        upstream = resp;
+        break;
+      }
+
+      if (!upstream || !upstream.ok) return res.status(404).end();
+      const ct = String(upstream.headers.get('content-type') || '').toLowerCase();
+      if (!ct.startsWith('image/')) return res.status(404).end();
+      const cl = Number(upstream.headers.get('content-length') || 0);
+      if (Number.isFinite(cl) && cl > 10 * 1024 * 1024) {
+        return res.status(404).end();
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length < 128 || buf.length > 10 * 1024 * 1024) {
+        return res.status(404).end();
+      }
+      res.setHeader('Content-Type', ct.split(';')[0].trim());
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).send(buf);
+    } catch {
+      return res.status(404).end();
+    }
+  });
+
   // Mount Unified DWU24 Backend: /api/public/*, /sitemap.xml, /robots.txt, /api/ai/*, /api/rss, /api/engine/*
   const dwuOriginals: any[] = [];
 
@@ -795,15 +989,11 @@ async function startServer() {
   let categoryRssRefreshPromise: Promise<void> | null = null;
 
   const decodeXmlText = (raw: string) =>
-    String(raw || '')
-      .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1')
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;|&apos;/g, "'")
-      .replace(/&#(\d+);/g, (_m, d) => String.fromCharCode(Number(d)))
+    decodePublicEntities(
+      String(raw || '')
+        .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1')
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+    )
       .replace(/<[^>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -960,6 +1150,9 @@ async function startServer() {
                 payload.count = payload.data.length;
               }
             }
+            if (Array.isArray(payload.data)) {
+              payload.data = sanitizeNewsItemsEntities(payload.data);
+            }
             publicNewsCache.set(req.originalUrl, payload);
             if (Array.isArray(payload.data) && payload.data.length > 0) {
               lastGoodPublicNewsPayload = payload;
@@ -1073,6 +1266,10 @@ async function startServer() {
       if (r.ok) {
         const payload = mergeExtraIntoRss(await r.json());
         if (payload && Array.isArray(payload.news) && payload.news.length > 0) {
+          payload.news = sanitizeNewsItemsEntities(payload.news);
+          if (Array.isArray(payload.newItems)) {
+            payload.newItems = sanitizeNewsItemsEntities(payload.newItems);
+          }
           apiFailStreaks.rss = 0;
           lastGoodRssPayload = payload;
           return res.json(payload);
