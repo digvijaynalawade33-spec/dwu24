@@ -1,4 +1,383 @@
 {
+  "2026-12-19": {
+    "success": true,
+    "found": true,
+    "cached": false,
+    "date": "2026-12-19",
+    "lang": "en",
+    "generatedAt": "2026-12-19T08:50:01.660Z",
+    "totalVerifiedArticlesAnalyzed": 1515,
+    "worldSummary": "Govt. to bring Bill to raise FDI limit in public sector banks - The Hindu [1]. Oocyte donation case: Police probe hotel stays, ₹61.83-crore investment and financial transactions [2]. Clinical Establishments Bill passed in Maharashtra Assembly [3]. IFFK 2026 | Director Leo Thaddeus on ‘Chevittorma’: My politics is humanist and my characters reflect that [4]. Will detect, deport every infiltrator from country, delete their names from voter lists: Amit Shah [5].",
+    "topTopics": [
+      {
+        "slug": "india",
+        "title": "India",
+        "count": 144,
+        "category": "World"
+      },
+      {
+        "slug": "ai",
+        "title": "AI",
+        "count": 72,
+        "category": "World"
+      },
+      {
+        "slug": "mumbai",
+        "title": "Mumbai",
+        "count": 65,
+        "category": "World"
+      },
+      {
+        "slug": "trump",
+        "title": "Trump",
+        "count": 61,
+        "category": "Economy"
+      },
+      {
+        "slug": "maharashtra",
+        "title": "Maharashtra",
+        "count": 43,
+        "category": "World"
+      },
+      {
+        "slug": "china",
+        "title": "China",
+        "count": 34,
+        "category": "Local"
+      },
+      {
+        "slug": "russia",
+        "title": "Russia",
+        "count": 32,
+        "category": "Economy"
+      },
+      {
+        "slug": "delhi",
+        "title": "Delhi",
+        "count": 29,
+        "category": "World"
+      },
+      {
+        "slug": "israel",
+        "title": "Israel",
+        "count": 25,
+        "category": "Politics"
+      },
+      {
+        "slug": "ukraine",
+        "title": "Ukraine",
+        "count": 23,
+        "category": "World"
+      }
+    ],
+    "whatChanged": [
+      {
+        "text": "Govt. to bring Bill to raise FDI limit in public sector banks - The Hindu",
+        "source": "The Hindu",
+        "citationIndex": 1
+      },
+      {
+        "text": "Oocyte donation case: Police probe hotel stays, ₹61.83-crore investment and financial transactions",
+        "source": "The Hindu",
+        "citationIndex": 2
+      },
+      {
+        "text": "Clinical Establishments Bill passed in Maharashtra Assembly",
+        "source": "The Hindu",
+        "citationIndex": 3
+      },
+      {
+        "text": "IFFK 2026 | Director Leo Thaddeus on ‘Chevittorma’: My politics is humanist and my characters reflect that",
+        "source": "The Hindu",
+        "citationIndex": 4
+      },
+      {
+        "text": "Will detect, deport every infiltrator from country, delete their names from voter lists: Amit Shah",
+        "source": "The Hindu",
+        "citationIndex": 5
+      }
+    ],
+    "whatNext": [
+      {
+        "text": "Will detect, deport every infiltrator from country, delete their names from voter lists: Amit Shah.",
+        "source": "The Hindu",
+        "citationIndex": 5
+      }
+    ],
+    "citations": [
+      {
+        "index": 1,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Govt. to bring Bill to raise FDI limit in public sector banks - The Hindu",
+        "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxQWE9PR1BseGpaaWdOMFI3aVgzb1VhVWlNdUdXcE01ZkdPTE1jQlpsVTJCZkg5OHhyeDFNcWFrLVBjZnhGUjFuOU9qaWlSZWtRMWFMOTRuVTA1X0FqenIxOGI1eUZocGRWWGR5bWNQVkk0SHF0dmJtczFNSlhMa0lmLWVCWWJRZWQtZmFkQXFaZTlqU1h4dmRzVHBhUlZ6T3pWZ1dWUnAyN29RYmYtM25sQ05iR3JmZExfY1hKdXhzY9IBxgFBVV95cUxNcmxuSUFTRjlpOEJ0Ym5sQ05PdHF4NjJGbWNSOGVMUTR6Q0p3cEMzUmhMbXh5NWd3U1ROU2g4RFEzZkp0VTQ2ZVZrWHU2VlNyTjVmZDY1S01HTklWc1F1S2xZN0tLaVd6SmZGZHh6TDhoX2FYYlJVSkpmelRyeWcxZldYN3FCc3RUUkktSGNQNGhlV2xZVnlhNVJQNTEwQ3FMZmZBczVnUEJqSkF6MFFSTUwyLWJkTzdEXzR5aE5rZnl6d0dkN3c?oc=5",
+        "date": "2026-12-19T08:49:45.346Z"
+      },
+      {
+        "index": 2,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Oocyte donation case: Police probe hotel stays, ₹61.83-crore investment and financial transactions",
+        "url": "https://www.thehindu.com/news/national/telangana/oocyte-donation-case-police-probe-hotel-stays-6183-crore-investment-and-financial-transactions/article71832454.ece",
+        "date": "2026-12-19T08:49:45.346Z"
+      },
+      {
+        "index": 3,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Clinical Establishments Bill passed in Maharashtra Assembly",
+        "url": "https://www.thehindu.com/news/national/maharashtra/clinical-establishments-bill-passed-in-maharashtra-assembly/article71832727.ece",
+        "date": "2026-12-19T08:49:45.346Z"
+      },
+      {
+        "index": 4,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "IFFK 2026 | Director Leo Thaddeus on ‘Chevittorma’: My politics is humanist and my characters reflect that",
+        "url": "https://www.thehindu.com/entertainment/movies/iffk-2026-director-leo-thaddeus-on-chevittorma-dileesh-pothan/article71810440.ece",
+        "date": "2026-12-19T08:49:45.346Z"
+      },
+      {
+        "index": 5,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Will detect, deport every infiltrator from country, delete their names from voter lists: Amit Shah",
+        "url": "https://www.thehindu.com/news/national/will-detect-deport-every-infiltrator-from-country-delete-their-names-from-voter-lists-amit-shah/article71832805.ece",
+        "date": "2026-12-19T08:49:45.346Z"
+      },
+      {
+        "index": 6,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Bihar Assembly ethics panel issues 7-day notice to Prashant Kishor over remarks against NDA MLAs",
+        "url": "https://www.thehindu.com/news/national/bihar/bihar-assembly-ethics-panel-issues-7-day-notice-to-prashant-kishor-over-remarks-against-nda-mlas/article71832975.ece",
+        "date": "2026-12-19T08:49:45.345Z"
+      },
+      {
+        "index": 7,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Delhi feels the chill as mercury dips 2 notches to 6.2 degree Celsius",
+        "url": "https://www.thehindu.com/news/cities/Delhi/delhi-feels-the-chill-as-mercury-dips-2-notches-to-62-degree-celsius/article71834104.ece",
+        "date": "2026-12-19T08:49:45.345Z"
+      },
+      {
+        "index": 8,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "BMC bans use of drinking water for construction, vehicle washing and gardening amid water shortage concerns",
+        "url": "https://www.thehindu.com/news/cities/mumbai/bmc-bans-use-of-drinking-water-for-construction-vehicle-washing-and-gardening-amid-water-shortage-concerns/article71832542.ece",
+        "date": "2026-12-19T08:49:45.345Z"
+      },
+      {
+        "index": 9,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "With new lists, SP signals broader caste outreach in election-bound U.P.",
+        "url": "https://www.thehindu.com/news/national/uttar-pradesh/with-new-lists-sp-signal-broader-caste-outreach-in-election-bound-up/article71832292.ece",
+        "date": "2026-12-19T08:49:45.345Z"
+      },
+      {
+        "index": 10,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Rahul Gandhi claims PM Modi wore calf leather shoes during foreign trip, asks Mohan Bhagwat to answer",
+        "url": "https://www.thehindu.com/news/national/rahul-gandhi-claims-pm-modi-wore-calf-leather-shoes-during-foreign-trip-asks-mohan-bhagwat-to-answer/article71830794.ece",
+        "date": "2026-12-19T08:49:45.345Z"
+      }
+    ],
+    "availableDates": [
+      "2026-12-19",
+      "2026-12-18",
+      "2026-12-09"
+    ]
+  },
+  "2026-12-18": {
+    "success": true,
+    "found": true,
+    "cached": false,
+    "date": "2026-12-18",
+    "lang": "en",
+    "generatedAt": "2026-12-18T18:16:25.497Z",
+    "totalVerifiedArticlesAnalyzed": 1546,
+    "worldSummary": "YSRCP and TDP trade charges over Somasila reserves [1]. Bengal mine explosion LIVE updates: Leftist trade unions, including CITU and AITUC, take out protest march [2]. Additional measures implemented to manage crowd at Sabarimala, TDB informs Kerala HC [3]. Srikakulam Congress organise candle rallies to condemn Punjab leader’s murder [4]. Telangana argues for equity over existing use in Krishna water redistribution with AP [5].",
+    "topTopics": [
+      {
+        "slug": "india",
+        "title": "India",
+        "count": 173,
+        "category": "World"
+      },
+      {
+        "slug": "mumbai",
+        "title": "Mumbai",
+        "count": 72,
+        "category": "World"
+      },
+      {
+        "slug": "ai",
+        "title": "AI",
+        "count": 66,
+        "category": "Local"
+      },
+      {
+        "slug": "trump",
+        "title": "Trump",
+        "count": 52,
+        "category": "Economy"
+      },
+      {
+        "slug": "maharashtra",
+        "title": "Maharashtra",
+        "count": 39,
+        "category": "World"
+      },
+      {
+        "slug": "russia",
+        "title": "Russia",
+        "count": 38,
+        "category": "Economy"
+      },
+      {
+        "slug": "israel",
+        "title": "Israel",
+        "count": 31,
+        "category": "World"
+      },
+      {
+        "slug": "ukraine",
+        "title": "Ukraine",
+        "count": 28,
+        "category": "World"
+      },
+      {
+        "slug": "china",
+        "title": "China",
+        "count": 26,
+        "category": "Economy"
+      },
+      {
+        "slug": "delhi",
+        "title": "Delhi",
+        "count": 24,
+        "category": "World"
+      }
+    ],
+    "whatChanged": [
+      {
+        "text": "YSRCP and TDP trade charges over Somasila reserves",
+        "source": "The Hindu",
+        "citationIndex": 1
+      },
+      {
+        "text": "Bengal mine explosion LIVE updates: Leftist trade unions, including CITU and AITUC, take out protest march",
+        "source": "The Hindu",
+        "citationIndex": 2
+      },
+      {
+        "text": "Additional measures implemented to manage crowd at Sabarimala, TDB informs Kerala HC",
+        "source": "The Hindu",
+        "citationIndex": 3
+      },
+      {
+        "text": "Srikakulam Congress organise candle rallies to condemn Punjab leader’s murder",
+        "source": "The Hindu",
+        "citationIndex": 4
+      },
+      {
+        "text": "Telangana argues for equity over existing use in Krishna water redistribution with AP",
+        "source": "The Hindu",
+        "citationIndex": 5
+      }
+    ],
+    "whatNext": [],
+    "citations": [
+      {
+        "index": 1,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "YSRCP and TDP trade charges over Somasila reserves",
+        "url": "https://www.thehindu.com/news/national/andhra-pradesh/ysrcp-and-tdp-trade-charges-over-somasila-reserves/article71831808.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 2,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Bengal mine explosion LIVE updates: Leftist trade unions, including CITU and AITUC, take out protest march",
+        "url": "https://www.thehindu.com/news/national/west-bengal/west-bengal-coal-mine-explosion-asansol-blast-rescue-operations-rising-death-toll-live-updates-december-18-2026/article71829643.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 3,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Additional measures implemented to manage crowd at Sabarimala, TDB informs Kerala HC",
+        "url": "https://www.thehindu.com/news/national/kerala/additional-measures-implemented-to-manage-crowd-at-sabarimala-tdb-informs-kerala-hc/article71832085.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 4,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Srikakulam Congress organise candle rallies to condemn Punjab leader’s murder",
+        "url": "https://www.thehindu.com/news/national/andhra-pradesh/srikakulam-congress-organise-candle-rallies-to-condemn-punjab-leaders-murder/article71831366.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 5,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Telangana argues for equity over existing use in Krishna water redistribution with AP",
+        "url": "https://www.thehindu.com/news/national/telangana/telangana-argues-for-equity-over-existing-use-in-krishna-water-redistribution-with-ap/article71832153.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 6,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Brazilian film Gugu’s World adjudged best film of 31st IFFK",
+        "url": "https://www.thehindu.com/news/national/kerala/brazilian-film-gugus-world-adjudged-best-film-of-31st-iffk/article71831693.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 7,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "World-class electronic manufacturing ecosystem evolving in Telangana: IT Minister Sridhar Babu",
+        "url": "https://www.thehindu.com/news/cities/Hyderabad/world-class-electronic-manufacturing-ecosystem-evolving-in-telangana-it-minister-sridhar-babu/article71832051.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 8,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Fog disrupts flight operations at Vijayawada airport for second consecutive day",
+        "url": "https://www.thehindu.com/news/cities/Vijayawada/fog-disrupts-flight-operations-at-vijayawada-airport-for-second-consecutive-day/article71831804.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 9,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Stem cell therapy for autism: What the Supreme Court wants the government to stop, and why? | Explained",
+        "url": "https://www.thehindu.com/sci-tech/health/stem-cell-therapy-for-autism-what-the-supreme-court-wants-the-government-to-stop-and-why-explained/article71829772.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      },
+      {
+        "index": 10,
+        "source": "The Hindu",
+        "sourceType": "Publisher",
+        "title": "Tenders called a second time for modern abattoir at Jiyaguda",
+        "url": "https://www.thehindu.com/news/cities/Hyderabad/tenders-called-a-second-time-for-modern-abattoir-at-jiyaguda/article71830905.ece",
+        "date": "2026-12-18T18:14:34.652Z"
+      }
+    ],
+    "availableDates": [
+      "2026-12-18",
+      "2026-12-09"
+    ]
+  },
   "2026-12-09": {
     "success": true,
     "found": true,

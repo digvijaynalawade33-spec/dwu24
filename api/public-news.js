@@ -47,6 +47,102 @@ function extractImg(xml) {
   return m?.[1]?.startsWith('http') ? m[1].trim() : '';
 }
 
+const COUNTRY_SIGNALS = [
+  { country: 'USA', exactRx: /\b(?:US|U\.S\.A?\.?|USA)\b/, rx: /\b(?:united states|america|american|new york|nyc|manhattan|brooklyn|washington|los angeles|san francisco|california|texas|florida|chicago|boston|seattle|atlanta|miami|houston|dallas|white house|pentagon|wall street|new england)\b/i },
+  { country: 'India', rx: /\b(?:india|indian|bharat|new delhi|delhi|mumbai|maharashtra|pune|kolhapur|bengaluru|bangalore|chennai|hyderabad|kolkata|ahmedabad|jaipur|lucknow|patna|kerala|tamil nadu|karnataka|gujarat|rajasthan|punjab|haryana|uttar pradesh|madhya pradesh|west bengal|odisha|assam|bihar|jharkhand|chhattisgarh|uttarakhand|himachal|jammu|kashmir|goa|manchar|ambegaon|sangli|satara|nagpur|nashik|thane|surat|indore|bhopal|chandigarh|kochi)\b|भारत|महाराष्ट्र|मुंबई|पुणे|कोल्हापूर/i },
+  { country: 'UK', exactRx: /\b(?:UK|U\.K\.)\b/, rx: /\b(?:united kingdom|britain|british|england|scotland|wales|london|manchester|liverpool)\b/i },
+  { country: 'Ukraine', rx: /\b(?:ukraine|ukrainian|kyiv|kiev|kharkiv|odesa|odessa)\b/i },
+  { country: 'Russia', rx: /\b(?:russia|russian|moscow|kremlin|siberia)\b/i },
+  { country: 'Israel', rx: /\b(?:israel|israeli|jerusalem|tel aviv|haifa)\b/i },
+  { country: 'Palestine', rx: /\b(?:palestine|palestinian|gaza|west bank|ramallah|rafah)\b/i },
+  { country: 'China', rx: /\b(?:china|chinese|beijing|shanghai|shenzhen|hong kong)\b/i },
+  { country: 'Japan', rx: /\b(?:japan|japanese|tokyo|osaka|kyoto)\b/i },
+  { country: 'Pakistan', rx: /\b(?:pakistan|pakistani|islamabad|karachi|lahore|rawalpindi|peshawar)\b/i },
+  { country: 'Bangladesh', rx: /\b(?:bangladesh|bangladeshi|dhaka|chittagong)\b/i },
+  { country: 'Nepal', rx: /\b(?:nepal|nepali|nepalese|kathmandu|pokhara)\b/i },
+  { country: 'Sri Lanka', rx: /\b(?:sri lanka|sri lankan|colombo|kandy)\b/i },
+  { country: 'Australia', rx: /\b(?:australia|australian|sydney|melbourne|canberra|brisbane|perth)\b/i },
+  { country: 'Canada', rx: /\b(?:canada|canadian|toronto|ottawa|vancouver|montreal)\b/i },
+  { country: 'Germany', rx: /\b(?:germany|german|berlin|munich|frankfurt|hamburg)\b/i },
+  { country: 'France', rx: /\b(?:france|french|paris|lyon|marseille)\b/i },
+  { country: 'Italy', rx: /\b(?:italy|italian|rome|milan|venice|naples)\b/i },
+  { country: 'Spain', rx: /\b(?:spain|spanish|madrid|barcelona|seville)\b/i },
+  { country: 'Brazil', rx: /\b(?:brazil|brazilian|brasilia|rio de janeiro|sao paulo)\b/i },
+  { country: 'South Korea', rx: /\b(?:south korea|south korean|korean|seoul|busan)\b/i },
+  { country: 'Iran', rx: /\b(?:iran|iranian|tehran|isfahan)\b/i },
+  { country: 'Iraq', rx: /\b(?:iraq|iraqi|baghdad|basra)\b/i },
+  { country: 'Turkey', rx: /\b(?:turkey|turkish|ankara|istanbul|turkiye|türkiye)\b/i },
+  { country: 'UAE', exactRx: /\b(?:UAE|U\.A\.E\.)\b/, rx: /\b(?:united arab emirates|dubai|abu dhabi|sharjah|emirates)\b/i },
+  { country: 'Saudi Arabia', rx: /\b(?:saudi arabia|saudi|riyadh|jeddah|mecca|medina)\b/i },
+  { country: 'Qatar', rx: /\b(?:qatar|qatari|doha)\b/i },
+  { country: 'Afghanistan', rx: /\b(?:afghanistan|afghan|kabul|kandahar)\b/i },
+  { country: 'Myanmar', rx: /\b(?:myanmar|burma|burmese|yangon|naypyidaw)\b/i },
+  { country: 'Thailand', rx: /\b(?:thailand|thai|bangkok|phuket)\b/i },
+  { country: 'Indonesia', rx: /\b(?:indonesia|indonesian|jakarta|bali)\b/i },
+  { country: 'Malaysia', rx: /\b(?:malaysia|malaysian|kuala lumpur|penang)\b/i },
+  { country: 'Singapore', rx: /\b(?:singapore|singaporean)\b/i },
+  { country: 'South Africa', rx: /\b(?:south africa|south african|johannesburg|cape town|pretoria)\b/i },
+  { country: 'Nigeria', rx: /\b(?:nigeria|nigerian|lagos|abuja)\b/i },
+  { country: 'Kenya', rx: /\b(?:kenya|kenyan|nairobi|mombasa)\b/i },
+  { country: 'Egypt', rx: /\b(?:egypt|egyptian|cairo|alexandria)\b/i },
+  { country: 'Mexico', rx: /\b(?:mexico|mexican|mexico city|tijuana|cancun)\b/i },
+  { country: 'Argentina', rx: /\b(?:argentina|argentine|buenos aires)\b/i }
+];
+
+function stripPublisher(text, source) {
+  let out = String(text || '').replace(/\s+(?:-|–|—|\|)\s+[^-–—|]{2,60}$/, ' ').trim();
+  if (source && source.length > 2) {
+    const esc = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(^|[^\\w])${esc}(?=$|[^\\w])`, 'gi'), '$1 ');
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function findEarliestCountry(text) {
+  if (!text) return '';
+  let bestCountry = '';
+  let bestIdx = Infinity;
+  for (const entry of COUNTRY_SIGNALS) {
+    if (entry.exactRx) {
+      const em = entry.exactRx.exec(text);
+      if (em && em.index < bestIdx) {
+        bestIdx = em.index;
+        bestCountry = entry.country;
+      }
+    }
+    const m = entry.rx.exec(text);
+    if (m && m.index < bestIdx) {
+      bestIdx = m.index;
+      bestCountry = entry.country;
+    }
+  }
+  return bestCountry;
+}
+
+function detectCountryFromItem(title, summary, source) {
+  const titleMatch = findEarliestCountry(stripPublisher(title, source));
+  if (titleMatch) return titleMatch;
+  const summaryMatch = findEarliestCountry(stripPublisher(summary, source));
+  if (summaryMatch) return summaryMatch;
+  return 'World';
+}
+
+const BLOCKED_SPAM_DOMAINS_RX = /(?:zigwheels\.com|bikedekho\.com|cardekho\.com|carwale\.com|91mobiles\.com|justdial\.com|magicbricks\.com|olx\.in|quikr\.com|\b(?:zigwheels|bikedekho|cardekho|carwale|91mobiles|justdial|magicbricks|quikr)\b|\bolx\b)/i;
+const COMMERCIAL_TITLE_RX = /(?:\bon[\s-]+road\s+prices?\b|\bex[\s-]+showroom\s+prices?\b|\bprice\s+in\s+[a-z][a-z\s,.-]{1,35}\b20\d{2}\b|\bemi\s+calculator\b|\b(?:buy|sell)\s+(?:used|second[\s-]+hand|new)?\s*(?:cars?|bikes?|scooters?|mobiles?|phones?|flats?|apartments?|plots?|property|properties)\b.*\b(?:in|online|near)\b|\b(?:flats?|apartments?|houses?|plots?|villas?|property|properties|1\s*bhk|2\s*bhk|3\s*bhk|commercial\s+space)\s+(?:for\s+(?:sale|rent|lease)|in\s+[a-z]))/i;
+
+function isCommercialSpamItem(title, summary, urlOrDomain, source) {
+  if (BLOCKED_SPAM_DOMAINS_RX.test(`${urlOrDomain || ''} ${source || ''}`)) return true;
+  if (COMMERCIAL_TITLE_RX.test(String(title || '')) || COMMERCIAL_TITLE_RX.test(String(summary || ''))) return true;
+  return false;
+}
+
+function isValidNewsHeadline(title) {
+  const t = String(title || '').trim();
+  if (!t || t.length < 12) return false;
+  if (/^https?:\/\//i.test(t)) return false;
+  return true;
+}
+
 async function fetchRss(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4500);
@@ -69,15 +165,18 @@ async function fetchRss(url) {
     const items = [];
     for (const blk of blocks.slice(0, 12)) {
       const headline = cleanText((blk.match(/<title[\s>]([\s\S]*?)<\/title>/i) || [])[1] || '');
-      if (!headline || headline.length < 5) continue;
+      if (!isValidNewsHeadline(headline)) continue;
       const rawDesc = cleanText((blk.match(/<description[\s>]([\s\S]*?)<\/description>/i) || [])[1] || '') || headline;
       const summary = rawDesc.length > 210 ? `${rawDesc.slice(0, 207).trim()}...` : rawDesc;
       const pubRaw = (blk.match(/<pubDate[\s>]([\s\S]*?)<\/pubDate>/i) || [])[1] || '';
       const pubDate = pubRaw ? (new Date(pubRaw).getTime() || Date.now()) : Date.now();
       const link = ((blk.match(/<link[\s>]([\s\S]*?)<\/link>/i) || [])[1] || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+      const srcOpenTag = (blk.match(/<source([^>]*)>/i) || [])[1] || '';
+      const srcDomainUrl = (srcOpenTag.match(/url=["']([^"']+)["']/i) || [])[1] || '';
       const srcTag = cleanText((blk.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
       const source = defSource === 'Google News' && srcTag ? srcTag : defSource;
-      const country = fLower.includes('india') || fLower.includes('maharashtra') || fLower.includes('ndtv') ? 'India' : 'World';
+      if (isCommercialSpamItem(headline, rawDesc, `${link} ${srcDomainUrl}`, source)) continue;
+      const country = detectCountryFromItem(headline, rawDesc, source);
       const rawImg = extractImg(blk);
       const id = `pub-${simpleHash(headline + link)}`;
       items.push({

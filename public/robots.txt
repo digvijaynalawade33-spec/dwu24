@@ -34,4 +34,4 @@ Allow: /api/public/*
 Allow: /ai-sitemap.xml
 
 Sitemap: https://dwu24.vercel.app/sitemap.xml
-# AI Sitemap (JSON Feed for AI Crawlers): https://dwu24.vercel.app/ai-sitemap.xml
+Sitemap: https://dwu24.vercel.app/ai-sitemap.xml

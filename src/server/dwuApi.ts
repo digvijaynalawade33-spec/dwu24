@@ -677,6 +677,113 @@ function extractAuthor(itemXml: string): string {
 
 let rssIdSeq = 0;
 
+const COUNTRY_SIGNALS: Array<{ country: string; exactRx?: RegExp; rx: RegExp }> = [
+  { country: 'USA', exactRx: /\b(?:US|U\.S\.A?\.?|USA)\b/, rx: /\b(?:united states|america|american|new york|nyc|manhattan|brooklyn|washington|los angeles|san francisco|california|texas|florida|chicago|boston|seattle|atlanta|miami|houston|dallas|white house|pentagon|wall street|new england)\b/i },
+  { country: 'India', rx: /\b(?:india|indian|bharat|new delhi|delhi|mumbai|maharashtra|pune|kolhapur|bengaluru|bangalore|chennai|hyderabad|kolkata|ahmedabad|jaipur|lucknow|patna|kerala|tamil nadu|karnataka|gujarat|rajasthan|punjab|haryana|uttar pradesh|madhya pradesh|west bengal|odisha|assam|bihar|jharkhand|chhattisgarh|uttarakhand|himachal|jammu|kashmir|goa|manchar|ambegaon|sangli|satara|nagpur|nashik|thane|surat|indore|bhopal|chandigarh|kochi)\b|भारत|महाराष्ट्र|मुंबई|पुणे|कोल्हापूर/i },
+  { country: 'UK', exactRx: /\b(?:UK|U\.K\.)\b/, rx: /\b(?:united kingdom|britain|british|england|scotland|wales|london|manchester|liverpool)\b/i },
+  { country: 'Ukraine', rx: /\b(?:ukraine|ukrainian|kyiv|kiev|kharkiv|odesa|odessa)\b/i },
+  { country: 'Russia', rx: /\b(?:russia|russian|moscow|kremlin|siberia)\b/i },
+  { country: 'Israel', rx: /\b(?:israel|israeli|jerusalem|tel aviv|haifa)\b/i },
+  { country: 'Palestine', rx: /\b(?:palestine|palestinian|gaza|west bank|ramallah|rafah)\b/i },
+  { country: 'China', rx: /\b(?:china|chinese|beijing|shanghai|shenzhen|hong kong)\b/i },
+  { country: 'Japan', rx: /\b(?:japan|japanese|tokyo|osaka|kyoto)\b/i },
+  { country: 'Pakistan', rx: /\b(?:pakistan|pakistani|islamabad|karachi|lahore|rawalpindi|peshawar)\b/i },
+  { country: 'Bangladesh', rx: /\b(?:bangladesh|bangladeshi|dhaka|chittagong)\b/i },
+  { country: 'Nepal', rx: /\b(?:nepal|nepali|nepalese|kathmandu|pokhara)\b/i },
+  { country: 'Sri Lanka', rx: /\b(?:sri lanka|sri lankan|colombo|kandy)\b/i },
+  { country: 'Australia', rx: /\b(?:australia|australian|sydney|melbourne|canberra|brisbane|perth)\b/i },
+  { country: 'Canada', rx: /\b(?:canada|canadian|toronto|ottawa|vancouver|montreal)\b/i },
+  { country: 'Germany', rx: /\b(?:germany|german|berlin|munich|frankfurt|hamburg)\b/i },
+  { country: 'France', rx: /\b(?:france|french|paris|lyon|marseille)\b/i },
+  { country: 'Italy', rx: /\b(?:italy|italian|rome|milan|venice|naples)\b/i },
+  { country: 'Spain', rx: /\b(?:spain|spanish|madrid|barcelona|seville)\b/i },
+  { country: 'Brazil', rx: /\b(?:brazil|brazilian|brasilia|rio de janeiro|sao paulo)\b/i },
+  { country: 'South Korea', rx: /\b(?:south korea|south korean|korean|seoul|busan)\b/i },
+  { country: 'Iran', rx: /\b(?:iran|iranian|tehran|isfahan)\b/i },
+  { country: 'Iraq', rx: /\b(?:iraq|iraqi|baghdad|basra)\b/i },
+  { country: 'Turkey', rx: /\b(?:turkey|turkish|ankara|istanbul|turkiye|türkiye)\b/i },
+  { country: 'UAE', exactRx: /\b(?:UAE|U\.A\.E\.)\b/, rx: /\b(?:united arab emirates|dubai|abu dhabi|sharjah|emirates)\b/i },
+  { country: 'Saudi Arabia', rx: /\b(?:saudi arabia|saudi|riyadh|jeddah|mecca|medina)\b/i },
+  { country: 'Qatar', rx: /\b(?:qatar|qatari|doha)\b/i },
+  { country: 'Afghanistan', rx: /\b(?:afghanistan|afghan|kabul|kandahar)\b/i },
+  { country: 'Myanmar', rx: /\b(?:myanmar|burma|burmese|yangon|naypyidaw)\b/i },
+  { country: 'Thailand', rx: /\b(?:thailand|thai|bangkok|phuket)\b/i },
+  { country: 'Indonesia', rx: /\b(?:indonesia|indonesian|jakarta|bali)\b/i },
+  { country: 'Malaysia', rx: /\b(?:malaysia|malaysian|kuala lumpur|penang)\b/i },
+  { country: 'Singapore', rx: /\b(?:singapore|singaporean)\b/i },
+  { country: 'South Africa', rx: /\b(?:south africa|south african|johannesburg|cape town|pretoria)\b/i },
+  { country: 'Nigeria', rx: /\b(?:nigeria|nigerian|lagos|abuja)\b/i },
+  { country: 'Kenya', rx: /\b(?:kenya|kenyan|nairobi|mombasa)\b/i },
+  { country: 'Egypt', rx: /\b(?:egypt|egyptian|cairo|alexandria)\b/i },
+  { country: 'Mexico', rx: /\b(?:mexico|mexican|mexico city|tijuana|cancun)\b/i },
+  { country: 'Argentina', rx: /\b(?:argentina|argentine|buenos aires)\b/i }
+];
+
+const COUNTRY_FLAGS: Record<string, string> = {
+  India: '🇮🇳', USA: '🇺🇸', UK: '🇬🇧', Ukraine: '🇺🇦', Russia: '🇷🇺',
+  Israel: '🇮🇱', Palestine: '🇵🇸', China: '🇨🇳', Japan: '🇯🇵', Pakistan: '🇵🇰',
+  Bangladesh: '🇧🇩', Nepal: '🇳🇵', 'Sri Lanka': '🇱🇰', Australia: '🇦🇺', Canada: '🇨🇦',
+  Germany: '🇩🇪', France: '🇫🇷', Italy: '🇮🇹', Spain: '🇪🇸', Brazil: '🇧🇷',
+  'South Korea': '🇰🇷', Iran: '🇮🇷', Iraq: '🇮🇶', Turkey: '🇹🇷', UAE: '🇦🇪',
+  'Saudi Arabia': '🇸🇦', Qatar: '🇶🇦', Afghanistan: '🇦🇫', Myanmar: '🇲🇲', Thailand: '🇹🇭',
+  Indonesia: '🇮🇩', Malaysia: '🇲🇾', Singapore: '🇸🇬', 'South Africa': '🇿🇦', Nigeria: '🇳🇬',
+  Kenya: '🇰🇪', Egypt: '🇪🇬', Mexico: '🇲🇽', Argentina: '🇦🇷', World: '🌍'
+};
+
+function stripPublisherFromText(text: string, source: string): string {
+  let out = String(text || '').replace(/\s+(?:-|–|—|\|)\s+[^-–—|]{2,60}$/, ' ').trim();
+  if (source && source.length > 2) {
+    const esc = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(^|[^\\w])${esc}(?=$|[^\\w])`, 'gi'), '$1 ');
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function findEarliestCountry(text: string): string {
+  if (!text) return '';
+  let bestCountry = '';
+  let bestIdx = Infinity;
+  for (const entry of COUNTRY_SIGNALS) {
+    if (entry.exactRx) {
+      const em = entry.exactRx.exec(text);
+      if (em && em.index < bestIdx) {
+        bestIdx = em.index;
+        bestCountry = entry.country;
+      }
+    }
+    const m = entry.rx.exec(text);
+    if (m && m.index < bestIdx) {
+      bestIdx = m.index;
+      bestCountry = entry.country;
+    }
+  }
+  return bestCountry;
+}
+
+function detectCountryFromItem(title: string, summary: string, source: string): string {
+  const titleMatch = findEarliestCountry(stripPublisherFromText(title, source));
+  if (titleMatch) return titleMatch;
+  const summaryMatch = findEarliestCountry(stripPublisherFromText(summary, source));
+  if (summaryMatch) return summaryMatch;
+  return 'World';
+}
+
+const BLOCKED_SPAM_DOMAINS_RX = /(?:zigwheels\.com|bikedekho\.com|cardekho\.com|carwale\.com|91mobiles\.com|justdial\.com|magicbricks\.com|olx\.in|quikr\.com|\b(?:zigwheels|bikedekho|cardekho|carwale|91mobiles|justdial|magicbricks|quikr)\b|\bolx\b)/i;
+const COMMERCIAL_TITLE_RX = /(?:\bon[\s-]+road\s+prices?\b|\bex[\s-]+showroom\s+prices?\b|\bprice\s+in\s+[a-z][a-z\s,.-]{1,35}\b20\d{2}\b|\bemi\s+calculator\b|\b(?:buy|sell)\s+(?:used|second[\s-]+hand|new)?\s*(?:cars?|bikes?|scooters?|mobiles?|phones?|flats?|apartments?|plots?|property|properties)\b.*\b(?:in|online|near)\b|\b(?:flats?|apartments?|houses?|plots?|villas?|property|properties|1\s*bhk|2\s*bhk|3\s*bhk|commercial\s+space)\s+(?:for\s+(?:sale|rent|lease)|in\s+[a-z]))/i;
+
+function isCommercialSpamItem(title: any, summary: any, urlOrDomain: any, source: any): boolean {
+  if (BLOCKED_SPAM_DOMAINS_RX.test(`${urlOrDomain || ''} ${source || ''}`)) return true;
+  if (COMMERCIAL_TITLE_RX.test(String(title || '')) || COMMERCIAL_TITLE_RX.test(String(summary || ''))) return true;
+  return false;
+}
+
+function isValidNewsHeadline(title: any): boolean {
+  const t = String(title || '').trim();
+  if (!t || t.length < 12) return false;
+  if (/^https?:\/\//i.test(t)) return false;
+  return true;
+}
+
 // Parse RSS XML item or Atom entry
 function parseXmlFeed(xmlText: string, feedUrl: string) {
   const items: any[] = [];
@@ -740,6 +847,8 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
       if (linkHrefMatch) rawLink = linkHrefMatch[1];
     }
 
+    const srcOpenTag = (itemXml.match(/<source([^>]*)>/i) || [])[1] || '';
+    const srcDomainUrl = (srcOpenTag.match(/url=["']([^"']+)["']/i) || [])[1] || '';
     const itemSourceRaw = (itemXml.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '';
     const itemSourceClean = cleanXmlText(itemSourceRaw);
     const effectiveSource = (source === 'Google News' && itemSourceClean) ? itemSourceClean : source;
@@ -757,8 +866,9 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
     const imgInfo = extractImage(itemXml);
     const realImpactMatch = (fullStory || rawCleanSummary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
     const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
+    const country = detectCountryFromItem(title, fullStory || rawCleanSummary, effectiveSource);
 
-    if (title && title.length > 3) {
+    if (isValidNewsHeadline(title) && !isCommercialSpamItem(title, rawCleanSummary, `${link} ${srcDomainUrl}`, effectiveSource)) {
       items.push({
         id: `rss-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
         title: { en: title, mr: title, hi: title, es: title, fr: title },
@@ -769,8 +879,8 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
         gkFact: '',
         timeline: [],
         category,
-        country: isLocal ? 'India' : (fLower.includes('india') ? 'India' : 'World'),
-        flagEmoji: isLocal ? '📍' : (fLower.includes('india') ? '🇮🇳' : '🌍'),
+        country,
+        flagEmoji: COUNTRY_FLAGS[country] || '🌍',
         timeAgo: 'Just now',
         pubDate,
         updatedDate,
@@ -816,8 +926,9 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
       const imgInfo = extractImage(entryXml);
       const realImpactMatch = (fullStory || summary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
       const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
+      const country = detectCountryFromItem(title, fullStory || rawCleanSummary, source);
 
-      if (title && title.length > 3) {
+      if (isValidNewsHeadline(title) && !isCommercialSpamItem(title, rawCleanSummary, link, source)) {
         items.push({
           id: `atom-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
           title: { en: title, mr: title, hi: title, es: title, fr: title },
@@ -828,8 +939,8 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
           gkFact: '',
           timeline: [],
           category,
-          country: isLocal ? 'India' : 'World',
-          flagEmoji: isLocal ? '📍' : '🌍',
+          country,
+          flagEmoji: COUNTRY_FLAGS[country] || '🌍',
           timeAgo: 'Just now',
           pubDate,
           updatedDate,
@@ -3709,19 +3820,14 @@ export async function handleLocalRssFeeds(req: any, res: any) {
     }
 
     const placesToTry = [place];
-    const pLower = place.toLowerCase();
-    if (pLower !== 'india' && pLower !== 'maharashtra' && pLower !== 'world' && pLower !== 'usa' && pLower !== 'uk') {
-      placesToTry.push('Maharashtra', 'India');
-    }
 
     let items: any[] = [];
     let isRateLimited = false;
-    let matchedPlace = place;
-    let fallbackToState = false;
+    const matchedPlace = place;
 
     for (const p of placesToTry) {
       await throttleGoogleFetch();
-      const gl = p.toLowerCase() === 'india' || placesToTry.indexOf(p) > 0 ? 'IN' : 'US';
+      const gl = /^(usa|u\.s\.|united states|uk|britain|europe|world)$/i.test(p) ? 'US' : 'IN';
       const ceid = `${gl}:${lang}`;
       const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(p)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
 
@@ -3741,8 +3847,6 @@ export async function handleLocalRssFeeds(req: any, res: any) {
           const parsed = parseXmlFeed(text, rssUrl);
           if (parsed && parsed.length > 0) {
             items.push(...parsed);
-            matchedPlace = p;
-            if (p !== place) fallbackToState = true;
           }
         }
       } catch (err: any) {
@@ -3761,6 +3865,9 @@ export async function handleLocalRssFeeds(req: any, res: any) {
     const uniqueMap = new Map();
     const seenLocalIds = new Set<string>();
     for (const item of items) {
+      if (!isValidNewsHeadline(item?.title?.en) || isCommercialSpamItem(item?.title?.en, item?.summary?.en, item?.link, item?.source)) {
+        continue;
+      }
       const key = item.title?.en || item.id;
       const itemId = String(item.id || '');
       if (!uniqueMap.has(key) && (!itemId || !seenLocalIds.has(itemId))) {
@@ -3781,12 +3888,15 @@ export async function handleLocalRssFeeds(req: any, res: any) {
     globalSearchStats[place]++;
     lastLocalFetchTime = Date.now();
 
+    const noMatchMsg = deduplicated.length === 0 ? 'No verified news found for this search.' : '';
+
     return sendJson(res, 200, {
       success: true,
       place,
       matchedPlace,
-      fallbackToState,
-      localNote: fallbackToState ? `Local RSS coming for ${place} - Showing ${matchedPlace} news` : '',
+      fallbackToState: false,
+      localNote: noMatchMsg,
+      fallbackNote: noMatchMsg,
       lang,
       total: deduplicated.length,
       fetchedAt: lastLocalFetchTime,
@@ -4790,7 +4900,9 @@ export async function handlePublicNews(req: any, res: any) {
       return sendJson(res, 200, { ...hit.data, cached: true });
     }
 
-    const pool = await getRealNewsPoolFast();
+    const pool = (await getRealNewsPoolFast()).filter(
+      it => isValidNewsHeadline(it?.title?.en || it?.title) && !isCommercialSpamItem(it?.title?.en || it?.title, it?.summary?.en || it?.summary, it?.link, it?.source)
+    );
     let matched = pool;
     if (topic) {
       const qLower = topic.toLowerCase();

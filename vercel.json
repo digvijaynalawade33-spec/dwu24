@@ -9,9 +9,14 @@
     { "source": "/api/public/fact-check", "destination": "/api/public-news?mode=fact-check" },
     { "source": "/api/rss/local", "destination": "/api/rss?mode=local" },
     { "source": "/api/geo-news", "destination": "/api/rss?mode=geo" },
+    { "source": "/rss.xml", "destination": "/api/feeds?type=rss" },
+    { "source": "/ai-feed.json", "destination": "/api/feeds?type=ai-feed" },
+    { "source": "/sitemap.xml", "destination": "/api/feeds?type=sitemap" },
+    { "source": "/ai-sitemap.xml", "destination": "/api/feeds?type=ai-sitemap" },
+    { "source": "/llms.txt", "destination": "/api/feeds?type=llms" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     {
-      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
+      "source": "/((?!api/|assets/|robots\\.txt|rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
       "destination": "/index.html"
     }
   ],
