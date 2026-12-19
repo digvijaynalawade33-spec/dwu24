@@ -4295,7 +4295,15 @@ function AppCore() {
         setToastMessage('🔒 Admin session expired. Please log in again.');
         return;
       }
-    } catch {}
+      if (!fixRes.ok) {
+        const errData = await safeParseJson(fixRes);
+        setToastMessage(String(errData?.error || 'This admin action is available in Preview backend only.'));
+        return;
+      }
+    } catch {
+      setToastMessage('Failed to reach admin bug-fix endpoint.');
+      return;
+    }
     setBugHistory(prev => {
       const updated = prev.map(b =>
         !b.resolved ? { ...b, resolved: true, status: `Fixed by Admin at ${nowStr}` } : b
@@ -6119,7 +6127,7 @@ function AppCore() {
         setToastMessage(`📡 RSS Feed ${newRssName} Added & Verified!`);
         setTimeout(() => setToastMessage(null), 3000);
       } else {
-        setToastMessage(`❌ Failed to add RSS feed`);
+        setToastMessage(`❌ ${String(data?.error || 'Failed to add RSS feed')}`);
         setTimeout(() => setToastMessage(null), 3000);
       }
     } catch {
