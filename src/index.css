@@ -1,4 +1,34 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #030712;
+  color: #f3f4f6;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", "Mangal", sans-serif;
+  overflow-x: clip;
+}
+
+html[lang="mr"] body,
+html[lang="hi"] body {
+  font-family: "Noto Sans Devanagari", "Mangal", "Kohinoor Devanagari", system-ui, -apple-system, sans-serif;
+  line-height: 1.65;
+}
+
+:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
 
 @keyframes marquee {
   0% { transform: translateX(100%); }

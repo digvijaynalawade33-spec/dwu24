@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import dotenv from 'dotenv';
-import { mountDwuApi, startBackgroundEngine, startLiveScoreEngine } from './src/server/dwuApi';
+import { mountDwuApi, requireAdminAuth, startBackgroundEngine, startLiveScoreEngine } from './src/server/dwuApi';
 
 dotenv.config();
 
@@ -18,7 +18,25 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
 
   app.set('trust proxy', 1);
-  app.use(express.json());
+  app.use(express.json({ limit: '256kb' }));
+  app.use((req, res, next) => {
+    const p = req.path || '';
+    const isRestricted =
+      p.startsWith('/api/admin') ||
+      p.startsWith('/api/ai') ||
+      p === '/api/engine/clear-cache' ||
+      p === '/api/engine/backup' ||
+      (p === '/api/originals' && req.method !== 'GET');
+    if (isRestricted) {
+      res.removeHeader('Access-Control-Allow-Origin');
+      res.removeHeader('Access-Control-Allow-Credentials');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      if (req.method === 'OPTIONS') {
+        return res.status(204).end();
+      }
+    }
+    next();
+  });
 
   // Serve AI-Source Engine endpoints for LLMs & Answer Engines (Perplexity, ChatGPT, Grok, Gemini, Claude)
   const fetchLiveAiNews = async (limit = 20) => {
@@ -606,9 +624,13 @@ async function startServer() {
     return parsed;
   };
 
-  app.get('/api/public-news', async (req, res, next) => {
+  app.get('/api/public-news', async (req, res) => {
     const rawImg = typeof req.query.img === 'string' ? req.query.img.trim() : '';
-    if (!rawImg) return next();
+    if (!rawImg) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(404).json({ success: false, error: 'Not found' });
+    }
 
     const now = Date.now();
     const clientIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
@@ -705,6 +727,7 @@ async function startServer() {
   });
 
   app.post('/api/originals', (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
     const body = req.body || {};
     const title = String(body?.title?.en || body?.title || '').trim();
     const summary = String(body?.summary?.en || body?.summary || '').trim();
@@ -1524,6 +1547,12 @@ async function startServer() {
   </main>
 </body>
 </html>`);
+  });
+
+  app.use('/api', (_req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(404).json({ success: false, error: 'Not found' });
   });
 
   if (process.env.NODE_ENV === 'production') {

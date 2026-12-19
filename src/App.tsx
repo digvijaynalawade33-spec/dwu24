@@ -8,7 +8,7 @@ import {
   Globe, Clock, Search, Share2,
   Cpu, DollarSign, Flame, RefreshCw,
   Send, Check, Zap,
-  Rocket, Activity, BarChart2, Sun, Moon, MapPin, Eye, Star, Filter, History, Download, X, Pin
+  Rocket, Activity, BarChart2, Sun, Moon, MapPin, Eye, Star, Filter, History, Download, X, Pin, ChevronLeft, ChevronRight, Menu, ChevronDown
 } from 'lucide-react';
 
 // Languages supported
@@ -395,67 +395,308 @@ const INITIAL_NEWS = [
   }
 ];
 
-// Expanded 5-Question Daily GK Quiz
-const GK_QUIZ_QUESTIONS = [
+type GkQuizCategory =
+  | 'World'
+  | 'India'
+  | 'Maharashtra'
+  | 'Science'
+  | 'Geography'
+  | 'History'
+  | 'Sports'
+  | 'Technology'
+  | 'Economy'
+  | 'Polity';
+
+interface GkQuizQuestion {
+  id: string;
+  category: GkQuizCategory;
+  question: string;
+  options: [string, string, string, string];
+  correctAnswerIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+// Verified Timeless GK Question Bank (35 Factual Questions across 10 Categories)
+const GK_QUIZ_QUESTIONS: GkQuizQuestion[] = [
   {
-    id: 1,
-    question: 'Which international organization hosted the recent AI Safety Summit in Geneva?',
-    options: [
-      'United Nations International Telecommunication Union',
-      'World Health Organization',
-      'World Economic Forum',
-      'Interpol'
-    ],
-    answer: 0,
-    explanation: 'Geneva is the diplomatic heart where UN agencies collaborate on global AI frameworks.'
+    id: 'w1',
+    category: 'World',
+    question: 'Which international organization was founded in 1945 with headquarters in New York City to maintain international peace?',
+    options: ['World Trade Organization', 'United Nations', 'International Monetary Fund', 'Interpol'],
+    correctAnswerIndex: 1,
+    explanation: 'The United Nations was established on October 24, 1945, after World War II, with its headquarters in New York City.'
   },
   {
-    id: 2,
-    question: 'The North Sea, site of the new €50B green energy project, is located between Great Britain and which other regions?',
-    options: [
-      'Scandinavia, Germany, Netherlands & France',
-      'North America & Greenland',
-      'Australia & New Zealand',
-      'Japan & South Korea'
-    ],
-    answer: 0,
-    explanation: 'The North Sea is surrounded by Great Britain, Scandinavia, Germany, the Netherlands, and France.'
+    id: 'w2',
+    category: 'World',
+    question: 'Which narrow strait separates Europe (Spain) from Africa (Morocco)?',
+    options: ['Bering Strait', 'Strait of Hormuz', 'Strait of Gibraltar', 'Strait of Malacca'],
+    correctAnswerIndex: 2,
+    explanation: 'The Strait of Gibraltar connects the Atlantic Ocean to the Mediterranean Sea between Spain and Morocco.'
   },
   {
-    id: 3,
+    id: 'w3',
+    category: 'World',
+    question: 'In which year did the Berlin Wall fall, symbolizing the end of Cold War division in Europe?',
+    options: ['1989', '1979', '1995', '1984'],
+    correctAnswerIndex: 0,
+    explanation: 'The Berlin Wall fell on November 9, 1989, paving the way for German reunification in 1990.'
+  },
+  {
+    id: 'w4',
+    category: 'World',
+    question: 'Which continent has no permanent residents and is dedicated to peaceful scientific research under a 1959 treaty?',
+    options: ['Australia', 'South America', 'Europe', 'Antarctica'],
+    correctAnswerIndex: 3,
+    explanation: 'The Antarctic Treaty of 1959 preserves Antarctica for peaceful scientific cooperation and bans military activity.'
+  },
+  {
+    id: 'in1',
+    category: 'India',
     question: 'When was ISRO (Indian Space Research Organisation) founded?',
-    options: [
-      'August 15, 1969',
-      'January 26, 1950',
-      'October 2, 1971',
-      'November 1, 1965'
-    ],
-    answer: 0,
-    explanation: 'ISRO was founded on August 15, 1969, by Dr. Vikram Sarabhai.'
+    options: ['January 26, 1950', 'August 15, 1969', 'October 2, 1971', 'November 1, 1965'],
+    correctAnswerIndex: 1,
+    explanation: 'ISRO was founded on August 15, 1969, with Dr. Vikram Sarabhai as its first chairman.'
   },
   {
-    id: 4,
-    question: 'Which country successfully launched the world\'s first gravity-tow space debris removal satellite?',
-    options: [
-      'Japan',
-      'United States',
-      'France',
-      'Russia'
-    ],
-    answer: 0,
-    explanation: 'Japan launched this innovative debris removal satellite from the Tanegashima Space Center.'
+    id: 'in2',
+    category: 'India',
+    question: 'On which date did the Constitution of India come into effect, celebrated annually as Republic Day?',
+    options: ['August 15, 1947', 'November 26, 1949', 'January 26, 1950', 'January 30, 1948'],
+    correctAnswerIndex: 2,
+    explanation: 'Although adopted on November 26, 1949, the Constitution of India came into full effect on January 26, 1950.'
   },
   {
-    id: 5,
-    question: 'What is the primary function of the US Federal Reserve established in 1913?',
-    options: [
-      'Provide the nation with a safer monetary and financial system',
-      'Manage NASA space programs',
-      'Regulate global maritime shipping',
-      'Oversee international Olympic committees'
-    ],
-    answer: 0,
-    explanation: 'The Federal Reserve Act of 1913 created the Fed to stabilize the US monetary and banking system.'
+    id: 'in3',
+    category: 'India',
+    question: 'Which Indian city is widely known as the "Silicon Valley of India" due to its major technology ecosystem?',
+    options: ['Bengaluru', 'Jaipur', 'Kochi', 'Bhopal'],
+    correctAnswerIndex: 0,
+    explanation: 'Bengaluru is India’s leading information technology, startup, and aerospace research hub.'
+  },
+  {
+    id: 'in4',
+    category: 'India',
+    question: 'From which historic site was the Lion Capital adapted to form the National Emblem of India?',
+    options: ['Bodh Gaya', 'Sanchi', 'Nalanda', 'Sarnath'],
+    correctAnswerIndex: 3,
+    explanation: 'India’s National Emblem is adapted from the Ashoka Lion Capital discovered at Sarnath near Varanasi.'
+  },
+  {
+    id: 'mh1',
+    category: 'Maharashtra',
+    question: 'On which date was the modern state of Maharashtra officially formed?',
+    options: ['January 26, 1956', 'May 1, 1960', 'August 15, 1962', 'November 1, 1956'],
+    correctAnswerIndex: 1,
+    explanation: 'Maharashtra was formed on May 1, 1960, following the Bombay Reorganisation Act, and May 1 is celebrated as Maharashtra Day.'
+  },
+  {
+    id: 'mh2',
+    category: 'Maharashtra',
+    question: 'Which is the highest mountain peak in Maharashtra?',
+    options: ['Salher', 'Mahabaleshwar', 'Kalsubai', 'Harishchandragad'],
+    correctAnswerIndex: 2,
+    explanation: 'Kalsubai, standing at 1,646 meters in the Sahyadri (Western Ghats) range, is the highest peak in Maharashtra.'
+  },
+  {
+    id: 'mh3',
+    category: 'Maharashtra',
+    question: 'In which Maharashtra district are the UNESCO World Heritage Ajanta and Ellora caves situated?',
+    options: ['Chhatrapati Sambhajinagar (Aurangabad)', 'Pune', 'Nagpur', 'Kolhapur'],
+    correctAnswerIndex: 0,
+    explanation: 'Both the Ajanta and Ellora rock-cut cave monuments are located in Chhatrapati Sambhajinagar district.'
+  },
+  {
+    id: 'mh4',
+    category: 'Maharashtra',
+    question: 'Which major peninsular river originates near Trimbakeshwar in Nashik district of Maharashtra?',
+    options: ['Krishna', 'Tapi', 'Narmada', 'Godavari'],
+    correctAnswerIndex: 3,
+    explanation: 'The Godavari River rises at Brahmagiri mountain near Trimbakeshwar in Maharashtra and flows east to the Bay of Bengal.'
+  },
+  {
+    id: 'sc1',
+    category: 'Science',
+    question: 'Which gas makes up approximately 78% of Earth’s atmosphere?',
+    options: ['Oxygen', 'Nitrogen', 'Carbon Dioxide', 'Argon'],
+    correctAnswerIndex: 1,
+    explanation: 'Earth’s dry atmosphere consists of about 78% nitrogen, 21% oxygen, and 1% argon and trace gases.'
+  },
+  {
+    id: 'sc2',
+    category: 'Science',
+    question: 'What is the chemical symbol for Gold on the periodic table?',
+    options: ['Ag', 'Gd', 'Au', 'Go'],
+    correctAnswerIndex: 2,
+    explanation: 'Gold’s chemical symbol Au comes from its Latin name "aurum".'
+  },
+  {
+    id: 'sc3',
+    category: 'Science',
+    question: 'Which cell organelle is known as the "powerhouse of the cell" because it produces ATP energy?',
+    options: ['Mitochondria', 'Ribosome', 'Golgi apparatus', 'Lysosome'],
+    correctAnswerIndex: 0,
+    explanation: 'Mitochondria convert nutrients into adenosine triphosphate (ATP), the energy currency of eukaryotic cells.'
+  },
+  {
+    id: 'sc4',
+    category: 'Science',
+    question: 'Approximately how long does light from the Sun take to reach Earth?',
+    options: ['About 1 second', 'About 2 minutes', 'About 1 hour', 'About 8 minutes 20 seconds'],
+    correctAnswerIndex: 3,
+    explanation: 'At the speed of light (~300,000 km/s), sunlight travels 150 million km to reach Earth in ~8 minutes 20 seconds.'
+  },
+  {
+    id: 'ge1',
+    category: 'Geography',
+    question: 'Which is the largest river by water discharge and longest river in South America?',
+    options: ['Orinoco River', 'Amazon River', 'Paraná River', 'São Francisco River'],
+    correctAnswerIndex: 1,
+    explanation: 'The Amazon River carries more water than any other river on Earth and spans across Peru, Colombia, and Brazil.'
+  },
+  {
+    id: 'ge2',
+    category: 'Geography',
+    question: 'Which mountain range forms the traditional physiographic boundary between Europe and Asia?',
+    options: ['Alps', 'Caucasus', 'Ural Mountains', 'Carpathians'],
+    correctAnswerIndex: 2,
+    explanation: 'Running north to south through western Russia, the Ural Mountains traditionally divide Europe from Asia.'
+  },
+  {
+    id: 'ge3',
+    category: 'Geography',
+    question: 'The North Sea is located between Great Britain and which European regions?',
+    options: ['Scandinavia, Germany, Netherlands & Belgium', 'Spain & Portugal', 'Italy & Greece', 'Iceland & Greenland'],
+    correctAnswerIndex: 0,
+    explanation: 'The North Sea borders Great Britain to the west and Scandinavia, Germany, the Netherlands, and Belgium to the east and south.'
+  },
+  {
+    id: 'hi1',
+    category: 'History',
+    question: 'Who introduced the movable-type mechanical printing press in Europe around 1440?',
+    options: ['Galileo Galilei', 'Johannes Gutenberg', 'Leonardo da Vinci', 'Isaac Newton'],
+    correctAnswerIndex: 1,
+    explanation: 'Johannes Gutenberg’s movable-type printing press in Mainz revolutionized book production and literacy in Europe.'
+  },
+  {
+    id: 'hi2',
+    category: 'History',
+    question: 'Which ancient civilization constructed the stone citadel of Machu Picchu in the Andes Mountains?',
+    options: ['Maya Civilization', 'Aztec Civilization', 'Inca Civilization', 'Olmec Civilization'],
+    correctAnswerIndex: 2,
+    explanation: 'Built in the 15th century in modern-day Peru, Machu Picchu is one of the finest architectural achievements of the Inca Empire.'
+  },
+  {
+    id: 'hi3',
+    category: 'History',
+    question: 'In which year did Apollo 11 achieve the first crewed Moon landing?',
+    options: ['1969', '1961', '1975', '1972'],
+    correctAnswerIndex: 0,
+    explanation: 'On July 20, 1969, Apollo 11 astronauts Neil Armstrong and Buzz Aldrin became the first humans to walk on the Moon.'
+  },
+  {
+    id: 'sp1',
+    category: 'Sports',
+    question: 'In which year were the first modern Olympic Games held in Athens, Greece?',
+    options: ['1900', '1924', '1896', '1888'],
+    correctAnswerIndex: 2,
+    explanation: 'The inaugural modern Olympic Games took place in Athens in April 1896 with athletes from 14 nations.'
+  },
+  {
+    id: 'sp2',
+    category: 'Sports',
+    question: 'How many players make up one active cricket team on the field during standard play?',
+    options: ['9', '11', '12', '15'],
+    correctAnswerIndex: 1,
+    explanation: 'Each cricket side fields 11 players in standard Test, ODI, and T20 matches.'
+  },
+  {
+    id: 'sp3',
+    category: 'Sports',
+    question: 'Which sport uses the scoring terms "Love", "Deuce", and "Advantage"?',
+    options: ['Badminton', 'Table Tennis', 'Squash', 'Tennis'],
+    correctAnswerIndex: 3,
+    explanation: 'Tennis uses "Love" for zero, "Deuce" for a 40–40 tie, and "Advantage" for the point won after Deuce.'
+  },
+  {
+    id: 'te1',
+    category: 'Technology',
+    question: 'What does the web protocol acronym "HTTP" stand for?',
+    options: ['HyperText Transfer Protocol', 'High Transmission Text Process', 'Host Terminal Transfer Path', 'Hyperlink Transport Text Protocol'],
+    correctAnswerIndex: 0,
+    explanation: 'HTTP stands for HyperText Transfer Protocol, the foundational protocol used for loading web pages.'
+  },
+  {
+    id: 'te2',
+    category: 'Technology',
+    question: 'Who invented the World Wide Web in 1989 while working as a scientist at CERN?',
+    options: ['Vint Cerf', 'Alan Turing', 'Tim Berners-Lee', 'Linus Torvalds'],
+    correctAnswerIndex: 2,
+    explanation: 'British computer scientist Sir Tim Berners-Lee proposed the World Wide Web at CERN in March 1989.'
+  },
+  {
+    id: 'te3',
+    category: 'Technology',
+    question: 'In digital computing, how many bits make one byte?',
+    options: ['4', '8', '16', '32'],
+    correctAnswerIndex: 1,
+    explanation: 'One standard byte equals 8 bits, capable of representing 256 distinct binary values (0 to 255).'
+  },
+  {
+    id: 'te4',
+    category: 'Technology',
+    question: 'What is the primary job of DNS (Domain Name System) on the internet?',
+    options: ['Encrypt website passwords', 'Compress video streams', 'Assign battery power limits', 'Translate domain names into IP addresses'],
+    correctAnswerIndex: 3,
+    explanation: 'DNS acts like the internet’s phonebook by mapping human-readable names like example.com to numeric IP addresses.'
+  },
+  {
+    id: 'ec1',
+    category: 'Economy',
+    question: 'In which year was the Reserve Bank of India (RBI), India’s central bank, established?',
+    options: ['1947', '1935', '1950', '1969'],
+    correctAnswerIndex: 1,
+    explanation: 'The Reserve Bank of India began operations on April 1, 1935, under the Reserve Bank of India Act, 1934.'
+  },
+  {
+    id: 'ec2',
+    category: 'Economy',
+    question: 'What is the primary mandate of the US Federal Reserve established in 1913?',
+    options: ['Manage NASA space missions', 'Regulate maritime trade routes', 'Conduct monetary policy and stabilize banking', 'Oversee Olympic committees'],
+    correctAnswerIndex: 2,
+    explanation: 'Created by the Federal Reserve Act of 1913, the Fed serves as the US central bank managing monetary policy and financial stability.'
+  },
+  {
+    id: 'ec3',
+    category: 'Economy',
+    question: 'What does the macroeconomic indicator "GDP" stand for?',
+    options: ['Gross Domestic Product', 'Global Debt Percentage', 'General Development Plan', 'Gross Dividend Profit'],
+    correctAnswerIndex: 0,
+    explanation: 'Gross Domestic Product (GDP) measures the total monetary value of all finished goods and services produced within a country.'
+  },
+  {
+    id: 'po1',
+    category: 'Polity',
+    question: 'Which Article of the Constitution of India guarantees Equality before Law?',
+    options: ['Article 21', 'Article 14', 'Article 32', 'Article 51A'],
+    correctAnswerIndex: 1,
+    explanation: 'Article 14 guarantees that the State shall not deny any person equality before the law or equal protection of laws within India.'
+  },
+  {
+    id: 'po2',
+    category: 'Polity',
+    question: 'What is the minimum age required to be eligible for election to the Lok Sabha in India?',
+    options: ['18 years', '21 years', '25 years', '30 years'],
+    correctAnswerIndex: 2,
+    explanation: 'Under Article 84 of the Constitution of India, a citizen must be at least 25 years old to contest a Lok Sabha seat.'
+  },
+  {
+    id: 'po3',
+    category: 'Polity',
+    question: 'Which independent constitutional authority conducts Parliament and State Legislature elections in India?',
+    options: ['Election Commission of India', 'NITI Aayog', 'Finance Commission', 'Supreme Court Registry'],
+    correctAnswerIndex: 0,
+    explanation: 'Established under Article 324, the Election Commission of India administers free and fair national and state elections.'
   }
 ];
 
@@ -735,6 +976,8 @@ const LiveHeaderClock = React.memo(({
   rssFetchFailed,
   onRetryFetch,
   onCountdownZero,
+  isInitialLoading,
+  labels,
 }: {
   isOnline: boolean;
   lastSyncAt: number;
@@ -745,6 +988,21 @@ const LiveHeaderClock = React.memo(({
   rssFetchFailed?: boolean;
   onRetryFetch?: () => void;
   onCountdownZero?: () => void;
+  isInitialLoading?: boolean;
+  labels?: {
+    liveBadge?: string;
+    offlineLabel?: string;
+    cachedNewsLabel?: string;
+    newsWord?: string;
+    retryBtn?: string;
+    lastUpdatedWord?: string;
+    nextUpdateInWord?: string;
+    updatingEllipsis?: string;
+    justNowWord?: string;
+    secAgoWord?: string;
+    minAgoWord?: string;
+    loadingNewsLabel?: string;
+  };
 }) => {
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [liveTime, setLiveTime] = useState<string>(() => formatLatnTime());
@@ -768,52 +1026,62 @@ const LiveHeaderClock = React.memo(({
     }
   }, [remSec, nextUpdateAt, isFetchingRss, onCountdownZero]);
 
+  const justNowTxt = labels?.justNowWord || 'Just now';
   const agoText = (() => {
     if (!lastSyncAt) {
-      return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : 'Just now';
+      return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : justNowTxt;
     }
     const agoSec = Math.max(0, Math.floor((nowTick - lastSyncAt) / 1000));
-    if (agoSec < 60) return `${agoSec} sec ago`;
+    if (agoSec < 60) return `${agoSec} ${labels?.secAgoWord || 'sec ago'}`;
     const agoMin = Math.floor(agoSec / 60);
-    if (agoMin < 60) return `${agoMin} min ago`;
-    return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : 'Just now';
+    if (agoMin < 60) return `${agoMin} ${labels?.minAgoWord || 'min ago'}`;
+    return lastRealUpdateTime && lastRealUpdateTime !== 'No Data Yet' ? lastRealUpdateTime : justNowTxt;
   })();
 
   const mm = Math.floor(remSec / 60);
   const ss = String(remSec % 60).padStart(2, '0');
+  const newsTxt = labels?.newsWord || 'News';
 
   return (
     <div className="flex items-center flex-wrap gap-x-2 mt-0.5 text-xs font-semibold text-gray-300">
       {!isOnline ? (
         <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
           <span className="inline-block w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
-          OFFLINE - Cached News - {newsCount} News
+          {labels?.offlineLabel || 'OFFLINE'} - {labels?.cachedNewsLabel || 'Cached News'} - {newsCount} {newsTxt}
         </span>
       ) : rssFetchFailed ? (
         <span className="flex items-center gap-2 text-amber-300 font-bold">
-          <span>{newsCount > 0 ? `Not in Source (Cached: ${newsCount})` : 'Not in Source'}</span>
+          <span>{newsCount > 0 ? `Not in Source (${labels?.cachedNewsLabel || 'Cached'}: ${newsCount})` : 'Not in Source'}</span>
           {onRetryFetch && (
             <button
               type="button"
               onClick={onRetryFetch}
               className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-black cursor-pointer"
             >
-              Retry
+              {labels?.retryBtn || 'Retry'}
             </button>
           )}
+        </span>
+      ) : isInitialLoading ? (
+        <span className="inline-flex items-center gap-1.5 flex-wrap">
+          <span className="inline-flex items-center gap-1 text-emerald-400">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+            {labels?.liveBadge || 'LIVE'}
+          </span>
+          <span className="text-gray-300">{labels?.loadingNewsLabel || 'Loading news...'}</span>
         </span>
       ) : (
         <span className="inline-flex items-center gap-1.5 flex-wrap">
           <span className="inline-flex items-center gap-1 text-emerald-400">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-            LIVE
+            {labels?.liveBadge || 'LIVE'}
           </span>
-          <span>- Last Updated: {agoText} - Next Update in {mm}:{ss} ({newsCount} News)</span>
+          <span>- {labels?.lastUpdatedWord || 'Last Updated:'} {agoText} - {labels?.nextUpdateInWord || 'Next Update in'} {mm}:{ss} ({newsCount} {newsTxt})</span>
         </span>
       )}
       <span className="text-gray-500">| {liveTime}</span>
-      {isFetchingRss && (
-        <span className="text-amber-400 font-bold animate-pulse">• Updating...</span>
+      {isFetchingRss && !isInitialLoading && (
+        <span className="text-amber-400 font-bold animate-pulse">• {labels?.updatingEllipsis || 'Updating...'}</span>
       )}
     </div>
   );
@@ -850,6 +1118,7 @@ const LiveScoreStrip = React.memo(({
   onSelectMatch,
   isDarkMode,
   updating,
+  labels,
 }: {
   liveMatches: LiveScoreItem[];
   nextMatch: LiveScoreItem | null;
@@ -860,6 +1129,17 @@ const LiveScoreStrip = React.memo(({
   onSelectMatch: (m: LiveScoreItem) => void;
   isDarkMode: boolean;
   updating: boolean;
+  labels?: {
+    liveScoreTitle?: string;
+    scoreUpdatingLabel?: string;
+    allLabel?: string;
+    noLiveMatchNow?: string;
+    nextMatchLabel?: string;
+    lastResultLabel?: string;
+    liveWord?: string;
+    moreWord?: string;
+    sportNames?: Record<string, string>;
+  };
 }) => {
   const [showAllMatches, setShowAllMatches] = useState(false);
 
@@ -873,7 +1153,7 @@ const LiveScoreStrip = React.memo(({
 
   return (
     <section
-      aria-label="Live Sports Scores"
+      aria-label={labels?.liveScoreTitle || 'Live Sports Scores'}
       className={`min-h-[90px] py-1.5 border-b flex items-center px-3 sm:px-6 lg:px-8 ${
         isDarkMode ? 'bg-gray-950 border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-900'
       }`}
@@ -882,8 +1162,8 @@ const LiveScoreStrip = React.memo(({
         {/* Left badge + sport pills (only sports with live matches) */}
         <div className={`shrink-0 flex flex-col justify-center gap-1 pr-3 border-r ${isDarkMode ? 'border-gray-800' : 'border-gray-200'}`}>
           <div className="flex items-center gap-1.5 text-xs font-black tracking-tight uppercase">
-            <span>🏆 LIVE SCORE</span>
-            {updating && <span className="text-[10px] font-bold text-amber-500">• Score Updating...</span>}
+            <span>{labels?.liveScoreTitle || '🏆 LIVE SCORE'}</span>
+            {updating && <span className="text-[10px] font-bold text-amber-500">• {labels?.scoreUpdatingLabel || 'Score Updating...'}</span>}
           </div>
           {availableSports.length > 0 && (
             <div className="flex items-center gap-1">
@@ -896,7 +1176,7 @@ const LiveScoreStrip = React.memo(({
                     : isDarkMode ? 'bg-gray-800 text-gray-200' : 'bg-gray-100 text-gray-800'
                 }`}
               >
-                All ({liveMatches.length})
+                {labels?.allLabel || 'All'} ({liveMatches.length})
               </button>
               {availableSports.slice(0, 4).map(sp => (
                 <button
@@ -909,7 +1189,7 @@ const LiveScoreStrip = React.memo(({
                       : isDarkMode ? 'bg-gray-800 text-gray-200' : 'bg-gray-100 text-gray-800'
                   }`}
                 >
-                  {sp}
+                  {labels?.sportNames?.[sp.toLowerCase()] || sp}
                 </button>
               ))}
             </div>
@@ -922,7 +1202,7 @@ const LiveScoreStrip = React.memo(({
             <div className={`shrink-0 px-3 py-2 rounded-lg border border-dashed text-xs font-bold ${
               isDarkMode ? 'border-gray-700 text-gray-200' : 'border-gray-300 text-gray-700'
             }`}>
-              No Live Match Now
+              {labels?.noLiveMatchNow || 'No Live Match Now'}
             </div>
             {nextMatch && (
               <button
@@ -932,7 +1212,7 @@ const LiveScoreStrip = React.memo(({
                   isDarkMode ? 'bg-gray-900 border-gray-700 text-white hover:border-red-500' : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-red-500'
                 }`}
               >
-                <div className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase">📅 Next Match • {nextMatch.league}</div>
+                <div className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase">{labels?.nextMatchLabel || '📅 Next Match'} • {nextMatch.league}</div>
                 <div className="text-xs font-black">{nextMatch.sportIcon} {nextMatch.title} — {nextMatch.timeText}</div>
               </button>
             )}
@@ -944,7 +1224,7 @@ const LiveScoreStrip = React.memo(({
                   isDarkMode ? 'bg-gray-900 border-gray-700 text-white hover:border-emerald-500' : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-emerald-500'
                 }`}
               >
-                <div className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase">✅ Last Result • {lastResult.league}</div>
+                <div className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase">{labels?.lastResultLabel || '✅ Last Result'} • {lastResult.league}</div>
                 <div className="text-xs font-black">{lastResult.sportIcon} {lastResult.scoreLine} ({lastResult.statusDetail})</div>
               </button>
             )}
@@ -966,7 +1246,7 @@ const LiveScoreStrip = React.memo(({
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
                     <span className="text-red-600 flex items-center gap-1 truncate">
-                      <span>🔴 LIVE</span>
+                      <span>🔴 {labels?.liveWord || 'LIVE'}</span>
                       <span>{match.sportIcon}</span>
                       <span className={`truncate ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>{match.league}</span>
                     </span>
@@ -1008,7 +1288,7 @@ const LiveScoreStrip = React.memo(({
                     : 'border-red-400 bg-red-50 text-red-700 hover:bg-red-100'
                 }`}
               >
-                +{remainingCount} More
+                +{remainingCount} {labels?.moreWord || 'More'}
               </button>
             )}
           </div>
@@ -1109,22 +1389,39 @@ function getCategoryBrandTheme(rawCategory?: string, categoryLabel?: string) {
   };
 }
 
-const ADMIN_PASSCODE_SHA256 = '7ba6de8b74a1751302131909116affb1ef205843f654190346be26ee8a9177da';
+const ADMIN_TOKEN_STORAGE_KEY = 'dwu24_admin_token';
 
-async function verifyAdminPasscode(input: string): Promise<boolean> {
-  const trimmed = String(input || '');
-  if (!trimmed) return false;
-  const envPass = (import.meta as any).env?.VITE_ADMIN_PASSWORD || (import.meta as any).env?.ADMIN_PASSWORD;
-  if (envPass && trimmed === String(envPass)) return true;
+function getAdminSessionToken(): string {
   try {
-    if (typeof window !== 'undefined' && window.crypto?.subtle) {
-      const buf = new TextEncoder().encode(trimmed);
-      const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
-      const hex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-      return hex === ADMIN_PASSCODE_SHA256;
-    }
+    return typeof window !== 'undefined' ? (window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '') : '';
+  } catch {
+    return '';
+  }
+}
+
+function setAdminSessionToken(token: string) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (token) window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+    else window.sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
   } catch {}
-  return false;
+}
+
+function getAdminAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getAdminSessionToken();
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+function safeJsonLdStringify(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 const FAILED_IMG_URLS = new Set<string>();
@@ -1476,7 +1773,8 @@ function SmartNewsImage({
   source,
   dateText,
   heightClass = 'h-36',
-  imgClassName = 'w-full h-full object-cover rounded-md',
+  imgClassName = 'w-full h-full object-cover object-center rounded-md',
+  eager = false,
   watermarkBottomClass = 'bottom-1.5 right-1.5',
   isOriginal = false,
   onAllFailed,
@@ -1499,28 +1797,45 @@ function SmartNewsImage({
   const candidates = useMemo(() => {
     const clean = (u?: string) => {
       const dec = decodeHtmlEntities(u || '').trim();
-      return dec && !dec.includes('unsplash.com') ? dec : '';
+      if (!dec || /^(?:data:|javascript:|blob:)/i.test(dec) || dec.includes('unsplash.com')) return '';
+      return dec;
     };
     const s = clean(src);
     const orig = clean(originalSrc);
-    let external = orig;
+    let external = /^https?:\/\//i.test(orig) ? orig : '';
     if (!external && s) {
       if (s.startsWith('/api/public-news?img=')) {
         try {
-          external = decodeHtmlEntities(decodeURIComponent(s.split('img=')[1].split('&')[0] || ''));
+          const decodedParam = decodeHtmlEntities(decodeURIComponent(s.split('img=')[1].split('&')[0] || ''));
+          if (/^https?:\/\//i.test(decodedParam)) external = decodedParam;
         } catch {}
       } else if (/^https?:\/\//i.test(s)) {
         external = s;
       }
     }
 
-    const list: { url: string }[] = [];
     const proxyUrl = external
       ? `/api/public-news?img=${encodeURIComponent(external)}`
       : (s.startsWith('/api/') ? s : '');
 
-    if (proxyUrl && !FAILED_IMG_URLS.has(proxyUrl)) {
-      list.push({ url: proxyUrl });
+    const ordered: string[] = [];
+    if (s.startsWith('/api/')) {
+      if (proxyUrl) ordered.push(proxyUrl);
+      if (external) ordered.push(external);
+    } else if (/^https?:\/\//i.test(s)) {
+      ordered.push(s);
+      if (proxyUrl) ordered.push(proxyUrl);
+    } else if (external) {
+      ordered.push(external);
+      if (proxyUrl) ordered.push(proxyUrl);
+    }
+
+    const list: { url: string }[] = [];
+    const seen = new Set<string>();
+    for (const url of ordered) {
+      if (!url || seen.has(url) || FAILED_IMG_URLS.has(url)) continue;
+      seen.add(url);
+      list.push({ url });
     }
     return list;
   }, [src, originalSrc]);
@@ -1569,9 +1884,10 @@ function SmartNewsImage({
   const isImgReady = loadedUrl === current.url;
   const cleanSource = decodeHtmlEntities(source || '').trim();
   const isDwuCreated = Boolean(isOriginal || /^dwu24\b/i.test(cleanSource));
+  const safeAlt = alt || `${headline || category || 'News'} - ${cleanSource || 'DWU24'}`;
 
   return (
-    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md shrink-0`}>
+    <div className={`relative w-full ${heightClass} overflow-hidden rounded-md shrink-0 bg-slate-100 dark:bg-gray-800`}>
       {!isImgReady && (
         <div className="absolute inset-0">
           <Dwu24BrandedCard
@@ -1586,8 +1902,9 @@ function SmartNewsImage({
       )}
       <img
         src={current.url}
-        alt={alt}
-        loading="lazy"
+        alt={safeAlt}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={eager ? 'high' : undefined}
         decoding="async"
         referrerPolicy="no-referrer"
         onError={advance}
@@ -1599,7 +1916,7 @@ function SmartNewsImage({
             setLoadedUrl(current.url);
           }
         }}
-        className={`${imgClassName} relative z-10 transition-opacity duration-200 ${isImgReady ? 'opacity-100' : 'opacity-0'}`}
+        className={`${imgClassName} object-cover object-center relative z-10 transition-opacity duration-200 ${isImgReady ? 'opacity-100' : 'opacity-0'}`}
       />
       {isImgReady && (
         isDwuCreated ? (
@@ -1889,9 +2206,11 @@ interface TickerHeadlineEntry {
 const BreakingNewsTicker = React.memo(({
   items,
   onSelect,
+  breakingLabel = 'BREAKING',
 }: {
   items: TickerHeadlineEntry[];
   onSelect: (item: any) => void;
+  breakingLabel?: string;
 }) => {
   if (items.length === 0) return null;
 
@@ -1904,7 +2223,7 @@ const BreakingNewsTicker = React.memo(({
           onClick={() => onSelect(entry.item)}
           className="text-xs font-bold text-white hover:text-amber-300 hover:underline cursor-pointer whitespace-nowrap shrink-0"
         >
-          BREAKING: {entry.shortTitle} •
+          {breakingLabel}: {entry.shortTitle} •
         </button>
       ))}
     </div>
@@ -1928,7 +2247,7 @@ const BreakingNewsTicker = React.memo(({
         }
       `}</style>
       <div className="bg-red-600 text-white px-2.5 py-0.5 rounded text-[11px] uppercase tracking-widest mr-3 shrink-0 flex items-center gap-1 font-black">
-        🔴 BREAKING
+        🔴 {breakingLabel}
       </div>
       <div className="ticker-wrapper overflow-hidden flex-1 min-w-0">
         <div className="flex whitespace-nowrap animate-ticker items-center">
@@ -1937,6 +2256,199 @@ const BreakingNewsTicker = React.memo(({
         </div>
       </div>
     </div>
+  );
+});
+
+const CategoryTabsBar = React.memo(({
+  currentCategory,
+  currentLang,
+  isDarkMode,
+  hasTodayJobNews,
+  newBadge,
+  getCategoryLabel,
+  onSelectCategory,
+  showDesktopArrows = true,
+  className = '',
+}: {
+  currentCategory: string;
+  currentLang: string;
+  isDarkMode: boolean;
+  hasTodayJobNews: boolean;
+  newBadge: string;
+  getCategoryLabel: (catId: string) => string;
+  onSelectCategory: (catId: string) => void;
+  showDesktopArrows?: boolean;
+  className?: string;
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [scrollState, setScrollState] = useState<{ canLeft: boolean; canRight: boolean }>({ canLeft: false, canRight: false });
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const canLeft = el.scrollLeft > 4;
+    const canRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+    setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }));
+  }, []);
+
+  const scrollByDirection = useCallback((direction: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateScrollState();
+    const onResize = () => updateScrollState();
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+        const atStart = el.scrollLeft <= 1 && e.deltaY < 0;
+        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+        if (!atStart && !atEnd) {
+          e.preventDefault();
+          el.scrollLeft += e.deltaY;
+          updateScrollState();
+        }
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', onResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updateScrollState());
+      ro.observe(el);
+    }
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [updateScrollState, currentLang]);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    const activeEl = tabRefs.current[currentCategory];
+    if (!container || !activeEl) return;
+    const raf = window.requestAnimationFrame(() => {
+      const cRect = container.getBoundingClientRect();
+      const aRect = activeEl.getBoundingClientRect();
+      if (aRect.left < cRect.left + 8 || aRect.right > cRect.right - 8) {
+        const offsetInScroll = (aRect.left - cRect.left) + container.scrollLeft;
+        const targetLeft = Math.max(0, offsetInScroll - (container.clientWidth - activeEl.offsetWidth) / 2);
+        container.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      }
+      updateScrollState();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [currentCategory, currentLang, updateScrollState]);
+
+  return (
+    <nav
+      aria-label={currentLang === 'mr' ? 'बातम्यांचे विभाग' : currentLang === 'hi' ? 'समाचार श्रेणियाँ' : 'News categories'}
+      className={`relative flex items-center gap-1.5 py-0.5 ${className}`}
+    >
+      {showDesktopArrows && (scrollState.canLeft || scrollState.canRight) && (
+        <button
+          type="button"
+          onClick={() => scrollByDirection(-1)}
+          disabled={!scrollState.canLeft}
+          aria-label={currentLang === 'mr' ? 'विभाग डावीकडे सरकवा' : currentLang === 'hi' ? 'श्रेणियाँ बाएँ स्क्रॉल करें' : 'Scroll categories left'}
+          className={`hidden md:inline-flex items-center justify-center shrink-0 w-7 h-7 rounded-lg border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:focus-visible:outline-amber-400 ${
+            scrollState.canLeft
+              ? isDarkMode
+                ? 'bg-gray-800 border-gray-700 text-gray-200 hover:bg-gray-700 cursor-pointer shadow-xs'
+                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 cursor-pointer shadow-xs'
+              : isDarkMode
+                ? 'bg-gray-800/40 border-gray-800 text-gray-600 cursor-default opacity-45'
+                : 'bg-white/50 border-gray-200 text-gray-400 cursor-default opacity-45'
+          }`}
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+      )}
+
+      <div className="relative flex-1 min-w-0">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 left-0 w-6 sm:w-8 z-10 transition-opacity duration-200 ${
+            scrollState.canLeft ? 'opacity-100' : 'opacity-0'
+          } ${isDarkMode ? 'bg-gradient-to-r from-gray-900 via-gray-900/80 to-transparent' : 'bg-gradient-to-r from-gray-100 via-gray-100/80 to-transparent'}`}
+        />
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollState}
+          className="flex items-center space-x-2 overflow-x-auto scroll-smooth touch-pan-x scrollbar-none py-0.5 pr-2"
+        >
+          {CATEGORIES.map(cat => {
+            const isActive = currentCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                ref={(el) => { tabRefs.current[cat.id] = el; }}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onSelectCategory(cat.id)}
+                onFocus={(e) => {
+                  const container = scrollRef.current;
+                  if (!container) return;
+                  const cRect = container.getBoundingClientRect();
+                  const bRect = e.currentTarget.getBoundingClientRect();
+                  if (bRect.left < cRect.left + 4 || bRect.right > cRect.right - 4) {
+                    const offset = (bRect.left - cRect.left) + container.scrollLeft;
+                    container.scrollTo({ left: Math.max(0, offset - (container.clientWidth - e.currentTarget.offsetWidth) / 2), behavior: 'smooth' });
+                  }
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 min-h-[40px] md:min-h-[34px] flex items-center space-x-1.5 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:focus-visible:outline-amber-400 ${
+                  isActive
+                    ? `${cat.color} text-white shadow-sm ring-2 ${isDarkMode ? 'ring-white/80' : 'ring-gray-900/25'}`
+                    : isDarkMode ? 'bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                <span>{cat.icon}</span>
+                <span>{getCategoryLabel(cat.id)}</span>
+                {cat.id === 'Jobs' && hasTodayJobNews && (
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase leading-none">
+                    {newBadge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 right-0 w-7 sm:w-9 z-10 transition-opacity duration-200 ${
+            scrollState.canRight ? 'opacity-100' : 'opacity-0'
+          } ${isDarkMode ? 'bg-gradient-to-l from-gray-900 via-gray-900/85 to-transparent' : 'bg-gradient-to-l from-gray-100 via-gray-100/85 to-transparent'}`}
+        />
+      </div>
+
+      {showDesktopArrows && (scrollState.canLeft || scrollState.canRight) && (
+        <button
+          type="button"
+          onClick={() => scrollByDirection(1)}
+          disabled={!scrollState.canRight}
+          aria-label={currentLang === 'mr' ? 'विभाग उजवीकडे सरकवा' : currentLang === 'hi' ? 'श्रेणियाँ दाएँ स्क्रॉल करें' : 'Scroll categories right'}
+          className={`hidden md:inline-flex items-center justify-center shrink-0 w-7 h-7 rounded-lg border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:focus-visible:outline-amber-400 ${
+            scrollState.canRight
+              ? isDarkMode
+                ? 'bg-gray-800 border-gray-700 text-gray-200 hover:bg-gray-700 cursor-pointer shadow-xs'
+                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 cursor-pointer shadow-xs'
+              : isDarkMode
+                ? 'bg-gray-800/40 border-gray-800 text-gray-600 cursor-default opacity-45'
+                : 'bg-white/50 border-gray-200 text-gray-400 cursor-default opacity-45'
+          }`}
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      )}
+    </nav>
   );
 });
 
@@ -2109,12 +2621,21 @@ function AppCore() {
   }, []);
 
   const [currentLang, setCurrentLang] = useState(() => {
-    const saved = localStorage.getItem('dwu24_lang');
-    return saved && ['en', 'mr', 'hi', 'es', 'fr'].includes(saved) ? saved : 'en';
+    try {
+      const saved = localStorage.getItem('dwu24_lang');
+      return saved && LANGUAGES.some(l => l.code === saved) ? saved : 'en';
+    } catch {
+      return 'en';
+    }
   });
 
   useEffect(() => {
-    localStorage.setItem('dwu24_lang', currentLang);
+    try {
+      localStorage.setItem('dwu24_lang', currentLang);
+    } catch {}
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = LANGUAGES.some(l => l.code === currentLang) ? currentLang : 'en';
+    }
   }, [currentLang]);
 
   const formatTimeAgo = (pubDateMs: number) => {
@@ -2537,10 +3058,23 @@ function AppCore() {
     const verifiedPts = hasRealLink ? 20 : 10;
     const score = Math.min(98, sourcesPts + freshnessPts + officialPts + verifiedPts);
 
-    const parts: string[] = [`${count} ${count === 1 ? 'Source' : 'Sources'}`];
-    if (officialLabel) parts.push(officialLabel);
-    if (freshnessPts >= 15) parts.push('Fresh');
-    if (parts.length === 1) parts.push(hasRealLink ? 'Verified' : 'Unlinked');
+    const srcWord = currentLang === 'mr' || currentLang === 'hi' ? 'स्रोत' : (count === 1 ? 'Source' : 'Sources');
+    const parts: string[] = [`${count} ${srcWord}`];
+    if (officialLabel) {
+      parts.push(
+        officialLabel === 'Official'
+          ? (currentLang === 'mr' ? 'अधिकृत' : currentLang === 'hi' ? 'आधिकारिक' : 'Official')
+          : (currentLang === 'mr' ? 'विश्वसनीय माध्यम' : currentLang === 'hi' ? 'विश्वसनीय मीडिया' : 'Trusted Media')
+      );
+    }
+    if (freshnessPts >= 15) parts.push(currentLang === 'mr' ? 'ताजी बातमी' : currentLang === 'hi' ? 'ताज़ा' : 'Fresh');
+    if (parts.length === 1) {
+      parts.push(
+        hasRealLink
+          ? (currentLang === 'mr' ? 'सत्यापित' : currentLang === 'hi' ? 'सत्यापित' : 'Verified')
+          : (currentLang === 'mr' ? 'लिंक नाही' : currentLang === 'hi' ? 'बिना लिंक' : 'Unlinked')
+      );
+    }
     const breakdown = `${parts.join(' + ')} = ${score}`;
 
     const badgeClass = score >= 90
@@ -2550,10 +3084,10 @@ function AppCore() {
         : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200';
 
     const trustLabel = (count >= 3 || score >= 90)
-      ? '✅ High Trust'
+      ? (currentLang === 'mr' ? '✅ उच्च विश्वासार्हता' : currentLang === 'hi' ? '✅ उच्च भरोसा' : '✅ High Trust')
       : count === 1
-        ? 'Single Source'
-        : '⚠️ Check Source';
+        ? (currentLang === 'mr' ? 'एकच स्रोत' : currentLang === 'hi' ? 'एकल स्रोत' : 'Single Source')
+        : (currentLang === 'mr' ? '⚠️ स्रोत तपासा' : currentLang === 'hi' ? '⚠️ स्रोत जांचें' : '⚠️ Check Source');
     return { score, breakdown, badgeClass, trustLabel, confirmedSources };
   };
 
@@ -2576,17 +3110,17 @@ function AppCore() {
     };
     const falseRx = /\b(fact[- ]?check[:\s-]*(?:false|fake|hoax|baseless|misleading)|pib fact check.*?(?:fake|false|misleading|baseless)|claim is false|claims? (?:are|is) false|fake news alert|debunked|fabricated claim|hoax|doctored|morphed|digitally altered|falsely claimed|false claim)\b/i;
     if (falseRx.test(combined)) {
-      return { status: 'False', label: '❌ False', evidence: findSent(falseRx), checked: true };
+      return { status: 'False', label: currentLang === 'mr' ? '❌ खोटे' : currentLang === 'hi' ? '❌ गलत' : '❌ False', evidence: findSent(falseRx), checked: true };
     }
     const halfRx = /\b(half[- ]?true|partly true|partially true|misleading claim|out of context|lacks context|missing context|needs context|exaggerated claim)\b/i;
     if (halfRx.test(combined)) {
-      return { status: 'Half True', label: '⚠️ Half True', evidence: findSent(halfRx), checked: true };
+      return { status: 'Half True', label: currentLang === 'mr' ? '⚠️ अर्धसत्य' : currentLang === 'hi' ? '⚠️ आधा सच' : '⚠️ Half True', evidence: findSent(halfRx), checked: true };
     }
     const trueRx = /\b(fact[- ]?check[:\s-]*true|claim is true|confirmed true|verified true|pib fact check.*?true|officially confirmed|official confirmation|govt confirms|government confirms|supreme court rules|ministry confirms|uscis confirms)\b/i;
     if (trueRx.test(combined)) {
-      return { status: 'True', label: '✅ True', evidence: findSent(trueRx), checked: true };
+      return { status: 'True', label: currentLang === 'mr' ? '✅ सत्य' : currentLang === 'hi' ? '✅ सच' : '✅ True', evidence: findSent(trueRx), checked: true };
     }
-    return { status: 'Not Checked Yet', label: 'Not Checked Yet', evidence: '', checked: false };
+    return { status: 'Not Checked Yet', label: currentLang === 'mr' ? 'अद्याप तपासलेले नाही' : currentLang === 'hi' ? 'अभी जाँचा नहीं गया' : 'Not Checked Yet', evidence: '', checked: false };
   };
 
   const getHonestVerificationBadge = (
@@ -2611,24 +3145,35 @@ function AppCore() {
     }
     return {
       verified: false,
-      label: confirmedCount >= 2 ? 'Aggregated • Not Fact-Checked Yet' : 'Single Source • Not Fact-Checked Yet',
+      label: confirmedCount >= 2
+        ? (currentLang === 'mr' ? 'संकलित • अद्याप तपासणी नाही' : currentLang === 'hi' ? 'संकलित • अभी जाँच नहीं' : 'Aggregated • Not Fact-Checked Yet')
+        : (currentLang === 'mr' ? 'एकच स्रोत • अद्याप तपासणी नाही' : currentLang === 'hi' ? 'एकल स्रोत • अभी जाँच नहीं' : 'Single Source • Not Fact-Checked Yet'),
       badgeClass: 'bg-slate-600 text-white',
     };
   };
 
   const getLiveBadgeInfo = (pubDate?: number | string) => {
-    if (!pubDate) return { label: 'LIVE', isLive: false, isFresh: false, badgeClass: 'text-gray-500' };
+    const liveWord = currentLang === 'mr' ? 'थेट' : currentLang === 'hi' ? 'लाइव' : 'LIVE';
+    if (!pubDate) return { label: liveWord, isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
     const ts = typeof pubDate === 'number' ? pubDate : new Date(pubDate).getTime();
-    if (isNaN(ts)) return { label: 'LIVE', isLive: false, isFresh: false, badgeClass: 'text-gray-500' };
+    if (isNaN(ts)) return { label: liveWord, isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
     const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
     if (diffMin < 30) {
-      return { label: '🔴 LIVE', isLive: true, isFresh: true, badgeClass: 'bg-red-600 text-white animate-pulse' };
+      return { label: `🔴 ${liveWord}`, isLive: true, isFresh: true, badgeClass: 'bg-red-600 text-white animate-pulse' };
     }
     if (diffMin < 24 * 60) {
+      if (currentLang === 'mr') {
+        const tLabel = diffMin < 60 ? `${diffMin} मि. पूर्वी` : `${Math.floor(diffMin / 60)} ता. पूर्वी`;
+        return { label: `🟢 अपडेट • ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
+      }
+      if (currentLang === 'hi') {
+        const tLabel = diffMin < 60 ? `${diffMin} मि. पहले` : `${Math.floor(diffMin / 60)} घं. पहले`;
+        return { label: `🟢 अपडेट • ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
+      }
       const timeLabel = diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ago`;
       return { label: `🟢 Updated ${timeLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
     }
-    return { label: formatTimeAgo(ts), isLive: false, isFresh: false, badgeClass: 'text-gray-500' };
+    return { label: formatTimeAgo(ts), isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
   };
 
   const slugifyTopic = (label: string): string => {
@@ -2719,8 +3264,10 @@ function AppCore() {
     if (!refTs || isNaN(refTs)) return null;
     const ageMs = Date.now() - refTs;
     if (ageMs < 0 || ageMs > 60 * 60 * 1000) return null;
-    const mins = Math.max(0, Math.floor(ageMs / 60000));
-    return mins === 0 ? '⚡ DWU24 FIRST - 1 min ago' : `⚡ DWU24 FIRST - ${mins} min ago`;
+    const mins = Math.max(1, Math.floor(ageMs / 60000));
+    if (currentLang === 'mr') return `⚡ DWU24 प्रथम - ${mins} मिनिटांपूर्वी`;
+    if (currentLang === 'hi') return `⚡ DWU24 सबसे पहले - ${mins} मिनट पहले`;
+    return mins === 1 ? '⚡ DWU24 FIRST - 1 min ago' : `⚡ DWU24 FIRST - ${mins} min ago`;
   };
 
   const buildArticlePermalink = (item: any): string => {
@@ -3291,12 +3838,41 @@ function AppCore() {
     return entry.aliases.some(alias => new RegExp(`\\b${alias}\\b`, 'i').test(hay));
   };
 
+  const getRashiLabel = (rashiName: string) => {
+    if (currentLang === 'mr') {
+      const mrRashi: Record<string, string> = { Mesha: 'मेष', Vrishabha: 'वृषभ', Mithuna: 'मिथुन', Karka: 'कर्क', Simha: 'सिंह', Kanya: 'कन्या', Tula: 'तूळ', Vrischika: 'वृश्चिक', Dhanu: 'धनु', Makara: 'मकर', Kumbha: 'कुंभ', Meena: 'मीन' };
+      return mrRashi[rashiName] || rashiName;
+    }
+    if (currentLang === 'hi') {
+      const hiRashi: Record<string, string> = { Mesha: 'मेष', Vrishabha: 'वृषभ', Mithuna: 'मिथुन', Karka: 'कर्क', Simha: 'सिंह', Kanya: 'कन्या', Tula: 'तुला', Vrischika: 'वृश्चिक', Dhanu: 'धनु', Makara: 'मकर', Kumbha: 'कुंभ', Meena: 'मीन' };
+      return hiRashi[rashiName] || rashiName;
+    }
+    return rashiName;
+  };
+
+  const getCategoryBanner = (catId: string) => {
+    const cat = CATEGORIES.find(c => c.id === catId);
+    if (!cat) return catId;
+    if (currentLang === 'mr') {
+      const mrBanner: Record<string, string> = { All: 'जागतिक ठळक बातम्या', World: 'जग आणि आंतरराष्ट्रीय घडामोडी', India: 'भारत राष्ट्रीय बातम्या', Tech: 'तंत्रज्ञान, AI आणि गॅझेट्स', Science: 'विज्ञान, अवकाश आणि संशोधन', Sports: 'क्रीडा, फुटबॉल आणि ऑलिम्पिक', Cricket: 'क्रिकेट, IPL, ICC आणि टीम इंडिया', Economy: 'अर्थव्यवस्था, व्यवसाय आणि बाजारपेठ', Politics: 'राजकारण आणि निवडणुका', Entertainment: 'मनोरंजन आणि चित्रपट', Local: 'स्थानिक ताज्या बातम्या', Weather: 'हवामान आणि पाऊस अंदाज', GoodNews: 'सकारात्मक आणि प्रेरणादायी बातम्या', Education: 'शिक्षण, परीक्षा आणि सामान्य ज्ञान', Jobs: 'नोकरी, भरती आणि करिअर संधी', Farmer: 'शेतकरी, शेती, पीक आणि बाजारभाव', Auto: 'ऑटो, कार, बाईक आणि EV', Crime: 'पोलिस, सुरक्षा आणि सतर्कता', Astrology: 'राशीभविष्य आणि पंचांग' };
+      return mrBanner[catId] || cat.banner;
+    }
+    if (currentLang === 'hi') {
+      const hiBanner: Record<string, string> = { All: 'प्रमुख वैश्विक सुर्खियाँ', World: 'विश्व और अंतरराष्ट्रीय मामले', India: 'भारत राष्ट्रीय समाचार', Tech: 'टेक, AI और गैजेट्स', Science: 'विज्ञान, अंतरिक्ष और खोज', Sports: 'खेल, फुटबॉल और ओलंपिक', Cricket: 'क्रिकेट, IPL, ICC और टीम इंडिया', Economy: 'अर्थव्यवस्था, व्यापार और बाज़ार', Politics: 'राजनीति और चुनाव', Entertainment: 'मनोरंजन और सिनेमा', Local: 'स्थानीय ताज़ा खबरें', Weather: 'मौसम और जलवायु अपडेट', GoodNews: 'सकारात्मक और प्रेरक खबरें', Education: 'शिक्षा, परीक्षा और सामान्य ज्ञान', Jobs: 'नौकरी, भर्ती और करियर अपडेट', Farmer: 'किसान, खेती, फसल और मंडी भाव', Auto: 'ऑटो, कार, बाइक और EV अपडेट', Crime: 'सार्वजनिक सुरक्षा, पुलिस और अलर्ट', Astrology: 'राशिफल और ज्योतिष अपडेट' };
+      return hiBanner[catId] || cat.banner;
+    }
+    return cat.banner;
+  };
+
   const getCategoryLabel = (catId: string) => {
     const cat = CATEGORIES.find(c => c.id === catId);
     if (!cat) return catId;
-    if (currentLang === 'mr') return cat.labelMr;
+    if (currentLang === 'mr') {
+      const mrMap: Record<string, string> = { All: 'सर्व', World: 'जग', India: 'भारत', Tech: 'तंत्रज्ञान', Science: 'विज्ञान', Sports: 'खेळ', Cricket: 'क्रिकेट', Economy: 'अर्थव्यवस्था', Politics: 'राजकारण', Entertainment: 'मनोरंजन', Local: 'स्थानिक', Weather: 'हवामान', GoodNews: 'सकारात्मक बातम्या', Education: 'शिक्षण + GK', Jobs: 'नोकरी + करिअर', Farmer: 'शेतकरी + शेती', Auto: 'ऑटो + बाईक', Crime: 'गुन्हे + अलर्ट', Astrology: 'राशीभविष्य' };
+      return mrMap[catId] || cat.labelMr;
+    }
     if (currentLang === 'hi') {
-      const hiMap: any = { All: 'सभी (All)', World: 'विश्व (World)', India: 'भारत (India)', Tech: 'टेक (Tech)', Science: 'विज्ञान (Science)', Sports: 'खेल (Sports)', Cricket: 'क्रिकेट (Cricket)', Economy: 'अर्थव्यवस्था (Economy)', Politics: 'राजनीति (Politics)', Entertainment: 'मनोरंजन (Entertainment)', Local: 'स्थानीय (Local)', Weather: 'मौसम (Weather)', GoodNews: 'सकारात्मक (Good News)', Education: 'शिक्षा + GK (Education + GK)', Jobs: 'नौकरी + करियर (Jobs + Career)', Farmer: 'किसान + खेती (Farmer + Sheti)', Auto: 'ऑटो + बाइक (Auto + Bike)', Crime: 'अपराध + अलर्ट (Crime + Alert)', Astrology: 'राशिफल (Astrology)' };
+      const hiMap: Record<string, string> = { All: 'सभी', World: 'विश्व', India: 'भारत', Tech: 'टेक', Science: 'विज्ञान', Sports: 'खेल', Cricket: 'क्रिकेट', Economy: 'अर्थव्यवस्था', Politics: 'राजनीति', Entertainment: 'मनोरंजन', Local: 'स्थानीय', Weather: 'मौसम', GoodNews: 'सकारात्मक खबरें', Education: 'शिक्षा + GK', Jobs: 'नौकरी + करियर', Farmer: 'किसान + खेती', Auto: 'ऑटो + बाइक', Crime: 'अपराध + अलर्ट', Astrology: 'राशिफल' };
       return hiMap[catId] || cat.labelEn;
     }
     if (currentLang === 'es') {
@@ -3407,6 +3983,145 @@ function AppCore() {
   const newsListRef = useRef<any[]>(newsList);
   newsListRef.current = newsList;
   const [activeTab, setActiveTab] = useState<'news' | 'timeline' | 'poll' | 'quiz'>('news');
+  const [timelineFilter, setTimelineFilter] = useState<'all' | 'breaking' | 'india' | 'world'>('all');
+  const [quizCategoryFilter, setQuizCategoryFilter] = useState<'All' | GkQuizCategory>('All');
+  const [quizSetOffset, setQuizSetOffset] = useState<number>(0);
+  const [quizIndex, setQuizIndex] = useState<number>(0);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizCompleted, setQuizCompleted] = useState<boolean>(false);
+  const [gkProgress, setGkProgress] = useState<{
+    bestScore: number;
+    dailyScores: Record<string, { score: number; total: number }>;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem('dwu24_gk_progress');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            bestScore: Number(parsed.bestScore || 0),
+            dailyScores: parsed.dailyScores && typeof parsed.dailyScores === 'object' ? parsed.dailyScores : {},
+          };
+        }
+      }
+    } catch {}
+    return { bestScore: 0, dailyScores: {} };
+  });
+  const [pollData, setPollData] = useState<{
+    pollId: string;
+    date?: string;
+    question: Record<string, string> | string;
+    options: Array<{ id: string; label: Record<string, string> | string; votes: number; percentage: number }>;
+    totalVotes: number;
+    alreadyVoted?: boolean;
+    storageMode?: string;
+  } | null>(null);
+  const [pollLoading, setPollLoading] = useState(false);
+  const [pollVoting, setPollVoting] = useState(false);
+  const [pollStatus, setPollStatus] = useState<'idle' | 'ready' | 'unavailable' | 'error'>('idle');
+  const [pollNotice, setPollNotice] = useState('');
+  const [votedPollChoices, setVotedPollChoices] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('dwu24_poll_votes');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const fetchTodayPoll = useCallback(async () => {
+    setPollLoading(true);
+    setPollNotice('');
+    try {
+      const res = await fetch('/api/poll/today', { cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (!res.ok) {
+        setPollData(null);
+        setPollStatus('unavailable');
+        return;
+      }
+      const data = await safeParseJson(res);
+      if (!data?.success || !data?.pollId || !Array.isArray(data?.options)) {
+        setPollData(null);
+        setPollStatus('unavailable');
+        return;
+      }
+      setPollData({
+        pollId: String(data.pollId),
+        date: data.date,
+        question: data.question,
+        options: data.options,
+        totalVotes: Number(data.totalVotes || 0),
+        alreadyVoted: Boolean(data.alreadyVoted),
+        storageMode: data.storageMode,
+      });
+      setPollStatus('ready');
+    } catch {
+      setPollData(null);
+      setPollStatus('unavailable');
+    } finally {
+      setPollLoading(false);
+    }
+  }, []);
+
+  const handleVotePoll = async (optionId: string) => {
+    if (!pollData?.pollId || pollVoting) return;
+    setPollVoting(true);
+    setPollNotice('');
+    try {
+      const res = await fetch('/api/poll/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ pollId: pollData.pollId, optionId }),
+      });
+      if (res.status === 404 || res.status === 405) {
+        setPollData(null);
+        setPollStatus('unavailable');
+        return;
+      }
+      const data = await safeParseJson(res);
+      if (!res.ok || !data?.success || !data?.pollId) {
+        setPollNotice(
+          currentLang === 'mr'
+            ? 'मत नोंदवता आले नाही. कृपया पुन्हा प्रयत्न करा.'
+            : currentLang === 'hi'
+              ? 'वोट दर्ज नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not record vote. Please try again.'
+        );
+        return;
+      }
+      const chosenId = String(data.votedOptionId || votedPollChoices[data.pollId] || optionId);
+      setPollData({
+        pollId: String(data.pollId),
+        date: data.date,
+        question: data.question,
+        options: Array.isArray(data.options) ? data.options : pollData.options,
+        totalVotes: Number(data.totalVotes || 0),
+        alreadyVoted: true,
+        storageMode: data.storageMode,
+      });
+      setVotedPollChoices(prev => {
+        const nextEntries = Object.entries({ ...prev, [data.pollId]: chosenId }).slice(-20);
+        const next = Object.fromEntries(nextEntries) as Record<string, string>;
+        try { localStorage.setItem('dwu24_poll_votes', JSON.stringify(next)); } catch {}
+        return next;
+      });
+      if (data.alreadyVoted) {
+        setPollNotice(
+          currentLang === 'mr'
+            ? 'तुम्ही या सर्वेक्षणात आधीच मतदान केले आहे.'
+            : currentLang === 'hi'
+              ? 'आप इस जनमत संग्रह में पहले ही वोट कर चुके हैं।'
+              : 'You have already voted in today’s poll.'
+        );
+      }
+    } catch {
+      setPollStatus('unavailable');
+    } finally {
+      setPollVoting(false);
+    }
+  };
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null);
   const [isFetchingRss, setIsFetchingRss] = useState(false);
   const isFetchingRssRef = useRef(false);
@@ -3439,6 +4154,26 @@ function AppCore() {
     } catch {}
     return true;
   });
+  const [initialLoadDone, setInitialLoadDone] = useState<boolean>(() => newsList.length > 0);
+  const [retryCooldown, setRetryCooldown] = useState(false);
+  const retryCooldownTimerRef = useRef<number | null>(null);
+  const triggerSafeRetry = useCallback(() => {
+    if (retryCooldown || isFetchingRss) return;
+    setRetryCooldown(true);
+    fetchLiveNews(true);
+    if (retryCooldownTimerRef.current) window.clearTimeout(retryCooldownTimerRef.current);
+    retryCooldownTimerRef.current = window.setTimeout(() => {
+      setRetryCooldown(false);
+      retryCooldownTimerRef.current = null;
+    }, 6000);
+  }, [retryCooldown, isFetchingRss]);
+  useEffect(() => {
+    return () => {
+      if (retryCooldownTimerRef.current) window.clearTimeout(retryCooldownTimerRef.current);
+    };
+  }, []);
+  const isInitialLoading = !initialLoadDone && newsList.length === 0 && !rssFetchFailed;
+  const isLoadErrorEmpty = initialLoadDone && rssFetchFailed && newsList.length === 0;
   const [healthInfo, setHealthInfo] = useState<any>(null);
 
   // BUG WATCHMAN STATES (100% Real Telemetry - Saved in localStorage dwu24_bug_history, last 20)
@@ -3550,7 +4285,16 @@ function AppCore() {
     const nowStr = formatLatnTime(undefined, { hour: '2-digit', minute: '2-digit' });
     apiFailStreakRef.current = 0;
     try {
-      await fetch('/api/admin/bugs/fix', { method: 'POST' });
+      const fixRes = await fetch('/api/admin/bugs/fix', {
+        method: 'POST',
+        headers: getAdminAuthHeaders({ Accept: 'application/json' })
+      });
+      if (fixRes.status === 401 || fixRes.status === 503) {
+        setAdminSessionToken('');
+        setIsAdminAuthenticated(false);
+        setToastMessage('🔒 Admin session expired. Please log in again.');
+        return;
+      }
     } catch {}
     setBugHistory(prev => {
       const updated = prev.map(b =>
@@ -3638,9 +4382,16 @@ function AppCore() {
       try {
         const afRes = await fetch('/api/admin/auto-fix', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ manualKeys })
+          headers: getAdminAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+          body: JSON.stringify({})
         });
+        if (afRes.status === 401 || afRes.status === 503) {
+          setAdminSessionToken('');
+          setIsAdminAuthenticated(false);
+          setAutoFixScanning(false);
+          setToastMessage('🔒 Admin session expired. Please log in again.');
+          return;
+        }
         backendData = await safeParseJson(afRes);
         if (backendData) {
           if (Array.isArray(backendData?.fixedItems)) {
@@ -3829,18 +4580,20 @@ function AppCore() {
       let noiseRemoved = 0;
       let realBugsResolved = 0;
 
-      // Also check any active Voyage key invalid in realStats that wasn't already flagged
-      if (
-        (realStats.Voyage?.status?.includes('KEY INVALID') || realStats.Voyage?.status?.includes('Key Invalid')) &&
-        !needsKeyList.some(n => n.provider === 'Voyage')
-      ) {
-        needsKeyList.push({
-          provider: 'Voyage',
-          bug: 'Voyage Key Invalid - Check Secrets',
-          reason: 'Voyage API key returned 401 Unauthorized',
-          action: 'Update Voyage Key in Admin > Manual Keys'
-        });
-      }
+      // Flag any remaining invalid/unconfigured server providers reported in realStats
+      Object.entries(realStats).forEach(([provName, stVal]: [string, any]) => {
+        if (
+          (stVal?.status?.includes('KEY INVALID') || stVal?.status?.includes('Key Invalid')) &&
+          !needsKeyList.some(n => n.provider === provName)
+        ) {
+          needsKeyList.push({
+            provider: provName,
+            bug: `${provName} Key Invalid - Check Server Secrets`,
+            reason: `${provName} API key returned unauthorized`,
+            action: 'Configure AI keys in server secrets.'
+          });
+        }
+      });
 
       const unfixedBugNames = new Set(unfixedList.map(u => u.bug.toLowerCase()));
       setBugHistory(prev => {
@@ -3943,6 +4696,11 @@ function AppCore() {
     if (typeof window === 'undefined') return '/';
     return window.location.pathname || '/';
   });
+  useEffect(() => {
+    if (routePath === '/' && activeTab === 'poll') {
+      fetchTodayPoll();
+    }
+  }, [routePath, activeTab, fetchTodayPoll]);
   const [dailyBriefData, setDailyBriefData] = useState<any | null>(null);
   const [topicsListData, setTopicsListData] = useState<any[]>([]);
   const [topicPageData, setTopicPageData] = useState<{ loading: boolean; data: any | null }>({ loading: false, data: null });
@@ -3983,6 +4741,14 @@ function AppCore() {
   });
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileGeoOpen, setMobileGeoOpen] = useState(false);
+  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const id = window.requestAnimationFrame(() => mobileSearchInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(id);
+  }, [mobileSearchOpen]);
   const [routeLoading] = useState<boolean>(false);
   const [expiredNewsId, setExpiredNewsId] = useState<string | null>(null);
   const [citeModalArticle, setCiteModalArticle] = useState<any | null>(null);
@@ -4044,8 +4810,8 @@ function AppCore() {
   const [detailChatLoading, setDetailChatLoading] = useState(false);
   const [articleParagraphs, setArticleParagraphs] = useState<string[]>([]);
 
-  // Quota-saving Translation Maps (Cards + Full Detail Articles, persisted locally to avoid re-translating)
-  const [translatedCards, setTranslatedCards] = useState<Record<string, { title: string; summary: string }>>(() => {
+  // Quota-saving Translation Maps (Normalized text hash cache, capped & pruned in localStorage; zero secrets stored)
+  const [translatedCards, setTranslatedCards] = useState<Record<string, { title: string; summary: string; ts?: number }>>(() => {
     try {
       const raw = localStorage.getItem('dwu24_translated_cards');
       if (raw) {
@@ -4057,9 +4823,13 @@ function AppCore() {
   });
   useEffect(() => {
     try {
-      const keys = Object.keys(translatedCards);
-      const trimmed = keys.length > 80
-        ? Object.fromEntries(keys.slice(-80).map(k => [k, translatedCards[k]]))
+      const entries = Object.entries(translatedCards);
+      const trimmed = entries.length > 120
+        ? Object.fromEntries(
+            entries
+              .sort((a, b) => Number(a[1]?.ts || 0) - Number(b[1]?.ts || 0))
+              .slice(-120)
+          )
         : translatedCards;
       localStorage.setItem('dwu24_translated_cards', JSON.stringify(trimmed));
     } catch {}
@@ -4074,11 +4844,39 @@ function AppCore() {
     impact: string;
     next: string;
     timeline: { date: string; event: string }[];
-  }>>({});
+    ts?: number;
+  }>>(() => {
+    try {
+      const raw = localStorage.getItem('dwu24_translated_details');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+  useEffect(() => {
+    try {
+      const entries = Object.entries(translatedDetails);
+      const trimmed = entries.length > 15
+        ? Object.fromEntries(
+            entries
+              .sort((a, b) => Number(a[1]?.ts || 0) - Number(b[1]?.ts || 0))
+              .slice(-15)
+          )
+        : translatedDetails;
+      localStorage.setItem('dwu24_translated_details', JSON.stringify(trimmed));
+    } catch {}
+  }, [translatedDetails]);
   const [detailTranslating, setDetailTranslating] = useState(false);
   const [detailTranslationUnavailable, setDetailTranslationUnavailable] = useState(false);
+  const [showOriginalDetail, setShowOriginalDetail] = useState(false);
   const inFlightBatchKeysRef = useRef<Set<string>>(new Set());
   const inFlightDetailKeysRef = useRef<Set<string>>(new Set());
+  const batchAbortRef = useRef<AbortController | null>(null);
+  const batchGenRef = useRef<number>(0);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const detailGenRef = useRef<number>(0);
 
   const [isExtremeMode, setIsExtremeMode] = useState(false);
 
@@ -4359,9 +5157,11 @@ function AppCore() {
   const [isAdminOpen, setIsAdminOpen] = useState(() => {
     return typeof window !== 'undefined' && window.location.search.includes('admin=dwu24');
   });
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => Boolean(getAdminSessionToken()));
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminLoginError, setAdminLoginError] = useState(false);
+  const [adminAuthErrorMsg, setAdminAuthErrorMsg] = useState('');
+  const [adminLoginBusy, setAdminLoginBusy] = useState(false);
   const [backgroundEngineStatus, setBackgroundEngineStatus] = useState('Background Engine: 🟢 RUNNING (Real RSS Auto-Fetch)');
   const loadSavedGeoLocation = () => {
     try {
@@ -4482,10 +5282,17 @@ function AppCore() {
   const fetchAdminMetrics = async () => {
     try {
       const [metricsRes, healthRes] = await Promise.allSettled([
-        fetch('/api/admin/metrics'),
+        fetch('/api/admin/metrics', { headers: getAdminAuthHeaders({ Accept: 'application/json' }) }),
         fetch('/api/health')
       ]);
       if (metricsRes.status === 'fulfilled') {
+        if (metricsRes.value.status === 401 || metricsRes.value.status === 503) {
+          setAdminSessionToken('');
+          setIsAdminAuthenticated(false);
+          setAdminLoginError(true);
+          setAdminAuthErrorMsg(metricsRes.value.status === 503 ? 'Admin authentication is not configured.' : 'Session expired or unauthorized. Please login again.');
+          return;
+        }
         const data = await safeParseJson(metricsRes.value);
         if (data) setAdminMetrics(data);
       }
@@ -4736,27 +5543,59 @@ function AppCore() {
   };
 
   const filterNewsByPlaceClient = (pool: any[], loc: { country?: string; state?: string; district?: string; taluka?: string; village?: string }) => {
-    const candidates = [loc.village, loc.taluka, loc.district, loc.state, loc.country].filter(Boolean) as string[];
-    const requested = candidates[0] || 'All World';
-    for (const term of candidates) {
-      if (!term || term === 'All World') continue;
-      const tLow = term.toLowerCase();
-      const hits = pool.filter(it => {
-        const hay = `${it?.title?.en || ''} ${it?.summary?.en || ''} ${it?.country || ''} ${it?.source || ''}`.toLowerCase();
-        return hay.includes(tLow);
-      });
+    const levelEntries: Array<{ level: 'village' | 'taluka' | 'district' | 'state' | 'country'; term: string }> = [
+      loc.village ? { level: 'village', term: loc.village } : null,
+      loc.taluka ? { level: 'taluka', term: loc.taluka } : null,
+      loc.district ? { level: 'district', term: loc.district } : null,
+      loc.state ? { level: 'state', term: loc.state } : null,
+      loc.country && loc.country !== 'All World' ? { level: 'country', term: loc.country } : null,
+    ].filter(Boolean) as Array<{ level: 'village' | 'taluka' | 'district' | 'state' | 'country'; term: string }>;
+
+    const requested = levelEntries[0];
+    const isSpecificPlace = Boolean(requested && requested.level !== 'country');
+    const allowedEntries = isSpecificPlace
+      ? levelEntries.filter(e => e.level !== 'country')
+      : levelEntries;
+
+    const matchesPlaceWordBoundary = (it: any, rawTerm: string) => {
+      const cleanTerm = String(rawTerm || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!cleanTerm) return false;
+      const hay = [
+        it?.title?.en,
+        it?.summary?.en,
+        it?.country,
+        it?.state,
+        it?.district,
+        it?.taluka,
+        it?.village,
+        it?.city,
+        it?.location,
+        it?.source,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      return new RegExp(`(?:^|[^a-z0-9\\u0900-\\u097F])${escaped}(?:$|[^a-z0-9\\u0900-\\u097F])`, 'i').test(hay);
+    };
+
+    for (const entry of allowedEntries) {
+      const hits = pool.filter(it => matchesPlaceWordBoundary(it, entry.term));
       if (hits.length > 0) {
         return {
           items: hits,
-          matchedPlace: term,
-          fallbackNote: term.toLowerCase() !== requested.toLowerCase() ? `No News for ${requested} Yet - Showing ${term} News` : ''
+          matchedPlace: entry.term,
+          fallbackNote: requested && entry.term.toLowerCase() !== requested.term.toLowerCase()
+            ? `No news for ${requested.term} right now. Showing ${entry.level} (${entry.term}) news.`
+            : ''
         };
       }
     }
     return {
-      items: pool.slice(0, 25),
-      matchedPlace: 'All World',
-      fallbackNote: requested && requested !== 'All World' ? `No News for ${requested} Yet - Showing World News` : ''
+      items: [],
+      matchedPlace: requested?.term || '',
+      fallbackNote: 'No news for this place right now. Not in Source.'
     };
   };
 
@@ -5032,7 +5871,7 @@ function AppCore() {
     } catch {} finally {
       setLoadingGeoNews(false);
     }
-    const fb = filterNewsByPlaceClient(newsList, { country: cleanPlace });
+    const fb = filterNewsByPlaceClient(newsList, { village: cleanPlace });
     setLocalNewsList(fb.items);
     setGeoFilteredNews(fb.items);
     setGeoMatchedPlace(fb.matchedPlace);
@@ -5170,11 +6009,61 @@ function AppCore() {
     setLastGlobeClickTime(now);
   };
 
+  const handleAdminUnauthorized = (msg = 'Session expired or unauthorized. Please login again.') => {
+    setAdminSessionToken('');
+    setIsAdminAuthenticated(false);
+    setAdminAuthErrorMsg(msg);
+    setAdminLoginError(true);
+    setAdminPasswordError(true);
+  };
+
+  const authenticateAdminWithServer = async (password: string): Promise<boolean> => {
+    const trimmed = String(password || '');
+    if (!trimmed) {
+      setAdminAuthErrorMsg('Please enter admin password.');
+      return false;
+    }
+    setAdminLoginBusy(true);
+    setAdminAuthErrorMsg('');
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ password: trimmed }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setAdminAuthErrorMsg('Admin backend unavailable on this deployment.');
+        return false;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && typeof data?.token === 'string' && data.token) {
+        setAdminSessionToken(data.token);
+        setIsAdminAuthenticated(true);
+        setAdminPasswordError(false);
+        setAdminLoginError(false);
+        setAdminAuthErrorMsg('');
+        return true;
+      }
+      if (res.status === 404) {
+        setAdminAuthErrorMsg('Admin backend unavailable on this deployment.');
+      } else {
+        setAdminAuthErrorMsg(String(data?.error || 'Invalid admin credentials.'));
+      }
+      return false;
+    } catch {
+      setAdminAuthErrorMsg('Admin backend unavailable on this deployment.');
+      return false;
+    } finally {
+      setAdminLoginBusy(false);
+    }
+  };
+
   const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await verifyAdminPasscode(adminLoginPassword);
+    if (adminLoginBusy) return;
+    const ok = await authenticateAdminWithServer(adminLoginPassword);
     if (ok) {
-      setIsAdminAuthenticated(true);
       setIsAdminOpen(true);
       setShowAdminLoginModal(false);
       setAdminPasswordError(false);
@@ -5207,95 +6096,7 @@ function AppCore() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const [manualKeys, setManualKeys] = useState<{ [name: string]: string }>(() => {
-    const keys: { [name: string]: string } = {};
-    ['Groq', 'Gemini', 'Mistral', 'Sarvam', 'NVIDIA', 'Cloudflare', 'OpenRouter', 'Cohere', 'Voyage', 'GitHub', 'CoArena'].forEach(name => {
-      keys[name] = localStorage.getItem(`dwu24_key_${name}`) || '';
-    });
-    keys.cloudflareAccountId = localStorage.getItem('dwu24_cloudflareAccountId') || '';
-    keys.coarenaEndpoint = localStorage.getItem('dwu24_coarenaEndpoint') || '';
-    return keys;
-  });
-
-  const [inputKeyValues, setInputKeyValues] = useState<{ [name: string]: string }>({});
-
-  const handleSaveManualKey = async (name: string) => {
-    const val = inputKeyValues[name] || '';
-    if (val.trim()) {
-      localStorage.setItem(`dwu24_key_${name}`, val.trim());
-      const updatedKeys = { ...manualKeys, [name]: val.trim() };
-      setManualKeys(updatedKeys);
-      setInputKeyValues(prev => ({ ...prev, [name]: '' }));
-      setToastMessage(`🔑 Manual Key for ${name} Saved! Auto-testing...`);
-      try {
-        const res = await fetch('/api/ai/test-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ manualKeys: updatedKeys, testProvider: name })
-        });
-        const data = await safeParseJson(res);
-        if (data && Array.isArray(data.results)) {
-            data.results.forEach((r: any) => {
-              recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
-            });
-            const targetRes = data.results.find((r: any) => r.name === name);
-            if (name === 'Voyage' && targetRes && !targetRes.success) {
-              setToastMessage('⚠️ Key Still Invalid - Check Voyage Dashboard');
-            } else if (name === 'Cloudflare' && targetRes && !targetRes.success) {
-              setToastMessage(`⚠️ ${targetRes.status || 'Account ID Wrong - Check'}`);
-            } else {
-              setAutoFixNeedsKey(prev => prev.filter(p => p !== name));
-              resolveRealBugById(`needs_key_${name}`);
-              setToastMessage(`✅ ${name} Key tested with backend!`);
-          }
-        }
-      } catch {}
-      setTimeout(() => setToastMessage(null), 3500);
-    }
-  };
-
-  const handleSaveManualConfig = async (configKey: string, storageKey: string, label: string) => {
-    const val = inputKeyValues[configKey] || '';
-    if (val.trim()) {
-      localStorage.setItem(storageKey, val.trim());
-      const updatedKeys = { ...manualKeys, [configKey]: val.trim() };
-      setManualKeys(updatedKeys);
-      setInputKeyValues(prev => ({ ...prev, [configKey]: '' }));
-      setToastMessage(`💾 ${label} Saved! Auto-testing AI providers...`);
-      try {
-        const res = await fetch('/api/ai/test-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ manualKeys: updatedKeys, testProvider: 'Cloudflare' })
-        });
-        const data = await safeParseJson(res);
-        if (data && Array.isArray(data.results)) {
-            data.results.forEach((r: any) => {
-              recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
-            });
-            const cfRes = data.results.find((r: any) => r.name === 'Cloudflare');
-            if (configKey === 'cloudflareAccountId' && cfRes) {
-              setToastMessage(cfRes.success ? '✅ Cloudflare Working!' : `⚠️ ${cfRes.status || 'Account ID Wrong - Check'}`);
-            } else {
-              setToastMessage(`✅ ${label} saved and tested successfully!`);
-          }
-        }
-      } catch {}
-      setTimeout(() => setToastMessage(null), 3500);
-    }
-  };
-
-  const handleClearAllManualKeys = () => {
-    ['Groq', 'Gemini', 'Mistral', 'Sarvam', 'NVIDIA', 'Cloudflare', 'OpenRouter', 'Cohere', 'Voyage', 'GitHub', 'CoArena'].forEach(name => {
-      localStorage.removeItem(`dwu24_key_${name}`);
-    });
-    localStorage.removeItem('dwu24_cloudflareAccountId');
-    localStorage.removeItem('dwu24_coarenaEndpoint');
-    setManualKeys({});
-    setInputKeyValues({});
-    setToastMessage(`🧹 All Manual Keys & Configs Cleared!`);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  // Browser AI key storage disabled for security: server reads keys strictly from server environment secrets.
 
   const handleAddRssAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -5303,15 +6104,22 @@ function AppCore() {
     try {
       const res = await fetch('/api/admin/rss-add', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ name: newRssName.trim(), url: newRssUrl.trim() })
       });
+      if (res.status === 401 || res.status === 503) {
+        handleAdminUnauthorized();
+        return;
+      }
       const data = await safeParseJson(res);
-      if (data) {
+      if (res.ok && data) {
         setAdminMetrics((prev: any) => ({ ...prev, customRssFeeds: data.customRssFeeds || [] }));
         setNewRssName('');
         setNewRssUrl('');
         setToastMessage(`📡 RSS Feed ${newRssName} Added & Verified!`);
+        setTimeout(() => setToastMessage(null), 3000);
+      } else {
+        setToastMessage(`❌ Failed to add RSS feed`);
         setTimeout(() => setToastMessage(null), 3000);
       }
     } catch {
@@ -5322,7 +6130,14 @@ function AppCore() {
 
   const handleClearCacheAdmin = async () => {
     try {
-      const res = await fetch('/api/engine/clear-cache', { method: 'POST' });
+      const res = await fetch('/api/engine/clear-cache', {
+        method: 'POST',
+        headers: getAdminAuthHeaders()
+      });
+      if (res.status === 401 || res.status === 503) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (res.ok) {
         setToastMessage(`🧹 Server cache cleared successfully!`);
         setTimeout(() => setToastMessage(null), 3000);
@@ -5333,7 +6148,11 @@ function AppCore() {
 
   const handleDownloadBackup = async () => {
     try {
-      const res = await fetch('/api/engine/backup');
+      const res = await fetch('/api/engine/backup', { headers: getAdminAuthHeaders() });
+      if (res.status === 401 || res.status === 503) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (res.ok) {
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
@@ -5350,19 +6169,7 @@ function AppCore() {
   };
 
 
-  const maskKey = (key: string) => {
-    if (!key || key.length === 0) return 'NOT FOUND';
-    if (key.length <= 4) return '••••';
-    return '••••••••' + key.slice(-4);
-  };
-
-  const [realStats, setRealStats] = useState<{ [name: string]: { totalCalls: number; successCalls: number; failCalls: number; lastLatency: number | null; lastUsed: number | null; lastError?: string; status?: string; usedModel?: string } }>(() => {
-    const initial: any = {};
-    ['Gemini', 'Groq', 'Mistral', 'Sarvam', 'NVIDIA', 'Cloudflare', 'OpenRouter', 'Cohere', 'Voyage', 'GitHub', 'CoArena', 'Ollama'].forEach(name => {
-      initial[name] = { totalCalls: 0, successCalls: 0, failCalls: 0, lastLatency: null, lastUsed: null, usedModel: '' };
-    });
-    return initial;
-  });
+  const [realStats, setRealStats] = useState<{ [name: string]: { totalCalls: number; successCalls: number; failCalls: number; lastLatency: number | null; lastUsed: number | null; lastError?: string; status?: string; usedModel?: string } }>({});
 
   const [realLogs, setRealLogs] = useState<any[]>([]);
   const [lastRealUpdateTime, setLastRealUpdateTime] = useState<string>('Live Feed');
@@ -5425,39 +6232,43 @@ function AppCore() {
   };
 
   const handleTestAllAIReal = async () => {
-    setToastMessage('🧪 Testing all AI providers with real backend API...');
+    setToastMessage('🧪 Testing DWU24 AI Engine with authenticated server API...');
     try {
       const res = await fetch('/api/ai/test-all', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ manualKeys, retryDisabled: true })
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ retryDisabled: true })
       });
+      if (res.status === 401 || res.status === 503) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await safeParseJson(res);
       if (data && Array.isArray(data.results)) {
         data.results.forEach((r: any) => {
           recordRealEvent(r.name, r.success, r.latency, r.error, r.status, r.usedModel || r.model);
           const stLower = String(r.status || '').toLowerCase();
-          if (r.name === 'Voyage' && (stLower.includes('key invalid') || r.status?.includes('401'))) {
+          if (stLower.includes('key invalid') || String(r.status || '').includes('401')) {
             pushRealBug(
-              'needs_key_Voyage',
-              'Voyage Key Invalid - Check Secrets',
+              `needs_key_${r.name}`,
+              `${r.name} Key Invalid - Check Server Secrets`,
               'AI Control Room',
               'yellow',
-              'Voyage Key Invalid - Check Secrets',
-              'Update Voyage Key in Admin > Manual Keys'
+              `${r.name} Key Invalid`,
+              'Configure AI keys in server secrets.'
             );
-          } else if (r.name === 'Voyage' && r.success) {
-            resolveRealBugById('needs_key_Voyage');
-            setAutoFixNeedsKey(prev => prev.filter(p => p !== 'Voyage'));
+          } else if (r.success) {
+            resolveRealBugById(`needs_key_${r.name}`);
+            setAutoFixNeedsKey(prev => prev.filter(p => p !== r.name));
           }
         });
-        setToastMessage(`✅ ${data.summary || 'Real AI Test Completed via dwuApi!'}`);
+        setToastMessage(`✅ ${data.summary || 'Server AI Engine check completed!'}`);
       } else {
         throw new Error('Invalid response');
       }
-    } catch (err: any) {
-      setToastMessage(`❌ AI Test Failed: ${err.message}`);
+    } catch {
+      setToastMessage('❌ AI test failed. Verify server configuration.');
     }
     setTimeout(() => setToastMessage(null), 3500);
   };
@@ -5473,51 +6284,6 @@ function AppCore() {
     await handleTestAllAIReal();
   };
 
-  const getApiKey = (name: string): string => {
-    // 1. Priority 1: localStorage Manual Key
-    const localKey = localStorage.getItem(`dwu24_key_${name}`);
-    if (localKey && localKey.trim().length > 0) return localKey.trim();
-
-    // 2. Priority 2: import.meta.env / window.__ENV__ Secrets (browser-safe only)
-    const envKeyMap: { [k: string]: string[] } = {
-      Groq: ['VITE_GROQ_API_KEY'],
-      Gemini: ['VITE_GEMINI_API_KEY'],
-      Mistral: ['VITE_MISTRAL_API_KEY'],
-      Sarvam: ['VITE_SARVAM_API_KEY'],
-      NVIDIA: ['VITE_NVIDIA_API_KEY'],
-      Cloudflare: ['VITE_CLOUDFLARE_API_KEY'],
-      OpenRouter: ['VITE_OPENROUTER_API_KEY'],
-      Cohere: ['VITE_COHERE_API_KEY'],
-      Voyage: ['VITE_VOYAGE_API_KEY'],
-      GitHub: ['VITE_GITHUB_MODELS_API_KEY'],
-      CoArena: ['VITE_COARENA_API_KEY']
-    };
-
-    const keysToCheck = envKeyMap[name] || [`VITE_${name.toUpperCase()}_API_KEY`];
-    for (const k of keysToCheck) {
-      const val = (import.meta as any).env?.[k] || (typeof window !== 'undefined' ? (window as any).__ENV__?.[k] : '');
-      if (val && typeof val === 'string' && val.trim().length > 0) {
-        return val.trim();
-      }
-    }
-    return '';
-  };
-
-  const AI_PROVIDERS = [
-    { name: 'Gemini', key: getApiKey('Gemini'), model: 'gemini-4-hydrogen' },
-    { name: 'Groq', key: getApiKey('Groq'), model: 'llama-3.1-8b-instant' },
-    { name: 'Mistral', key: getApiKey('Mistral'), model: 'mistral-small-latest' },
-    { name: 'Sarvam', key: getApiKey('Sarvam'), model: 'sarvam-105b' },
-    { name: 'NVIDIA', key: getApiKey('NVIDIA'), model: 'meta/llama-3.1-70b-instruct' },
-    { name: 'Cloudflare', key: getApiKey('Cloudflare'), model: '@cf/meta/llama-3.1-8b-instruct' },
-    { name: 'OpenRouter', key: getApiKey('OpenRouter'), model: 'meta-llama/llama-3.1-8b-instruct:free' },
-    { name: 'Cohere', key: getApiKey('Cohere'), model: 'command-r7b' },
-    { name: 'Voyage', key: getApiKey('Voyage'), model: 'voyage-4-lite' },
-    { name: 'GitHub', key: getApiKey('GitHub'), model: 'openai/gpt-4o-mini' },
-    { name: 'CoArena', key: getApiKey('CoArena'), model: 'deepseek-chat' },
-    { name: 'Ollama', key: 'local', model: 'llama3.2' }
-  ];
-
   const callAI = async (prompt: string, task: 'summary' | 'insight' | 'translate' | 'gk' | 'search' | 'coding'): Promise<string> => {
     const cacheKey = `dwu24_aicache_${task}_${prompt.slice(0, 40)}`;
     const cached = localStorage.getItem(cacheKey);
@@ -5527,17 +6293,14 @@ function AppCore() {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, manualKeys })
+        body: JSON.stringify({ prompt })
       });
       const data = await safeParseJson(res);
-      if (data && data.success && data.text) {
-        recordRealEvent(data.provider, true, data.latency || 200);
+      if (res.ok && data && data.success && data.text) {
         localStorage.setItem(cacheKey, data.text);
         return data.text;
       }
-    } catch (err: any) {
-      recordRealEvent('Chain', false, 0, err.message);
-    }
+    } catch {}
 
     return prompt;
   };
@@ -5554,7 +6317,7 @@ function AppCore() {
     return () => clearInterval(checkMidnight);
   }, []);
 
-  // JSON-LD organization schema for Google, ChatGPT, Gemini, Grok, Claude
+  // JSON-LD organization schema
   useEffect(() => {
     let scriptTag = document.getElementById('dwu24-json-ld') as HTMLScriptElement | null;
     if (!scriptTag) {
@@ -5563,7 +6326,7 @@ function AppCore() {
       scriptTag.type = 'application/ld+json';
       document.head.appendChild(scriptTag);
     }
-    scriptTag.textContent = JSON.stringify({
+    scriptTag.textContent = safeJsonLdStringify({
       "@context": "https://schema.org",
       "@type": "NewsMediaOrganization",
       "name": "Daily World Update 24",
@@ -5579,8 +6342,34 @@ function AppCore() {
     });
   }, []);
 
-  // Dark mode state
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  // Dark mode state (persisted in localStorage dwu24-theme + system fallback + root .dark class)
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('dwu24-theme');
+      const initial = saved === 'dark'
+        ? true
+        : saved === 'light'
+          ? false
+          : typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            : false;
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('dark', initial);
+        document.documentElement.style.colorScheme = initial ? 'dark' : 'light';
+      }
+      return initial;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      document.documentElement.classList.toggle('dark', isDarkMode);
+      document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
+      localStorage.setItem('dwu24-theme', isDarkMode ? 'dark' : 'light');
+    } catch {}
+  }, [isDarkMode]);
 
   // Simple Mode state
   const [isSimpleMode, setIsSimpleMode] = useState(false);
@@ -5718,6 +6507,31 @@ function AppCore() {
     return stripped;
   };
 
+  const normalizeTransText = (raw: string): string =>
+    String(raw || '').replace(/\s+/g, ' ').trim();
+
+  const hashNormalizedText = (str: string): string => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  };
+
+  const getCardTransCacheKey = (lang: string, item: any): string => {
+    if (!item || lang === 'en') return '';
+    const enTitle = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
+    const enSummary = typeof item.summary === 'object' && item.summary !== null ? (item.summary.en || '') : String(item.summary || '');
+    const norm = `${normalizeTransText(enTitle)}|${normalizeTransText(enSummary).slice(0, 180)}`;
+    return `${lang}:h:${hashNormalizedText(norm)}`;
+  };
+
+  const getArticleTransCacheKey = (lang: string, enTitle: string, baseParagraphs: string[]): string => {
+    const norm = `${normalizeTransText(enTitle)}|${normalizeTransText(baseParagraphs[0] || '').slice(0, 120)}|${baseParagraphs.length}`;
+    return `${lang}:art:${hashNormalizedText(norm)}`;
+  };
+
   const getLocalizedField = (item: any, fieldName: 'title' | 'summary', lang: string): string => {
     if (!item) return '';
     const field = item[fieldName];
@@ -5726,8 +6540,9 @@ function AppCore() {
       : String(field || '');
     if (lang === 'en') return sanitizePlainText(String(enVal || ''), fieldName);
 
+    const hashKey = getCardTransCacheKey(lang, item);
     const stableKey = getStableNewsKey(item);
-    const cachedEntry = translatedCards[`${lang}:${stableKey}`];
+    const cachedEntry = (hashKey && translatedCards[hashKey]) || translatedCards[`${lang}:${stableKey}`];
     if (cachedEntry && cachedEntry[fieldName] && cachedEntry[fieldName].trim()) {
       return sanitizePlainText(cachedEntry[fieldName], fieldName);
     }
@@ -5746,9 +6561,10 @@ function AppCore() {
 
   const hasGenuineTranslation = (item: any, lang: string): boolean => {
     if (!item || lang === 'en') return true;
+    const hashKey = getCardTransCacheKey(lang, item);
     const stableKey = getStableNewsKey(item);
     const enTitle = (typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '')).trim();
-    const cachedEntry = translatedCards[`${lang}:${stableKey}`];
+    const cachedEntry = (hashKey && translatedCards[hashKey]) || translatedCards[`${lang}:${stableKey}`];
     if (cachedEntry?.title?.trim() && (cachedEntry.title.trim() !== enTitle || ((lang === 'mr' || lang === 'hi') && /[\u0900-\u097F]/.test(cachedEntry.title)))) {
       return true;
     }
@@ -5762,107 +6578,96 @@ function AppCore() {
     return false;
   };
 
-  // Batch translate visible cards + hero + ticker + top10 via quota-saving /api/translate
-  const requestCardBatchTranslation = async (itemsToTranslate: any[], lang: string) => {
+  // Single batched, cache-deduped, quota-saving visible translation via /api/translate
+  const requestCardBatchTranslation = async (
+    itemsToTranslate: any[],
+    lang: string,
+    opts?: { signal?: AbortSignal; gen?: number }
+  ) => {
     if (lang === 'en' || itemsToTranslate.length === 0) return;
 
     const candidates: { key: string; cacheKey: string; title: string; summary: string }[] = [];
+    const seenCacheKeys = new Set<string>();
+    let runningChars = 0;
+
     for (const item of itemsToTranslate) {
+      if (candidates.length >= 28) break;
+      const cacheKey = getCardTransCacheKey(lang, item);
       const stableKey = getStableNewsKey(item);
-      if (!stableKey) continue;
-      const cacheKey = `${lang}:${stableKey}`;
-      if (translatedCards[cacheKey] || inFlightBatchKeysRef.current.has(cacheKey)) continue;
+      if (!cacheKey || !stableKey || seenCacheKeys.has(cacheKey)) continue;
+      if (translatedCards[cacheKey] || translatedCards[`${lang}:${stableKey}`] || inFlightBatchKeysRef.current.has(cacheKey)) continue;
       if (hasGenuineTranslation(item, lang)) continue;
 
-      const enTitle = typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '');
-      const enSummary = typeof item.summary === 'object' && item.summary !== null ? (item.summary.en || '') : String(item.summary || '');
+      const enTitle = normalizeTransText(typeof item.title === 'object' && item.title !== null ? (item.title.en || '') : String(item.title || '')).slice(0, 300);
+      const enSummary = normalizeTransText(typeof item.summary === 'object' && item.summary !== null ? (item.summary.en || '') : String(item.summary || '')).slice(0, 280);
       if (!enTitle) continue;
+      if (runningChars + enTitle.length + enSummary.length > 11000) break;
 
+      runningChars += enTitle.length + enSummary.length;
+      seenCacheKeys.add(cacheKey);
       inFlightBatchKeysRef.current.add(cacheKey);
-      candidates.push({ key: stableKey, cacheKey, title: enTitle, summary: enSummary });
+      candidates.push({ key: cacheKey, cacheKey, title: enTitle, summary: enSummary });
     }
 
     if (candidates.length === 0) return;
 
     setIsTranslatingCards(true);
     try {
-      // Chunk into groups of 10 (quota saving + fast response)
-      for (let i = 0; i < candidates.length; i += 10) {
-        const chunk = candidates.slice(i, i + 10);
-        const res = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'batch',
-            targetLang: lang,
-            items: chunk.map(c => ({ key: c.key, title: c.title, summary: c.summary })),
-            manualKeys
-          })
-        });
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: opts?.signal,
+        body: JSON.stringify({
+          mode: 'batch',
+          targetLang: lang,
+          items: candidates.map(c => ({ key: c.key, title: c.title, summary: c.summary }))
+        })
+      });
 
-        const data = await safeParseJson(res);
-        if (res.ok && data && !data?.unavailable && data?.translations && Object.keys(data.translations).length > 0) {
-          const validEntries: Record<string, { title: string; summary: string }> = {};
-          const origMap = new Map(chunk.map(c => [c.key, c]));
-          for (const [k, val] of Object.entries(data.translations as Record<string, { title: string; summary: string }>)) {
-            const orig = origMap.get(k);
-            const tTitle = String(val?.title || '').trim();
-            const tSummary = String(val?.summary || '').trim();
-            if (tTitle && (!orig || tTitle !== orig.title.trim() || /[\u0900-\u097F]/.test(tTitle))) {
-              validEntries[`${lang}:${k}`] = { title: tTitle, summary: tSummary || orig?.summary || '' };
-            }
+      if (opts?.signal?.aborted || (opts?.gen !== undefined && opts.gen !== batchGenRef.current)) return;
+
+      const data = await safeParseJson(res);
+      if (opts?.signal?.aborted || (opts?.gen !== undefined && opts.gen !== batchGenRef.current)) return;
+
+      if (res.ok && data && !data?.unavailable && data?.translations && Object.keys(data.translations).length > 0) {
+        const nowTs = Date.now();
+        const validEntries: Record<string, { title: string; summary: string; ts: number }> = {};
+        const origMap = new Map(candidates.map(c => [c.key, c]));
+        for (const [k, val] of Object.entries(data.translations as Record<string, { title: string; summary: string }>)) {
+          const orig = origMap.get(k);
+          const tTitle = String(val?.title || '').trim();
+          const tSummary = String(val?.summary || '').trim();
+          if (tTitle && (!orig || tTitle !== orig.title.trim() || /[\u0900-\u097F]/.test(tTitle))) {
+            validEntries[k] = { title: tTitle, summary: tSummary || orig?.summary || '', ts: nowTs };
           }
-          if (Object.keys(validEntries).length > 0) {
-            setTranslatedCards(prev => ({ ...prev, ...validEntries }));
-            setTranslationUnavailable(false);
-          } else {
-            setTranslationUnavailable(true);
-          }
+        }
+        if (Object.keys(validEntries).length > 0) {
+          setTranslatedCards(prev => ({ ...prev, ...validEntries }));
+          setTranslationUnavailable(false);
         } else {
           setTranslationUnavailable(true);
         }
+      } else {
+        setTranslationUnavailable(true);
       }
-    } catch {
-      setTranslationUnavailable(true);
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || opts?.signal?.aborted) return;
+      if (opts?.gen === undefined || opts.gen === batchGenRef.current) {
+        setTranslationUnavailable(true);
+      }
     } finally {
       for (const c of candidates) {
         inFlightBatchKeysRef.current.delete(c.cacheKey);
       }
-      setIsTranslatingCards(false);
+      if (opts?.gen === undefined || opts.gen === batchGenRef.current) {
+        setIsTranslatingCards(false);
+      }
     }
   };
 
   // Progressive card windowing (20 news at a time + Load More on scroll)
   const [visibleCardCount, setVisibleCardCount] = useState<number>(20);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (currentLang === 'en') {
-      setTranslationUnavailable(false);
-      setIsTranslatingCards(false);
-      return;
-    }
-    setTranslationUnavailable(false);
-
-    // Collect visible items (Active Pool + Ticker + Hero + Grid Cards + Trending + Recently Read)
-    const activeLangPool = (geoFilteredNews !== null && !showOnlySaved) ? geoFilteredNews : newsList;
-    const filteredForLang = activeLangPool.filter(item => {
-      const matchesCountry = matchesCountryItem(item, currentCountry);
-      const matchesCat = matchesCategoryFilter(item, currentCategory);
-      return matchesCountry && matchesCat;
-    });
-    const combinedVisible = [
-      ...newsList.slice(0, 12),
-      ...filteredForLang.slice(0, visibleCardCount + 12),
-      ...recentlyRead.slice(0, 6)
-    ];
-    const dedupedMap = new Map<string, any>();
-    for (const item of combinedVisible) {
-      const k = getStableNewsKey(item);
-      if (k && !dedupedMap.has(k)) dedupedMap.set(k, item);
-    }
-    requestCardBatchTranslation(Array.from(dedupedMap.values()), currentLang);
-  }, [currentLang, newsList, geoFilteredNews, visibleCardCount, showOnlySaved, currentCategory, currentCountry]);
 
   // Enforce max 1s initial cold-start skeleton shimmer
   useEffect(() => {
@@ -5896,6 +6701,7 @@ function AppCore() {
       setIsOnline(false);
       setShowingCachedNotice(true);
       setShowQuickSkeleton(false);
+      setInitialLoadDone(true);
       setNextUpdateAt(Date.now() + 5 * 60 * 1000);
       return;
     }
@@ -5906,6 +6712,7 @@ function AppCore() {
     if (!force && cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000 && Array.isArray(cached.data?.news) && cached.data.news.length > 0) {
       setNewsList(dedupeNewsItems(cached.data.news));
       setShowQuickSkeleton(false);
+      setInitialLoadDone(true);
       return;
     }
 
@@ -5916,13 +6723,9 @@ function AppCore() {
       setShowingCachedNotice(true);
     }
     try {
-      const [rssResult, pubResult] = await Promise.allSettled([
-        fetch(`/api/rss${force ? '?force=true' : ''}`, { cache: 'no-store', headers: { Accept: 'application/json' } }).then(safeParseJson),
-        fetch('/api/public/news?limit=500', { cache: 'no-store', headers: { Accept: 'application/json' } }).then(safeParseJson)
-      ]);
-
-      const rssData = rssResult.status === 'fulfilled' ? rssResult.value : null;
-      const pubJson = pubResult.status === 'fulfilled' ? pubResult.value : null;
+      const rssData = await fetch(`/api/rss${force ? '?force=true' : ''}`, { cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(safeParseJson)
+        .catch(() => null);
 
       const normalizeIngestedItem = (it: any) => {
         const cleanLink = sanitizeExternalUrl(it?.link || it?.url) || '#';
@@ -5939,24 +6742,36 @@ function AppCore() {
       };
 
       const rssItems = Array.isArray(rssData?.news) ? rssData.news.map(normalizeIngestedItem) : [];
-      const pubItems = Array.isArray(pubJson?.data)
-        ? pubJson.data.map((it: any) => normalizeIngestedItem({
-            id: it.id,
-            title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
-            summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-            fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
-            source: it.source || 'Verified Source',
-            link: it.url || '#',
-            image: it.image || '',
-            category: it.category || 'World',
-            country: it.country || 'World',
-            flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
-            pubDate: it.pubDate || Date.now(),
-            isNew: Boolean(it.isNew) || (Date.now() - Number(it.pubDate || 0) <= 6 * 3600 * 1000),
-            sourceScore: it.sourceScore,
-            confirmedSources: it.confirmedSources
-          }))
-        : [];
+      let pubJson: any = null;
+      let pubItems: any[] = [];
+      if (rssItems.length === 0) {
+        pubJson = await fetch('/api/public/news?limit=280', { cache: 'no-store', headers: { Accept: 'application/json' } })
+          .then(safeParseJson)
+          .catch(() => null);
+        pubItems = Array.isArray(pubJson?.data)
+          ? pubJson.data.map((it: any) => {
+              const rawPub = Number(it?.pubDate || 0);
+              const validPub = Number.isFinite(rawPub) && rawPub > 0 ? rawPub : 0;
+              return normalizeIngestedItem({
+                id: it.id,
+                title: { en: it.headline, mr: it.headline, hi: it.headline, es: it.headline, fr: it.headline },
+                summary: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+                fullStory: { en: it.summary, mr: it.summary, hi: it.summary, es: it.summary, fr: it.summary },
+                source: it.source || 'Verified Source',
+                link: it.url || '#',
+                image: it.image || '',
+                category: it.category || 'World',
+                country: it.country || 'World',
+                flagEmoji: it.country === 'India' ? '🇮🇳' : '🌍',
+                pubDate: validPub,
+                hasValidDate: validPub > 0,
+                isNew: validPub > 0 && (Boolean(it.isNew) || (Date.now() - validPub <= 6 * 3600 * 1000)),
+                sourceScore: it.sourceScore,
+                confirmedSources: it.confirmedSources
+              });
+            })
+          : [];
+      }
 
       const combinedReal = dedupeNewsItems([...rssItems, ...pubItems]);
       const rssLiveOk = rssItems.length > 0 && !rssData?.cached && !rssData?.showingCached;
@@ -6050,6 +6865,7 @@ function AppCore() {
       hasFetchedRssOnceRef.current = true;
       setIsFetchingRss(false);
       setShowQuickSkeleton(false);
+      setInitialLoadDone(true);
     }
   };
 
@@ -6107,56 +6923,34 @@ function AppCore() {
     };
   }, []);
 
-  // FEATURE 2 & 4: Auto-generate & cache Poll question + AI Prediction when Detail opens
-  useEffect(() => {
-    if (!selectedArticle) return;
-    const stableKey = `${currentLang}:${getStableNewsKey(selectedArticle)}`;
+  // On-demand AI Outlook request (NO automatic AI call when opening an article)
+  const requestArticleAiPrediction = useCallback(async (article: any) => {
+    if (!article || aiPredictionLoading) return;
+    const stableKey = `${currentLang}:${getStableNewsKey(article)}`;
+    if (aiPredictionsCache[stableKey]) return;
     const targetLangLabel = LANGUAGES.find(l => l.code === currentLang)?.name || 'English';
-    const headlineEn = selectedArticle.title?.en || '';
-    const summaryEn = selectedArticle.fullStory?.en || selectedArticle.summary?.en || '';
-    let active = true;
-
-    // Poll question AI generator (1 call per article+lang cached)
-    if (!pollQuestionsCache[stableKey] && headlineEn) {
-      const pollPrompt = `Generate 1 short Yes/No reader poll question (max 12 words) in ${targetLangLabel} based ONLY on this news headline: "${headlineEn}". Return ONLY the question.`;
-      fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: pollPrompt, manualKeys, stream: false })
-      })
-        .then(safeParseJson)
-        .then(d => {
-          const qText = (d?.text || d?.response || '').trim().split('\n')[0];
-          if (active && qText && qText.length >= 6 && qText.length <= 140) {
-            setPollQuestionsCache(prev => ({ ...prev, [stableKey]: qText }));
-          }
-        })
-        .catch(() => {});
-    }
-
-    // AI Data-Based Prediction (1 call per article+lang cached)
-    if (!aiPredictionsCache[stableKey] && headlineEn) {
-      setAiPredictionLoading(true);
+    const headlineEn = article.title?.en || '';
+    const summaryEn = article.fullStory?.en || article.summary?.en || '';
+    if (!headlineEn) return;
+    setAiPredictionLoading(true);
+    try {
       const predPrompt = `Based ONLY on this real article: "${headlineEn}. ${summaryEn.slice(0, 800)}" - What is likely next in 1-2 short sentences in ${targetLangLabel}? If not predictable from the source, say "Cannot predict from source".`;
-      fetch('/api/ai/chat', {
+      const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: predPrompt, manualKeys, stream: false })
-      })
-        .then(safeParseJson)
-        .then(d => {
-          if (!active) return;
-          const pText = (d?.text || d?.response || '').trim();
-          if (pText) {
-            setAiPredictionsCache(prev => ({ ...prev, [stableKey]: pText }));
-          }
-        })
-        .catch(() => {})
-        .finally(() => { if (active) setAiPredictionLoading(false); });
+        body: JSON.stringify({ prompt: predPrompt, stream: false })
+      });
+      const d = await safeParseJson(res);
+      const pText = (d?.text || d?.response || '').trim();
+      if (pText) {
+        setAiPredictionsCache(prev => ({ ...prev, [stableKey]: pText }));
+      }
+    } catch {
+      // Honest failure: do not invent content
+    } finally {
+      setAiPredictionLoading(false);
     }
-
-    return () => { active = false; };
-  }, [selectedArticle?.id, currentLang]);
+  }, [currentLang, aiPredictionLoading, aiPredictionsCache]);
 
   // Refresh default cascading geo options silently on mount from /api/locations
   useEffect(() => {
@@ -6282,7 +7076,7 @@ function AppCore() {
     return () => { active = false; };
   }, [routePath, newsList, originalArticles]);
 
-  // Fetch Daily Brief in user's selected language & idle-preload secondary routes
+  // Fetch Daily Brief in user's selected language (secondary routes load on demand)
   useEffect(() => {
     let active = true;
     fetch(`/api/public/daily-brief?lang=${encodeURIComponent(currentLang)}`)
@@ -6293,24 +7087,8 @@ function AppCore() {
         }
       })
       .catch(() => {});
-    const preloadTimer = setTimeout(() => {
-      if (!active) return;
-      if (topicsListData.length === 0) {
-        fetch('/api/public/topics', { headers: { Accept: 'application/json' } })
-          .then(safeParseJson)
-          .then(d => { if (active && d?.topics) setTopicsListData(d.topics); })
-          .catch(() => {});
-      }
-      if (!researchData.data) {
-        fetch(`/api/public/research?lang=${encodeURIComponent(currentLang)}`, { headers: { Accept: 'application/json' } })
-          .then(safeParseJson)
-          .then(d => { if (active && d) setResearchData({ loading: false, data: d }); })
-          .catch(() => {});
-      }
-    }, 1200);
     return () => {
       active = false;
-      clearTimeout(preloadTimer);
     };
   }, [currentLang, lastRealUpdateTime]);
 
@@ -6375,14 +7153,10 @@ function AppCore() {
         '7. Contact: For privacy questions, use Contact page.'
       ].join('\n');
       const prompt = `Translate the following Privacy Policy accurately into ${targetName}. Keep legal/technical terms (DWU24, Google AdSense, cookies, DART, localStorage, BBC, NDTV, https://www.google.com/settings/ads) in English. Return only the translated 7 numbered points.\n\n${legalEnglishText}`;
-      let manualKeys: Record<string, string> = {};
-      try {
-        manualKeys = JSON.parse(localStorage.getItem('dwu24_manual_ai_keys') || '{}');
-      } catch {}
       fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, manualKeys, stream: false })
+        body: JSON.stringify({ prompt, stream: false })
       })
         .then(safeParseJson)
         .then(d => {
@@ -6672,14 +7446,15 @@ function AppCore() {
     const baseServer = Number(item?.rankScore || 0);
     let score = baseServer > 0 ? baseServer : 0;
     if (score === 0) {
-      const ageHours = Math.max(0, (Date.now() - Number(item?.pubDate || Date.now())) / 3600000);
-      score += Math.max(0, 50 - ageHours * 3);
+      const rawPub = Number(item?.pubDate || 0);
+      const ageHours = rawPub > 0 ? Math.max(0, (Date.now() - rawPub) / 3600000) : 72;
+      score += rawPub > 0 ? Math.max(0, 50 - ageHours * 3) : 0;
       const src = String(item?.source || '').toLowerCase();
       if (/bbc|reuters|ap news|ndtv|hindu|toi|times of india|indian express/.test(src)) score += 28;
       else if (/google news|cnn|al jazeera|pib|nasa|who/.test(src)) score += 22;
       else score += 14;
       const tLow = `${item?.title?.en || ''} ${item?.summary?.en || ''}`.toLowerCase();
-      if (ageHours <= 1 && /\b(breaking|urgent|earthquake|tsunami|election result|war|attack|alert|crash|blast)\b/i.test(tLow)) {
+      if (rawPub > 0 && ageHours <= 1 && /\b(breaking|urgent|earthquake|tsunami|election result|war|attack|alert|crash|blast)\b/i.test(tLow)) {
         score += 100;
       }
     }
@@ -6713,8 +7488,8 @@ function AppCore() {
       }
       const scoreDiff = computeClientSmartScore(b) - computeClientSmartScore(a);
       if (Math.abs(scoreDiff) >= 1) return scoreDiff;
-      const dateA = a.pubDate || Date.now();
-      const dateB = b.pubDate || Date.now();
+      const dateA = Number(a.pubDate || 0);
+      const dateB = Number(b.pubDate || 0);
       return dateB - dateA;
     });
   }, [filteredNews, myCity, myCityFallbackState, hasExactMyCityMatches, localFirst, activeLocation, breakingNewsIds, pinnedNewsIds]);
@@ -6722,6 +7497,45 @@ function AppCore() {
   useEffect(() => {
     setVisibleCardCount(20);
   }, [currentCountry, currentCategory, myFeedBarFilter, debouncedSearchQuery, showOnlySaved, showOnlyMyFeed, geoFilteredNews]);
+
+  // Visible-only signature so updating translation cache doesn't re-trigger/abort ongoing batch
+  const visibleSliceForTrans = useMemo(() => {
+    const startIdx = visibleCardCount > 20 ? visibleCardCount - 20 : 0;
+    const cardWindow = sortedNews.slice(startIdx, 1 + visibleCardCount);
+    const extras = visibleCardCount <= 20
+      ? [...newsList.slice(0, 8), ...recentlyRead.slice(0, 4)]
+      : [];
+    return [...cardWindow, ...extras];
+  }, [sortedNews, visibleCardCount, newsList, recentlyRead]);
+
+  const visibleBatchSig = useMemo(
+    () => visibleSliceForTrans.map(it => getCardTransCacheKey(currentLang, it)).filter(Boolean).slice(0, 32).join('|'),
+    [visibleSliceForTrans, currentLang]
+  );
+
+  useEffect(() => {
+    if (currentLang === 'en') {
+      batchAbortRef.current?.abort();
+      batchAbortRef.current = null;
+      batchGenRef.current += 1;
+      setTranslationUnavailable(false);
+      setIsTranslatingCards(false);
+      return;
+    }
+
+    setTranslationUnavailable(false);
+    const gen = ++batchGenRef.current;
+    const timer = setTimeout(() => {
+      batchAbortRef.current?.abort();
+      const controller = new AbortController();
+      batchAbortRef.current = controller;
+      requestCardBatchTranslation(visibleSliceForTrans, currentLang, { signal: controller.signal, gen });
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [currentLang, visibleBatchSig]);
 
   useEffect(() => {
     const el = loadMoreSentinelRef.current;
@@ -6829,6 +7643,159 @@ function AppCore() {
       .filter(entry => entry.shortTitle.length > 0);
   }, [newsList, currentLang, translatedCards, breakingNewsIds, pinnedNewsIds]);
 
+  const allocateLargestRemainderPercentages = (counts: number[], total: number): number[] => {
+    if (!total || total <= 0) return counts.map(() => 0);
+    const exact = counts.map(c => (Math.max(0, c) / total) * 100);
+    const floored = exact.map(v => Math.floor(v));
+    let remainder = 100 - floored.reduce((a, b) => a + b, 0);
+    const order = exact
+      .map((v, i) => ({ i, frac: v - floored[i], count: counts[i] }))
+      .sort((a, b) => (b.frac - a.frac) || (b.count - a.count));
+    for (let k = 0; k < order.length && remainder > 0; k++) {
+      if (order[k].count > 0 || k === order.length - 1) {
+        floored[order[k].i] += 1;
+        remainder -= 1;
+      }
+    }
+    return floored;
+  };
+
+  const hasActiveLocalFilter = localFirst || geoFilteredNews !== null;
+
+  const globalPulseStats = useMemo(() => {
+    const sourcesSet = new Set<string>();
+    const countriesSet = new Set<string>();
+    let breakingCount = 0;
+    let localTaggedCount = 0;
+    for (let i = 0; i < newsList.length; i++) {
+      const n: any = newsList[i];
+      if (!n) continue;
+      if (n.source && n.source !== 'Not in Source') {
+        sourcesSet.add(String(n.source));
+      }
+      if (isItemBreakingNow(n)) breakingCount++;
+      if (n.isLocal) localTaggedCount++;
+      const c = String(n.country || '').replace(/\s+/g, ' ').trim();
+      if (c) {
+        const low = c.toLowerCase();
+        if (low !== 'all world' && low !== 'world' && low !== 'global' && low !== 'unknown' && low !== 'other' && low !== 'other / world' && low !== 'not in source') {
+          countriesSet.add(low);
+        }
+      }
+    }
+    const localCount = geoFilteredNews !== null
+      ? geoFilteredNews.length
+      : (localFirst ? localTaggedCount : 0);
+    return {
+      totalNews: newsList.length,
+      activeSources: sourcesSet.size,
+      breakingCount,
+      activeCountries: countriesSet.size,
+      localCount,
+      localTaggedCount,
+    };
+  }, [newsList, breakingNewsIds, pinnedNewsIds, localFirst, geoFilteredNews]);
+
+  const chartCounts = useMemo(() => {
+    let tech = 0;
+    let economy = 0;
+    let science = 0;
+    let sports = 0;
+    let politics = 0;
+    let entertainment = 0;
+    let health = 0;
+    let weather = 0;
+    let otherWorld = 0;
+    for (let i = 0; i < newsList.length; i++) {
+      const n: any = newsList[i];
+      const cat = String(n?.category || '').trim().toLowerCase();
+      const hay = `${n?.title?.en || ''} ${n?.summary?.en || ''} ${cat}`.toLowerCase();
+      // Mutually exclusive primary bucket so counts sum to total unique loaded pool
+      if (cat === 'tech' || cat === 'ai' || cat === 'technology' || matchesCategoryFilter(n, 'Tech')) {
+        tech++;
+      } else if (cat === 'economy' || cat === 'business' || cat === 'finance' || matchesCategoryFilter(n, 'Economy')) {
+        economy++;
+      } else if (cat === 'sports' || cat === 'cricket' || matchesCategoryFilter(n, 'Sports')) {
+        sports++;
+      } else if (cat === 'science' || matchesCategoryFilter(n, 'Science')) {
+        science++;
+      } else if (cat === 'politics' || matchesCategoryFilter(n, 'Politics')) {
+        politics++;
+      } else if (cat === 'entertainment' || matchesCategoryFilter(n, 'Entertainment')) {
+        entertainment++;
+      } else if (cat === 'health' || /\b(health|medical|hospital|disease|vaccine|virus|doctor|mental health|nutrition|clinic)\b/i.test(hay)) {
+        health++;
+      } else if (cat === 'weather' || matchesCategoryFilter(n, 'Weather')) {
+        weather++;
+      } else {
+        otherWorld++;
+      }
+    }
+    const countsArr = [tech, economy, science, sports, politics, entertainment, health, weather, otherWorld];
+    const pctArr = allocateLargestRemainderPercentages(countsArr, newsList.length);
+    return {
+      totalItems: newsList.length,
+      tech,
+      economy,
+      science,
+      sports,
+      politics,
+      entertainment,
+      health,
+      weather,
+      otherWorld,
+      percentages: {
+        tech: pctArr[0],
+        economy: pctArr[1],
+        science: pctArr[2],
+        sports: pctArr[3],
+        politics: pctArr[4],
+        entertainment: pctArr[5],
+        health: pctArr[6],
+        weather: pctArr[7],
+        otherWorld: pctArr[8],
+      },
+    };
+  }, [newsList]);
+
+  const worldTodayCountries = useMemo(() => {
+    const countsMap = new Map<string, { id: string; label: string; flag: string; count: number; isOther: boolean }>();
+    let otherCount = 0;
+    const countryMetaById = new Map(COUNTRIES.filter(c => c.id !== 'all').map(c => [c.id.toLowerCase(), c]));
+    for (let i = 0; i < newsList.length; i++) {
+      const n: any = newsList[i];
+      const rawCountry = String(n?.country || '').replace(/\s+/g, ' ').trim();
+      const low = rawCountry.toLowerCase();
+      if (!rawCountry || low === 'all world' || low === 'world' || low === 'global' || low === 'unknown' || low === 'other' || low === 'other / world' || low === 'not in source') {
+        otherCount++;
+        continue;
+      }
+      const meta = countryMetaById.get(low);
+      const id = meta ? meta.id : low;
+      const existing = countsMap.get(id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        countsMap.set(id, {
+          id,
+          label: meta ? meta.name : rawCountry,
+          flag: meta ? meta.flag : (n?.flagEmoji || '🌐'),
+          count: 1,
+          isOther: false,
+        });
+      }
+    }
+    const sorted = Array.from(countsMap.values()).sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
+    const top5 = sorted.slice(0, 5);
+    const overflowCount = sorted.slice(5).reduce((sum, item) => sum + item.count, 0);
+    const totalOther = otherCount + overflowCount;
+    const buckets = totalOther > 0
+      ? [...top5, { id: 'other', label: 'Other / World', flag: '🌍', count: totalOther, isOther: true }]
+      : top5;
+    const pcts = allocateLargestRemainderPercentages(buckets.map(b => b.count), newsList.length);
+    return buckets.map((b, idx) => ({ ...b, pct: pcts[idx] }));
+  }, [newsList]);
+
   // Paragraph-wise extraction (always preserve base English paragraphs for clean switching) + Cached Full Article Translation
   useEffect(() => {
     if (!selectedArticle) {
@@ -6881,8 +7848,7 @@ function AppCore() {
         id: selectedArticle.id,
         title: selectedArticle.title?.en || '',
         text: baseStoryText,
-        source: selectedArticle.source || 'Verified Source',
-        manualKeys
+        source: selectedArticle.source || 'Verified Source'
       })
     })
       .then(safeParseJson)
@@ -6901,26 +7867,20 @@ function AppCore() {
   useEffect(() => {
     if (!selectedArticle) return;
     if (currentLang === 'en') {
+      detailAbortRef.current?.abort();
+      detailAbortRef.current = null;
+      detailGenRef.current += 1;
       setDetailTranslating(false);
       setDetailTranslationUnavailable(false);
       return;
     }
 
-    const stableKey = getStableNewsKey(selectedArticle);
-    const detailCacheKey = `${currentLang}:${stableKey}`;
-
-    // Also translate the 6 Related News headlines in Detail view if needed
-    const relatedCandidates = newsList.filter(n => n.id !== selectedArticle.id);
-    const sameCat = relatedCandidates.filter(n => n.category === selectedArticle.category);
-    const otherCat = relatedCandidates.filter(n => n.category !== selectedArticle.category);
-    const relatedSix = [...sameCat, ...otherCat].slice(0, 6);
-    if (relatedSix.length > 0) {
-      requestCardBatchTranslation(relatedSix, currentLang);
-    }
-
-    // Check if static INITIAL_NEWS already contains genuine translated fullStory
     const enTitle = selectedArticle.title?.en || (typeof selectedArticle.title === 'string' ? selectedArticle.title : '');
     const enSummary = selectedArticle.summary?.en || (typeof selectedArticle.summary === 'string' ? selectedArticle.summary : '');
+    if (articleParagraphs.length === 0 && enSummary) {
+      return;
+    }
+
     const hasStaticTranslation = Boolean(
       selectedArticle.title?.[currentLang] &&
       selectedArticle.title[currentLang] !== enTitle &&
@@ -6933,19 +7893,22 @@ function AppCore() {
       return;
     }
 
-    if (translatedDetails[detailCacheKey]) {
+    const baseParagraphs = articleParagraphs.length > 0
+      ? articleParagraphs
+      : (enSummary.split(/\n\s*\n+/).filter(Boolean).length > 0 ? enSummary.split(/\n\s*\n+/).filter(Boolean) : [enSummary]);
+    const stableKey = getStableNewsKey(selectedArticle);
+    const detailHashKey = getArticleTransCacheKey(currentLang, enTitle, baseParagraphs);
+    const detailLegacyKey = `${currentLang}:${stableKey}`;
+
+    if (translatedDetails[detailHashKey] || translatedDetails[detailLegacyKey]) {
       setDetailTranslating(false);
       setDetailTranslationUnavailable(false);
       return;
     }
 
-    if (inFlightDetailKeysRef.current.has(detailCacheKey)) {
+    if (inFlightDetailKeysRef.current.has(detailHashKey)) {
       return;
     }
-
-    const baseParagraphs = articleParagraphs.length > 0
-      ? articleParagraphs
-      : (enSummary.split(/\n\s*\n+/).filter(Boolean).length > 0 ? enSummary.split(/\n\s*\n+/).filter(Boolean) : [enSummary]);
 
     const enRawFirst = enSummary.split(/[.?!।]\s+/)[0]?.trim();
     const enSubHeadline = (selectedArticle.aiOneLiner?.en || (enRawFirst ? `${enRawFirst}.` : '')).trim();
@@ -6960,55 +7923,73 @@ function AppCore() {
       : (enImpactData.economy !== 'Not in Source' ? enImpactData.economy : (enImpactData.people !== 'Not in Source' ? enImpactData.people : ''));
     const nextEn = enWhatNext && enWhatNext !== 'Not in Source' ? enWhatNext : '';
 
-    let isMounted = true;
-    inFlightDetailKeysRef.current.add(detailCacheKey);
-    setDetailTranslating(true);
-    setDetailTranslationUnavailable(false);
+    const gen = ++detailGenRef.current;
+    const timer = setTimeout(() => {
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
+      inFlightDetailKeysRef.current.add(detailHashKey);
+      setDetailTranslating(true);
+      setDetailTranslationUnavailable(false);
 
-    fetch('/api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: 'article',
-        targetLang: currentLang,
-        title: enTitle,
-        subHeadline: enSubHeadline,
-        paragraphs: baseParagraphs,
-        highlights: { what: whatEn, impact: impactEn, next: nextEn },
-        timeline: enTimeline,
-        manualKeys
+      fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          mode: 'article',
+          targetLang: currentLang,
+          title: enTitle,
+          subHeadline: enSubHeadline,
+          paragraphs: baseParagraphs,
+          highlights: { what: whatEn, impact: impactEn, next: nextEn },
+          timeline: enTimeline
+        })
       })
-    })
-      .then(safeParseJson)
-      .then(data => {
-        if (!isMounted) return;
-        if (data && data.success && data.article) {
-          setTranslatedDetails(prev => ({ ...prev, [detailCacheKey]: data.article }));
-          setTranslatedCards(prev => ({
-            ...prev,
-            [detailCacheKey]: {
-              title: data.article.title || enTitle,
-              summary: data.article.subHeadline || enSummary
+        .then(safeParseJson)
+        .then(data => {
+          if (controller.signal.aborted || gen !== detailGenRef.current) return;
+          if (data && data.success && data.article) {
+            const nowTs = Date.now();
+            const cardHashKey = getCardTransCacheKey(currentLang, selectedArticle);
+            setTranslatedDetails(prev => ({
+              ...prev,
+              [detailHashKey]: { ...data.article, ts: nowTs },
+              [detailLegacyKey]: { ...data.article, ts: nowTs }
+            }));
+            if (cardHashKey) {
+              setTranslatedCards(prev => ({
+                ...prev,
+                [cardHashKey]: {
+                  title: data.article.title || enTitle,
+                  summary: data.article.subHeadline || enSummary,
+                  ts: nowTs
+                }
+              }));
             }
-          }));
-          setDetailTranslationUnavailable(false);
-        } else {
-          setDetailTranslationUnavailable(true);
-        }
-      })
-      .catch(() => {
-        if (isMounted) setDetailTranslationUnavailable(true);
-      })
-      .finally(() => {
-        inFlightDetailKeysRef.current.delete(detailCacheKey);
-        if (isMounted) setDetailTranslating(false);
-      });
+            setDetailTranslationUnavailable(false);
+          } else {
+            setDetailTranslationUnavailable(true);
+          }
+        })
+        .catch((err: any) => {
+          if (err?.name === 'AbortError' || controller.signal.aborted) return;
+          if (gen === detailGenRef.current) setDetailTranslationUnavailable(true);
+        })
+        .finally(() => {
+          inFlightDetailKeysRef.current.delete(detailHashKey);
+          if (gen === detailGenRef.current) setDetailTranslating(false);
+        });
+    }, 120);
 
-    return () => { isMounted = false; };
+    return () => {
+      clearTimeout(timer);
+    };
   }, [selectedArticle?.id, currentLang, articleParagraphs]);
 
-  // Reset detail view states when selectedArticle changes
+  // Reset detail view states when selectedArticle or language changes
   useEffect(() => {
+    setShowOriginalDetail(false);
     if (!selectedArticle) {
       setWikiInfo({ loading: false, data: null });
       setActiveWikiEntity('');
@@ -7024,7 +8005,7 @@ function AppCore() {
     setCopiedShareLink(false);
     setActiveWikiSection('section-top');
     setActiveWikiEntity(extractWikiEntity(selectedArticle));
-  }, [selectedArticle?.id]);
+  }, [selectedArticle?.id, currentLang]);
 
   // Wikipedia background fetch effect for activeWikiEntity (same page, quota saving)
   useEffect(() => {
@@ -7188,11 +8169,16 @@ function AppCore() {
     const targetLangLabel = LANGUAGES.find(l => l.code === ctx.detectedLang)?.name || 'English';
     const isSummaryQuery = /(aaj kay|what happened today|daily brief|summary|aaj ki|todays news|today's news|resumen|résumé)/i.test(q);
 
-    const prompt = `You are DWU24/7 AI, an intelligent ChatGPT-level news assistant powered strictly by verified DWU24 real-time RSS news.
+    const maxContextLen = Math.max(800, 3200 - q.length);
+    const boundedContext = ctx.formattedItems.length > maxContextLen
+      ? ctx.formattedItems.slice(0, maxContextLen)
+      : ctx.formattedItems;
+
+    const prompt = `You are DWU24 AI Engine, a news assistant powered strictly by verified DWU24 real-time RSS news.
 ${ctx.activeSection}
 ${ctx.cityMissingNote ? `[LOCATION FALLBACK NOTE]: ${ctx.cityMissingNote}\n` : ''}
 [DWU24 VERIFIED REAL NEWS CONTEXT (${ctx.exactMatchesCount > 0 ? 'Matched Stories' : ctx.stateFallbackMatchesCount > 0 ? 'State Fallback Stories' : 'Daily Brief Top 10'})]:
-${ctx.formattedItems}
+${boundedContext}
 
 [USER QUESTION]: ${q}
 
@@ -7235,24 +8221,25 @@ STRICT RULES:
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24/7 AI Detail Chat', manualKeys, stream: false })
+        body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24 AI Engine Detail Chat', stream: false })
       });
 
       const data = await safeParseJson(res);
       let reply = '';
-      if (data && data.text) {
+      if (res.ok && data && data.text) {
         reply = data.text.trim();
-        if (data.provider) recordRealEvent(data.provider, true, data.latency || null, undefined, 'Working', data.model);
-      } else if (data && data.response) {
+      } else if (res.ok && data && data.response) {
         reply = data.response.trim();
+      } else if (res.status === 503 || data?.error === 'AI service is not configured.') {
+        reply = `AI service is not configured.\n\n${buildZeroFakeFallbackReply(q, ctx)}`;
+      } else if (res.status === 429) {
+        reply = 'Too many AI requests. Please wait a few minutes and try again.';
       } else {
-        pushRealBug('ai_detail_fail', 'DWU24/7 AI Detail Chain Failed', 'Detail AI Chat', 'red', data?.error || 'All AI Providers Failed', 'Check AI Key');
         reply = buildZeroFakeFallbackReply(q, ctx);
       }
 
       setDetailChatMessages([...currentMessages, { role: 'assistant' as const, text: reply, loading: false }].slice(-10));
     } catch {
-      pushRealBug('ai_detail_err', 'DWU24/7 AI Network Error', 'Detail AI Chat', 'red', 'Connection Failed', 'Check AI Key / Network');
       setDetailChatMessages([...currentMessages, { role: 'assistant' as const, text: buildZeroFakeFallbackReply(q, ctx), loading: false }].slice(-10));
     } finally {
       setDetailChatLoading(false);
@@ -7274,22 +8261,23 @@ STRICT RULES:
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24/7 AI Footer Chat', manualKeys, stream: false })
+        body: JSON.stringify({ prompt, wikiEntity: ctx.wikiEntity, taskName: 'DWU24 AI Engine Footer Chat', stream: false })
       });
       const data = await safeParseJson(res);
       let reply = '';
-      if (data && data.text) {
+      if (res.ok && data && data.text) {
         reply = data.text.trim();
-        if (data.provider) recordRealEvent(data.provider, true, data.latency || null, undefined, 'Working', data.model);
-      } else if (data && data.response) {
+      } else if (res.ok && data && data.response) {
         reply = data.response.trim();
+      } else if (res.status === 503 || data?.error === 'AI service is not configured.') {
+        reply = `AI service is not configured.\n\n${buildZeroFakeFallbackReply(q, ctx)}`;
+      } else if (res.status === 429) {
+        reply = 'Too many AI requests. Please wait a few minutes and try again.';
       } else {
-        pushRealBug('ai_site_fail', 'DWU24/7 AI Chain Failed', 'Footer AI Chat', 'red', data?.error || 'All AI Providers Failed', 'Check AI Key');
         reply = buildZeroFakeFallbackReply(q, ctx);
       }
       setSiteChatMessages([...currentMessages, { role: 'assistant' as const, text: reply, loading: false }].slice(-10));
     } catch {
-      pushRealBug('ai_site_err', 'DWU24/7 AI Network Error', 'Footer AI Chat', 'red', 'Connection Failed', 'Check AI Key / Network');
       setSiteChatMessages([...currentMessages, { role: 'assistant' as const, text: buildZeroFakeFallbackReply(q, ctx), loading: false }].slice(-10));
     } finally {
       setSiteChatLoading(false);
@@ -7344,7 +8332,7 @@ STRICT RULES:
           contact: 'संपर्क',
           privacy: 'गोपनीयता',
           translatingBadge: 'मराठीत भाषांतर होत आहे...',
-          translationUnavailable: 'Translation Not in Source - Showing English',
+          translationUnavailable: 'स्रोतात भाषांतर उपलब्ध नाही - इंग्रजी दाखवत आहे',
           wikiEdition: 'थेट सत्यापित विश्वकोश',
           backToList: '← यादीकडे परत',
           closeBtn: 'बंद करा',
@@ -7480,7 +8468,148 @@ STRICT RULES:
           totalNewsTodayLabel: 'आजच्या एकूण बातम्या',
           countriesActiveLabel: 'सक्रिय देश',
           localNewsStatLabel: 'स्थानिक बातम्या',
-          sourcesActiveLabel: 'सक्रिय स्रोत'
+          sourcesActiveLabel: 'सक्रिय स्रोत',
+          breakingWord: 'ताज्या बातम्या',
+          followInstagramBtn: '📸 Instagram वर @dwu24.live फॉलो करा',
+          subscribeYoutubeBtn: '▶️ YouTube वर @dwu24live सबस्क्राईब करा',
+          menuButtonLabel: 'मेनू',
+          autoOnWord: 'चालू',
+          autoOffWord: 'बंद',
+          installAppBtn: 'अॅप इन्स्टॉल करा',
+          installIosBtn: 'iOS वर इन्स्टॉल करा',
+          offlineLabel: 'ऑफलाइन',
+          cachedNewsLabel: 'जतन केलेल्या बातम्या',
+          retryBtn: 'पुन्हा प्रयत्न करा',
+          lastUpdatedWord: 'शेवटचे अपडेट:',
+          nextUpdateInWord: 'पुढील अपडेट',
+          updatingEllipsis: 'अपडेट होत आहे...',
+          justNowWord: 'आत्ताच',
+          secAgoWord: 'सेकंदांपूर्वी',
+          minAgoWord: 'मिनिटांपूर्वी',
+          liveScoreTitle: '🏆 थेट स्कोअर',
+          scoreUpdatingLabel: 'स्कोअर अपडेट होत आहे...',
+          allLabel: 'सर्व',
+          noLiveMatchNow: 'सध्या कोणताही थेट सामना नाही',
+          nextMatchLabel: 'पुढील सामना:',
+          lastResultLabel: 'शेवटचा निकाल:',
+          moreWord: 'अधिक',
+          myFeedCatsLabel: 'माझे फीड विभाग:',
+          applyMyFeedBtn: 'माझा फीड फिल्टर लावा',
+          disableMyFeedBtn: 'माझा फीड फिल्टर बंद करा',
+          myFeedCatTech: 'तंत्रज्ञान',
+          myFeedCatSports: 'खेळ',
+          myFeedCatPolitics: 'राजकारण / जग',
+          loadingNewsLabel: 'बातम्या लोड होत आहेत...',
+          newBadge: 'नवीन',
+          mapHint: 'RSS मधून मिळालेली खरी ठिकाणे • बातमी वाचण्यासाठी बिंदूवर क्लिक करा',
+          chartTechAi: 'तंत्रज्ञान व AI',
+          chartEconomy: 'अर्थव्यवस्था',
+          chartScience: 'विज्ञान',
+          chartSports: 'क्रीडा',
+          chartPolitics: 'राजकारण',
+          chartEntertainment: 'मनोरंजन',
+          chartHealth: 'आरोग्य',
+          chartWeather: 'हवामान',
+          globalPulseTitle: '🌍 ग्लोबल पल्स - थेट माहिती',
+          myCityLabel: 'माझे शहर:',
+          allCitiesOpt: 'सर्व शहरे',
+          latestNewsSuffix: 'ताज्या बातम्या',
+          newsFoundLabel: 'बातम्या आढळल्या',
+          resetFilterAllWorldBtn: 'फिल्टर रीसेट (संपूर्ण जग)',
+          offlineBannerText: '📡 ऑफलाइन - जतन केलेल्या बातम्या दाखवत आहे (१ तास ऑफलाइन उपलब्ध)',
+          newNewsTapRefreshSuffix: 'नवीन बातम्या - ताजे करण्यासाठी टॅप करा',
+          autoCachedNote: 'स्वयं-जतन (२ मिनिटे)',
+          heroSubtitleTag: 'DWU24 - Daily World Update 24 | २४x७ थेट खऱ्या बातम्या',
+          astroDisclaimer: '✨ केवळ मनोरंजनासाठी - DWU24 भविष्य सांगत नाही',
+          showAllRashisBtn: 'सर्व राशी दाखवा',
+          noNewsInPrefix: 'या विभागात बातम्या नाहीत:',
+          originalSourceBtn: 'मूळ स्रोत ↗',
+          applyLinkBtn: 'अर्ज लिंक ↗',
+          postNameLabel: 'पदाचे नाव:',
+          lastDateLabel: 'शेवटची तारीख:',
+          bajarBhavLabel: 'बाजारभाव:',
+          havamanLabel: 'हवामान:',
+          launchPriceLabel: 'लाँच / किंमत:',
+          timeWord: 'वेळ:',
+          crimeStaySafe: 'सुरक्षित राहा - मूळ स्रोतावरून खात्री करा',
+          trendingChipBreaking: '🔥 ताज्या घडामोडी',
+          trendingChipSports: '⚽ खेळ',
+          trendingChipTech: '💻 तंत्रज्ञान',
+          trendingChipWorld: '🌍 जग',
+          trendingChipEconomy: '📈 अर्थव्यवस्था',
+          trendingChipLocal: '📍 स्थानिक',
+          trendingChipEntertainment: '🎬 मनोरंजन',
+          trendingChipScience: '🧬 विज्ञान',
+          noDataYet: 'अद्याप माहिती नाही',
+          timelineTabDesc: 'मागील २४ तासांतील जागतिक बातम्यांचा कालानुक्रम.',
+          pollTabDesc: 'आजच्या जागतिक प्रश्नावर तुमचे मत नोंदवा — फक्त खरे मतदान.',
+          quizTabDesc: 'आजच्या ५ प्रश्नांसह तुमचे सामान्य ज्ञान तपासा.',
+          claimLedgerTitle: '📜 DWU24 दावा नोंदवही',
+          sourceClaimsSuffix: 'स्रोत दावे',
+          copyClaimLinkBtn: '📋 दावा लिंक कॉपी करा',
+          coverageMeterTitle: '⚖️ वृत्तांकन फरक मीटर',
+          sourcesMatchedSuffix: 'स्रोत जुळले',
+          noOtherCoverage: 'सध्याच्या फीडमध्ये इतर प्रकाशकांचे वृत्तांकन आढळले नाही.',
+          agreeLabel: '✅ सहमत',
+          differLabel: '⚠️ भिन्न',
+          missingLabel: '❓ गहाळ',
+          minuteTimelineTitle: '⏱️ मिनिटा-मिनिटाचा घटनाक्रम',
+          onlyOneUpdateMsg: 'फक्त १ अपडेट - अधिक माहिती स्रोतात नाही',
+          singleSourceMsg: 'एकल स्रोत • सध्याच्या फीडमध्ये इतर पुष्टी देणारा स्रोत नाही.',
+          noRelatedStoriesMsg: 'सध्याच्या फीडमध्ये थेट संबंधित बातम्या आढळल्या नाहीत.',
+          citationsSuffix: 'आणि संदर्भ',
+          dwuOriginalBadge: '✍️ DWU24 मूळ लेख',
+          sourceScoreLabel: 'स्रोत स्कोअर',
+          factCheckLabel: 'तथ्य-तपासणी',
+          publicPeopleLabel: 'जनता / लोक:',
+          economyLabel: 'अर्थव्यवस्था:',
+          whatsappPreviewLabel: 'व्हॉट्सअॅप शेअर कार्ड पूर्वावलोकन',
+          tryAgainBtn: 'पुन्हा प्रयत्न करा',
+          backShortBtn: '← परत',
+          notInSourceTryAgain: 'स्रोतात नाही - पुन्हा प्रयत्न करा',
+          archivedExpiredBadge: '⚠️ बातमी संग्रहित / कालबाह्य',
+          readArrowBtn: 'वाचा →',
+          offlineShortToast: 'तुम्ही ऑफलाइन आहात - जतन केलेल्या बातम्या दाखवत आहे',
+          askChatGptLabel: 'ChatGPT ला विचारा ↗',
+          askGrokLabel: 'Grok ला विचारा ↗',
+          askPerplexityLabel: 'Perplexity ला विचारा ↗',
+          followDwu24Title: 'DWU24 फॉलो करा',
+          followDwu24Sub: 'Daily World Update - Instagram वर @dwu24.live आणि YouTube वर @dwu24live फॉलो करा!',
+          adminLoginTitle: 'अॅडमिन लॉगिन',
+          adminLoginSub: 'अॅडमिन पासवर्ड टाका',
+          adminPasswordPlaceholder: 'तुमचा पासवर्ड टाका',
+          verifyingBtn: 'तपासत आहे...',
+          loginBtn: 'लॉगिन',
+          cancelBtn: 'रद्द करा',
+          invalidCredentialsMsg: 'अवैध अॅडमिन पासवर्ड.',
+          whyTrustGotIt: 'समजले',
+          whyTrustReadSystem: 'संपूर्ण स्रोत प्रणाली वाचा →',
+          downloadPngBtn: '⬇️ PNG डाउनलोड करा',
+          copyBtn: '📋 कॉपी करा',
+          closeLlmsBtn: 'llms.txt बंद करा',
+          iosInstallTitle: 'iPhone / iPad वर DWU24 इन्स्टॉल करा',
+          scheduledBadge: '📅 नियोजित',
+          upcomingMatchLabel: 'आगामी सामना',
+          matchFactboxTitle: 'सामना तथ्य सारणी',
+          sportWord: 'खेळ',
+          leagueWord: 'स्पर्धा',
+          teamsWord: 'संघ',
+          keyMomentsTitle: '⚡ महत्त्वाचे क्षण (फक्त खरे अपडेट्स)',
+          liveMatchTimelineTitle: '🕒 थेट सामना घटनाक्रम',
+          relatedSportsNewsTitle: '📰 संबंधित क्रीडा बातम्या',
+          noMatchingNewsYet: 'अद्याप संबंधित बातम्या नाहीत.',
+          shareWaBtn: 'व्हॉट्सअॅपवर शेअर करा',
+          copyScoreBtn: 'स्कोअर कॉपी करा',
+          officialMatchCenter: 'अधिकृत मॅच सेंटर ↗',
+          aboutPageTitle: 'DWU24 बद्दल - Daily World Update 24',
+          contactPageTitle: 'DWU24 संपर्क',
+          privacyPageTitle: 'गोपनीयता धोरण - DWU24',
+          sourcePageTitle: 'DWU24 कसे कार्य करते - आमची स्रोत प्रणाली',
+          factCheckPageTitle: 'DWU24 तथ्य-तपासणी डेटाबेस',
+          creatorsPageTitle: 'DWU24 क्रिएटर हब',
+          epaperPageTitle: 'DWU24 ई-पेपर',
+          researchPageTitle: 'दैनिक जागतिक संशोधन अहवाल',
+          freeApiPageTitle: 'AI आणि संशोधकांसाठी DWU24 थेट बातम्या API'
         };
       case 'hi':
         return {
@@ -7525,7 +8654,7 @@ STRICT RULES:
           contact: 'संपर्क',
           privacy: 'गोपनीयता',
           translatingBadge: 'हिंदी में अनुवाद हो रहा है...',
-          translationUnavailable: 'Translation Not in Source - Showing English',
+          translationUnavailable: 'स्रोत में अनुवाद उपलब्ध नहीं - अंग्रेज़ी दिखाई जा रही है',
           wikiEdition: 'लाइव सत्यापित विश्वकोश',
           backToList: '← सूची पर वापस',
           closeBtn: 'बंद करें',
@@ -7661,7 +8790,148 @@ STRICT RULES:
           totalNewsTodayLabel: 'आज की कुल खबरें',
           countriesActiveLabel: 'सक्रिय देश',
           localNewsStatLabel: 'स्थानीय खबरें',
-          sourcesActiveLabel: 'सक्रिय स्रोत'
+          sourcesActiveLabel: 'सक्रिय स्रोत',
+          breakingWord: 'ब्रेकिंग न्यूज़',
+          followInstagramBtn: '📸 Instagram पर @dwu24.live फ़ॉलो करें',
+          subscribeYoutubeBtn: '▶️ YouTube पर @dwu24live सब्सक्राइब करें',
+          menuButtonLabel: 'मेनू',
+          autoOnWord: 'चालू',
+          autoOffWord: 'बंद',
+          installAppBtn: 'ऐप इंस्टॉल करें',
+          installIosBtn: 'iOS पर इंस्टॉल करें',
+          offlineLabel: 'ऑफ़लाइन',
+          cachedNewsLabel: 'कैश्ड खबरें',
+          retryBtn: 'पुनः प्रयास करें',
+          lastUpdatedWord: 'अंतिम अपडेट:',
+          nextUpdateInWord: 'अगला अपडेट',
+          updatingEllipsis: 'अपडेट हो रहा है...',
+          justNowWord: 'अभी-अभी',
+          secAgoWord: 'सेकंड पहले',
+          minAgoWord: 'मिनट पहले',
+          liveScoreTitle: '🏆 लाइव स्कोर',
+          scoreUpdatingLabel: 'स्कोर अपडेट हो रहा है...',
+          allLabel: 'सभी',
+          noLiveMatchNow: 'अभी कोई लाइव मैच नहीं है',
+          nextMatchLabel: 'अगला मैच:',
+          lastResultLabel: 'अंतिम परिणाम:',
+          moreWord: 'और',
+          myFeedCatsLabel: 'माई फीड श्रेणियाँ:',
+          applyMyFeedBtn: 'माई फीड फ़िल्टर लागू करें',
+          disableMyFeedBtn: 'माई फीड फ़िल्टर बंद करें',
+          myFeedCatTech: 'टेक',
+          myFeedCatSports: 'खेल',
+          myFeedCatPolitics: 'राजनीति / विश्व',
+          loadingNewsLabel: 'खबरें लोड हो रही हैं...',
+          newBadge: 'नया',
+          mapHint: 'RSS से प्राप्त वास्तविक स्थान • खबर पढ़ने के लिए बिंदु पर क्लिक करें',
+          chartTechAi: 'टेक और AI',
+          chartEconomy: 'अर्थव्यवस्था',
+          chartScience: 'विज्ञान',
+          chartSports: 'खेल',
+          chartPolitics: 'राजनीति',
+          chartEntertainment: 'मनोरंजन',
+          chartHealth: 'स्वास्थ्य',
+          chartWeather: 'मौसम',
+          globalPulseTitle: '🌍 ग्लोबल पल्स - लाइव जानकारी',
+          myCityLabel: 'मेरा शहर:',
+          allCitiesOpt: 'सभी शहर',
+          latestNewsSuffix: 'ताज़ा खबरें',
+          newsFoundLabel: 'खबरें मिलीं',
+          resetFilterAllWorldBtn: 'फ़िल्टर रीसेट (पूरी दुनिया)',
+          offlineBannerText: '📡 ऑफ़लाइन - कैश्ड खबरें दिखाई जा रही हैं (1 घंटे तक ऑफ़लाइन उपलब्ध)',
+          newNewsTapRefreshSuffix: 'नई खबरें - रीफ्रेश करने के लिए टैप करें',
+          autoCachedNote: 'ऑटो-कैश्ड (2 मिनट)',
+          heroSubtitleTag: 'DWU24 - Daily World Update 24 | 24/7 लाइव सच्ची खबरें',
+          astroDisclaimer: '✨ केवल मनोरंजन के लिए - DWU24 भविष्यवाणी नहीं करता',
+          showAllRashisBtn: 'सभी राशियाँ दिखाएं',
+          noNewsInPrefix: 'इस श्रेणी में कोई खबर नहीं:',
+          originalSourceBtn: 'मूल स्रोत ↗',
+          applyLinkBtn: 'आवेदन लिंक ↗',
+          postNameLabel: 'पद का नाम:',
+          lastDateLabel: 'अंतिम तिथि:',
+          bajarBhavLabel: 'मंडी भाव:',
+          havamanLabel: 'मौसम:',
+          launchPriceLabel: 'लॉन्च / कीमत:',
+          timeWord: 'समय:',
+          crimeStaySafe: 'सुरक्षित रहें - मूल स्रोत से पुष्टि करें',
+          trendingChipBreaking: '🔥 ब्रेकिंग',
+          trendingChipSports: '⚽ खेल',
+          trendingChipTech: '💻 टेक',
+          trendingChipWorld: '🌍 विश्व',
+          trendingChipEconomy: '📈 अर्थव्यवस्था',
+          trendingChipLocal: '📍 स्थानीय',
+          trendingChipEntertainment: '🎬 मनोरंजन',
+          trendingChipScience: '🧬 विज्ञान',
+          noDataYet: 'अभी कोई डेटा नहीं',
+          timelineTabDesc: 'पिछले 24 घंटों की वैश्विक खबरों का कालानुक्रमिक विवरण।',
+          pollTabDesc: 'आज के वैश्विक विषय पर अपनी राय दें — केवल वास्तविक वोट।',
+          quizTabDesc: 'आज के 5 प्रश्नों के साथ अपना सामान्य ज्ञान परखें।',
+          claimLedgerTitle: '📜 DWU24 दावा बही',
+          sourceClaimsSuffix: 'स्रोत दावे',
+          copyClaimLinkBtn: '📋 दावा लिंक कॉपी करें',
+          coverageMeterTitle: '⚖️ कवरेज अंतर मीटर',
+          sourcesMatchedSuffix: 'स्रोत मेल खाए',
+          noOtherCoverage: 'वर्तमान फ़ीड में किसी अन्य प्रकाशक की कवरेज नहीं मिली।',
+          agreeLabel: '✅ सहमत',
+          differLabel: '⚠️ भिन्न',
+          missingLabel: '❓ अनुपस्थित',
+          minuteTimelineTitle: '⏱️ मिनट-दर-मिनट घटनाक्रम',
+          onlyOneUpdateMsg: 'केवल 1 अपडेट - अधिक जानकारी स्रोत में नहीं है',
+          singleSourceMsg: 'एकल स्रोत • वर्तमान फ़ीड में कोई अन्य पुष्टि स्रोत नहीं है।',
+          noRelatedStoriesMsg: 'वर्तमान फ़ीड में सीधे संबंधित खबरें नहीं मिलीं।',
+          citationsSuffix: 'और संदर्भ',
+          dwuOriginalBadge: '✍️ DWU24 मूल रिपोर्ट',
+          sourceScoreLabel: 'स्रोत स्कोर',
+          factCheckLabel: 'तथ्य-जांच',
+          publicPeopleLabel: 'जनता / लोग:',
+          economyLabel: 'अर्थव्यवस्था:',
+          whatsappPreviewLabel: 'WhatsApp शेयर कार्ड पूर्वावलोकन',
+          tryAgainBtn: 'पुनः प्रयास करें',
+          backShortBtn: '← वापस',
+          notInSourceTryAgain: 'स्रोत में नहीं - पुनः प्रयास करें',
+          archivedExpiredBadge: '⚠️ खबर संग्रहीत / समाप्त',
+          readArrowBtn: 'पढ़ें →',
+          offlineShortToast: 'आप ऑफ़लाइन हैं - कैश्ड खबरें दिखाई जा रही हैं',
+          askChatGptLabel: 'ChatGPT से पूछें ↗',
+          askGrokLabel: 'Grok से पूछें ↗',
+          askPerplexityLabel: 'Perplexity से पूछें ↗',
+          followDwu24Title: 'DWU24 फ़ॉलो करें',
+          followDwu24Sub: 'Daily World Update - Instagram पर @dwu24.live और YouTube पर @dwu24live फ़ॉलो करें!',
+          adminLoginTitle: 'एडमिन लॉगिन',
+          adminLoginSub: 'एडमिन पासवर्ड दर्ज करें',
+          adminPasswordPlaceholder: 'अपना पासवर्ड दर्ज करें',
+          verifyingBtn: 'जाँच हो रही है...',
+          loginBtn: 'लॉगिन',
+          cancelBtn: 'रद्द करें',
+          invalidCredentialsMsg: 'अमान्य एडमिन पासवर्ड।',
+          whyTrustGotIt: 'समझ गया',
+          whyTrustReadSystem: 'पूरी स्रोत प्रणाली पढ़ें →',
+          downloadPngBtn: '⬇️ PNG डाउनलोड करें',
+          copyBtn: '📋 कॉपी करें',
+          closeLlmsBtn: 'llms.txt बंद करें',
+          iosInstallTitle: 'iPhone / iPad पर DWU24 इंस्टॉल करें',
+          scheduledBadge: '📅 निर्धारित',
+          upcomingMatchLabel: 'आगामी मैच',
+          matchFactboxTitle: 'मैच तथ्य बॉक्स',
+          sportWord: 'खेल',
+          leagueWord: 'लीग',
+          teamsWord: 'टीमें',
+          keyMomentsTitle: '⚡ मुख्य पल (केवल वास्तविक अपडेट)',
+          liveMatchTimelineTitle: '🕒 लाइव मैच टाइमलाइन',
+          relatedSportsNewsTitle: '📰 संबंधित खेल समाचार',
+          noMatchingNewsYet: 'अभी तक कोई संबंधित खबर नहीं।',
+          shareWaBtn: 'WhatsApp पर शेयर करें',
+          copyScoreBtn: 'स्कोर कॉपी करें',
+          officialMatchCenter: 'आधिकारिक मैच सेंटर ↗',
+          aboutPageTitle: 'DWU24 के बारे में - Daily World Update 24',
+          contactPageTitle: 'DWU24 संपर्क करें',
+          privacyPageTitle: 'गोपनीयता नीति - DWU24',
+          sourcePageTitle: 'DWU24 कैसे काम करता है - हमारी स्रोत प्रणाली',
+          factCheckPageTitle: 'DWU24 तथ्य-जांच डेटाबेस',
+          creatorsPageTitle: 'DWU24 क्रिएटर हब',
+          epaperPageTitle: 'DWU24 ई-पेपर',
+          researchPageTitle: 'दैनिक विश्व शोध रिपोर्ट',
+          freeApiPageTitle: 'AI और शोधकर्ताओं के लिए DWU24 लाइव न्यूज़ API'
         };
       case 'es':
         return {
@@ -7842,7 +9112,148 @@ STRICT RULES:
           totalNewsTodayLabel: 'Total Noticias Hoy',
           countriesActiveLabel: 'Países Activos',
           localNewsStatLabel: 'Noticias Locales',
-          sourcesActiveLabel: 'Fuentes Activas'
+          sourcesActiveLabel: 'Fuentes Activas',
+          breakingWord: 'ÚLTIMA HORA',
+          followInstagramBtn: '📸 Seguir a @dwu24.live en Instagram',
+          subscribeYoutubeBtn: '▶️ Suscribirse a @dwu24live en YouTube',
+          menuButtonLabel: 'Menú',
+          autoOnWord: 'SÍ',
+          autoOffWord: 'NO',
+          installAppBtn: 'Instalar App',
+          installIosBtn: 'Instalar en iOS',
+          offlineLabel: 'SIN CONEXIÓN',
+          cachedNewsLabel: 'Noticias en caché',
+          retryBtn: 'Reintentar',
+          lastUpdatedWord: 'Última actualización:',
+          nextUpdateInWord: 'Próxima actualización en',
+          updatingEllipsis: 'Actualizando...',
+          justNowWord: 'Justo ahora',
+          secAgoWord: 'seg',
+          minAgoWord: 'min',
+          liveScoreTitle: '🏆 MARCADOR EN VIVO',
+          scoreUpdatingLabel: 'Actualizando marcador...',
+          allLabel: 'Todo',
+          noLiveMatchNow: 'Sin partidos en vivo ahora',
+          nextMatchLabel: 'Próximo:',
+          lastResultLabel: 'Último resultado:',
+          moreWord: 'Más',
+          myFeedCatsLabel: 'Categorías de Mi Feed:',
+          applyMyFeedBtn: 'Aplicar filtro Mi Feed',
+          disableMyFeedBtn: 'Desactivar filtro Mi Feed',
+          myFeedCatTech: 'Tech',
+          myFeedCatSports: 'Deportes',
+          myFeedCatPolitics: 'Política / Mundo',
+          loadingNewsLabel: 'Cargando noticias...',
+          newBadge: 'NUEVO',
+          mapHint: 'Ubicaciones reales extraídas de RSS • Haz clic para abrir',
+          chartTechAi: 'Tech e IA',
+          chartEconomy: 'Economía',
+          chartScience: 'Ciencia',
+          chartSports: 'Deportes',
+          chartPolitics: 'Política',
+          chartEntertainment: 'Entretenimiento',
+          chartHealth: 'Salud',
+          chartWeather: 'Clima',
+          globalPulseTitle: '🌍 PULSO GLOBAL - INTELIGENCIA EN VIVO',
+          myCityLabel: 'Mi Ciudad:',
+          allCitiesOpt: 'Todas las ciudades',
+          latestNewsSuffix: 'Últimas Noticias',
+          newsFoundLabel: 'Noticias encontradas',
+          resetFilterAllWorldBtn: 'Reiniciar filtro (Todo el Mundo)',
+          offlineBannerText: '📡 Sin conexión - Mostrando noticias en caché (1h disponible)',
+          newNewsTapRefreshSuffix: 'Noticias nuevas - Toca para actualizar',
+          autoCachedNote: 'Caché auto (2m)',
+          heroSubtitleTag: 'DWU24 - Daily World Update 24 | Noticias Reales 24/7',
+          astroDisclaimer: '✨ Solo entretenimiento - DWU24 no predice el futuro',
+          showAllRashisBtn: 'Ver todos los signos',
+          noNewsInPrefix: 'Sin noticias en',
+          originalSourceBtn: 'Fuente Original ↗',
+          applyLinkBtn: 'Enlace de solicitud ↗',
+          postNameLabel: 'Puesto:',
+          lastDateLabel: 'Fecha límite:',
+          bajarBhavLabel: 'Precios de mercado:',
+          havamanLabel: 'Clima:',
+          launchPriceLabel: 'Lanzamiento / Precio:',
+          timeWord: 'Hora:',
+          crimeStaySafe: 'Mantente seguro - Verifica en la fuente original',
+          trendingChipBreaking: '🔥 Última Hora',
+          trendingChipSports: '⚽ Deportes',
+          trendingChipTech: '💻 Tech',
+          trendingChipWorld: '🌍 Mundo',
+          trendingChipEconomy: '📈 Economía',
+          trendingChipLocal: '📍 Local',
+          trendingChipEntertainment: '🎬 Entretenimiento',
+          trendingChipScience: '🧬 Ciencia',
+          noDataYet: 'Sin datos aún',
+          timelineTabDesc: 'Resumen cronológico de las últimas 24 horas de noticias globales.',
+          pollTabDesc: 'Participa en la encuesta diaria global — solo votos reales.',
+          quizTabDesc: 'Pon a prueba tu cultura general con las 5 preguntas de hoy.',
+          claimLedgerTitle: '📜 Registro de Afirmaciones DWU24',
+          sourceClaimsSuffix: 'Afirmaciones',
+          copyClaimLinkBtn: '📋 Copiar enlace',
+          coverageMeterTitle: '⚖️ Medidor de Cobertura',
+          sourcesMatchedSuffix: 'Fuentes coinciden',
+          noOtherCoverage: 'No se encontró cobertura de otros medios en el feed actual.',
+          agreeLabel: '✅ Coinciden',
+          differLabel: '⚠️ Difieren',
+          missingLabel: '❓ Faltan',
+          minuteTimelineTitle: '⏱️ Cronología Minuto a Minuto',
+          onlyOneUpdateMsg: 'Solo 1 actualización - No hay más en la fuente',
+          singleSourceMsg: 'Fuente única • Sin fuentes adicionales en el feed actual.',
+          noRelatedStoriesMsg: 'No se encontraron historias relacionadas en el feed actual.',
+          citationsSuffix: 'y Citas',
+          dwuOriginalBadge: '✍️ ORIGINAL DWU24',
+          sourceScoreLabel: 'Puntuación de Fuente',
+          factCheckLabel: 'Verificación',
+          publicPeopleLabel: 'Público / Personas:',
+          economyLabel: 'Economía:',
+          whatsappPreviewLabel: 'Vista previa de tarjeta WhatsApp',
+          tryAgainBtn: 'Reintentar',
+          backShortBtn: '← Volver',
+          notInSourceTryAgain: 'No en la fuente - Reintentar',
+          archivedExpiredBadge: '⚠️ Noticia archivada / expirada',
+          readArrowBtn: 'Leer →',
+          offlineShortToast: 'Estás sin conexión - Mostrando caché',
+          askChatGptLabel: 'Preguntar a ChatGPT ↗',
+          askGrokLabel: 'Preguntar a Grok ↗',
+          askPerplexityLabel: 'Preguntar a Perplexity ↗',
+          followDwu24Title: 'Sigue a DWU24',
+          followDwu24Sub: 'Daily World Update - ¡Sigue a @dwu24.live en Instagram y @dwu24live en YouTube!',
+          adminLoginTitle: 'Acceso Admin',
+          adminLoginSub: 'Introduce la contraseña de administrador',
+          adminPasswordPlaceholder: 'Introduce tu contraseña',
+          verifyingBtn: 'Verificando...',
+          loginBtn: 'Entrar',
+          cancelBtn: 'Cancelar',
+          invalidCredentialsMsg: 'Credenciales inválidas.',
+          whyTrustGotIt: 'Entendido',
+          whyTrustReadSystem: 'Leer Sistema de Fuentes completo →',
+          downloadPngBtn: '⬇️ Descargar PNG',
+          copyBtn: '📋 Copiar',
+          closeLlmsBtn: 'Cerrar llms.txt',
+          iosInstallTitle: 'Instalar DWU24 en iPhone / iPad',
+          scheduledBadge: '📅 PROGRAMADO',
+          upcomingMatchLabel: 'Próximo Partido',
+          matchFactboxTitle: 'Ficha del Partido',
+          sportWord: 'Deporte',
+          leagueWord: 'Liga',
+          teamsWord: 'Equipos',
+          keyMomentsTitle: '⚡ Momentos Clave (Solo Reales)',
+          liveMatchTimelineTitle: '🕒 Cronología del Partido',
+          relatedSportsNewsTitle: '📰 Noticias Deportivas Relacionadas',
+          noMatchingNewsYet: 'Aún no hay noticias coincidentes.',
+          shareWaBtn: 'Compartir en WhatsApp',
+          copyScoreBtn: 'Copiar Marcador',
+          officialMatchCenter: 'Centro Oficial del Partido ↗',
+          aboutPageTitle: 'Sobre DWU24 - Daily World Update 24',
+          contactPageTitle: 'Contactar a DWU24',
+          privacyPageTitle: 'Política de Privacidad - DWU24',
+          sourcePageTitle: 'Cómo funciona DWU24 - Sistema de Fuentes',
+          factCheckPageTitle: 'Base de Verificación DWU24',
+          creatorsPageTitle: 'Centro de Creadores DWU24',
+          epaperPageTitle: 'Edición Impresa DWU24',
+          researchPageTitle: 'Informe Diario de Investigación Mundial',
+          freeApiPageTitle: 'API de Noticias en Vivo DWU24 para IA e Investigadores'
         };
       case 'fr':
         return {
@@ -8023,7 +9434,148 @@ STRICT RULES:
           totalNewsTodayLabel: 'Total Actus Aujourd’hui',
           countriesActiveLabel: 'Pays Actifs',
           localNewsStatLabel: 'Actus Locales',
-          sourcesActiveLabel: 'Sources Actives'
+          sourcesActiveLabel: 'Sources Actives',
+          breakingWord: 'EN DIRECT',
+          followInstagramBtn: '📸 Suivre @dwu24.live sur Instagram',
+          subscribeYoutubeBtn: '▶️ S’abonner à @dwu24live sur YouTube',
+          menuButtonLabel: 'Menu',
+          autoOnWord: 'OUI',
+          autoOffWord: 'NON',
+          installAppBtn: 'Installer l’App',
+          installIosBtn: 'Installer sur iOS',
+          offlineLabel: 'HORS LIGNE',
+          cachedNewsLabel: 'Actus en cache',
+          retryBtn: 'Réessayer',
+          lastUpdatedWord: 'Dernière MàJ :',
+          nextUpdateInWord: 'Prochaine MàJ dans',
+          updatingEllipsis: 'Mise à jour...',
+          justNowWord: 'À l’instant',
+          secAgoWord: 's',
+          minAgoWord: 'min',
+          liveScoreTitle: '🏆 SCORE EN DIRECT',
+          scoreUpdatingLabel: 'Mise à jour du score...',
+          allLabel: 'Tout',
+          noLiveMatchNow: 'Aucun match en direct',
+          nextMatchLabel: 'Prochain match :',
+          lastResultLabel: 'Dernier résultat :',
+          moreWord: 'Plus',
+          myFeedCatsLabel: 'Catégories de Mon Flux :',
+          applyMyFeedBtn: 'Appliquer le filtre',
+          disableMyFeedBtn: 'Désactiver le filtre',
+          myFeedCatTech: 'Tech',
+          myFeedCatSports: 'Sports',
+          myFeedCatPolitics: 'Politique / Monde',
+          loadingNewsLabel: 'Chargement des actus...',
+          newBadge: 'NOUVEAU',
+          mapHint: 'Lieux réels extraits des flux RSS • Cliquez pour lire',
+          chartTechAi: 'Tech & IA',
+          chartEconomy: 'Économie',
+          chartScience: 'Science',
+          chartSports: 'Sports',
+          chartPolitics: 'Politique',
+          chartEntertainment: 'Divertissement',
+          chartHealth: 'Santé',
+          chartWeather: 'Météo',
+          globalPulseTitle: '🌍 POULS MONDIAL - INTELLIGENCE EN DIRECT',
+          myCityLabel: 'Ma Ville :',
+          allCitiesOpt: 'Toutes les villes',
+          latestNewsSuffix: 'Dernières Actus',
+          newsFoundLabel: 'Actus trouvées',
+          resetFilterAllWorldBtn: 'Réinitialiser (Monde Entier)',
+          offlineBannerText: '📡 Hors ligne - Actus en cache affichées (disponible 1h)',
+          newNewsTapRefreshSuffix: 'Nouvelles actus - Appuyez pour actualiser',
+          autoCachedNote: 'Auto-cache (2m)',
+          heroSubtitleTag: 'DWU24 - Daily World Update 24 | Infos Réelles 24/7',
+          astroDisclaimer: '✨ Divertissement uniquement - DWU24 ne prédit pas l’avenir',
+          showAllRashisBtn: 'Voir tous les signes',
+          noNewsInPrefix: 'Aucune actu dans',
+          originalSourceBtn: 'Source Originale ↗',
+          applyLinkBtn: 'Lien de candidature ↗',
+          postNameLabel: 'Poste :',
+          lastDateLabel: 'Date limite :',
+          bajarBhavLabel: 'Cours du marché :',
+          havamanLabel: 'Météo :',
+          launchPriceLabel: 'Lancement / Prix :',
+          timeWord: 'Heure :',
+          crimeStaySafe: 'Restez prudent - Vérifiez sur la source originale',
+          trendingChipBreaking: '🔥 En Direct',
+          trendingChipSports: '⚽ Sports',
+          trendingChipTech: '💻 Tech',
+          trendingChipWorld: '🌍 Monde',
+          trendingChipEconomy: '📈 Économie',
+          trendingChipLocal: '📍 Local',
+          trendingChipEntertainment: '🎬 Divertissement',
+          trendingChipScience: '🧬 Science',
+          noDataYet: 'Pas encore de données',
+          timelineTabDesc: 'Aperçu chronologique des dernières 24 heures d’actualités mondiales.',
+          pollTabDesc: 'Votez au sondage mondial du jour — uniquement des votes réels.',
+          quizTabDesc: 'Testez vos connaissances avec les 5 questions du jour.',
+          claimLedgerTitle: '📜 Registre des Affirmations DWU24',
+          sourceClaimsSuffix: 'Affirmations',
+          copyClaimLinkBtn: '📋 Copier le lien',
+          coverageMeterTitle: '⚖️ Comparateur de Couverture',
+          sourcesMatchedSuffix: 'Sources trouvées',
+          noOtherCoverage: 'Aucune autre couverture trouvée dans le flux actuel.',
+          agreeLabel: '✅ Accord',
+          differLabel: '⚠️ Divergence',
+          missingLabel: '❓ Manquant',
+          minuteTimelineTitle: '⏱️ Chronologie Minute par Minute',
+          onlyOneUpdateMsg: '1 seule mise à jour - Pas plus dans la source',
+          singleSourceMsg: 'Source unique • Aucune source corroborante dans ce flux.',
+          noRelatedStoriesMsg: 'Aucun article directement lié trouvé dans ce flux.',
+          citationsSuffix: 'et Citations',
+          dwuOriginalBadge: '✍️ ORIGINAL DWU24',
+          sourceScoreLabel: 'Score de Source',
+          factCheckLabel: 'Vérification',
+          publicPeopleLabel: 'Public / Citoyens :',
+          economyLabel: 'Économie :',
+          whatsappPreviewLabel: 'Aperçu carte WhatsApp',
+          tryAgainBtn: 'Réessayer',
+          backShortBtn: '← Retour',
+          notInSourceTryAgain: 'Absent de la source - Réessayer',
+          archivedExpiredBadge: '⚠️ Actu archivée / expirée',
+          readArrowBtn: 'Lire →',
+          offlineShortToast: 'Vous êtes hors ligne - Affichage en cache',
+          askChatGptLabel: 'Demander à ChatGPT ↗',
+          askGrokLabel: 'Demander à Grok ↗',
+          askPerplexityLabel: 'Demander à Perplexity ↗',
+          followDwu24Title: 'Suivre DWU24',
+          followDwu24Sub: 'Daily World Update - Suivez @dwu24.live sur Instagram et @dwu24live sur YouTube !',
+          adminLoginTitle: 'Connexion Admin',
+          adminLoginSub: 'Entrez le mot de passe administrateur',
+          adminPasswordPlaceholder: 'Entrez votre mot de passe',
+          verifyingBtn: 'Vérification...',
+          loginBtn: 'Connexion',
+          cancelBtn: 'Annuler',
+          invalidCredentialsMsg: 'Identifiants invalides.',
+          whyTrustGotIt: 'Compris',
+          whyTrustReadSystem: 'Lire le système de sources →',
+          downloadPngBtn: '⬇️ Télécharger PNG',
+          copyBtn: '📋 Copier',
+          closeLlmsBtn: 'Fermer llms.txt',
+          iosInstallTitle: 'Installer DWU24 sur iPhone / iPad',
+          scheduledBadge: '📅 PROGRAMMÉ',
+          upcomingMatchLabel: 'Match à venir',
+          matchFactboxTitle: 'Fiche du Match',
+          sportWord: 'Sport',
+          leagueWord: 'Ligue',
+          teamsWord: 'Équipes',
+          keyMomentsTitle: '⚡ Moments Clés (Réels Uniquement)',
+          liveMatchTimelineTitle: '🕒 Chronologie du Match',
+          relatedSportsNewsTitle: '📰 Actualités Sportives Liées',
+          noMatchingNewsYet: 'Aucune actualité correspondante pour l’instant.',
+          shareWaBtn: 'Partager sur WhatsApp',
+          copyScoreBtn: 'Copier le Score',
+          officialMatchCenter: 'Centre Officiel du Match ↗',
+          aboutPageTitle: 'À propos de DWU24 - Daily World Update 24',
+          contactPageTitle: 'Contacter DWU24',
+          privacyPageTitle: 'Politique de Confidentialité - DWU24',
+          sourcePageTitle: 'Comment fonctionne DWU24 - Système de Sources',
+          factCheckPageTitle: 'Base de Vérification DWU24',
+          creatorsPageTitle: 'Espace Créateurs DWU24',
+          epaperPageTitle: 'Édition Imprimée DWU24',
+          researchPageTitle: 'Rapport Quotidien de Recherche Mondiale',
+          freeApiPageTitle: 'API Actualités en Direct DWU24 pour IA et Chercheurs'
         };
       default:
         return {
@@ -8204,7 +9756,148 @@ STRICT RULES:
           totalNewsTodayLabel: 'Total News Today',
           countriesActiveLabel: 'Countries Active',
           localNewsStatLabel: 'Local News',
-          sourcesActiveLabel: 'Sources Active'
+          sourcesActiveLabel: 'Sources Active',
+          breakingWord: 'BREAKING',
+          followInstagramBtn: '📸 Follow @dwu24.live on Instagram',
+          subscribeYoutubeBtn: '▶️ Subscribe @dwu24live on YouTube',
+          menuButtonLabel: 'Menu',
+          autoOnWord: 'ON',
+          autoOffWord: 'OFF',
+          installAppBtn: 'Install App',
+          installIosBtn: 'Install on iOS',
+          offlineLabel: 'OFFLINE',
+          cachedNewsLabel: 'Cached News',
+          retryBtn: 'Retry',
+          lastUpdatedWord: 'Last Updated:',
+          nextUpdateInWord: 'Next Update in',
+          updatingEllipsis: 'Updating...',
+          justNowWord: 'Just now',
+          secAgoWord: 'sec ago',
+          minAgoWord: 'min ago',
+          liveScoreTitle: '🏆 LIVE SCORE',
+          scoreUpdatingLabel: 'Score Updating...',
+          allLabel: 'All',
+          noLiveMatchNow: 'No Live Match Now',
+          nextMatchLabel: 'Next Match:',
+          lastResultLabel: 'Last Result:',
+          moreWord: 'More',
+          myFeedCatsLabel: 'My Feed Categories:',
+          applyMyFeedBtn: 'Apply My Feed Filter',
+          disableMyFeedBtn: 'Disable My Feed Filter',
+          myFeedCatTech: 'Tech',
+          myFeedCatSports: 'Sports',
+          myFeedCatPolitics: 'Politics / World',
+          loadingNewsLabel: 'Loading news...',
+          newBadge: 'NEW',
+          mapHint: 'Real locations extracted from RSS • Click dot to open story',
+          chartTechAi: 'Tech & AI',
+          chartEconomy: 'Economy',
+          chartScience: 'Science',
+          chartSports: 'Sports',
+          chartPolitics: 'Politics',
+          chartEntertainment: 'Entertainment',
+          chartHealth: 'Health',
+          chartWeather: 'Weather',
+          globalPulseTitle: '🌍 GLOBAL PULSE - LIVE INTELLIGENCE',
+          myCityLabel: 'My City:',
+          allCitiesOpt: 'All Cities',
+          latestNewsSuffix: 'Latest News',
+          newsFoundLabel: 'News Found',
+          resetFilterAllWorldBtn: 'Reset Filter (All World)',
+          offlineBannerText: '📡 Offline - Showing cached news (available offline for 1 hour)',
+          newNewsTapRefreshSuffix: 'New News - Tap to Refresh',
+          autoCachedNote: 'Auto-Cached (2m)',
+          heroSubtitleTag: 'DWU24 - Daily World Update 24 | 24/7 Live Real News',
+          astroDisclaimer: '✨ For Entertainment Only - DWU24 does not predict future',
+          showAllRashisBtn: 'Show All Rashis',
+          noNewsInPrefix: 'No News in',
+          originalSourceBtn: 'Original Source ↗',
+          applyLinkBtn: 'Apply Link ↗',
+          postNameLabel: 'Post Name:',
+          lastDateLabel: 'Last Date:',
+          bajarBhavLabel: 'Bajar Bhav:',
+          havamanLabel: 'Havaman:',
+          launchPriceLabel: 'Launch / Price:',
+          timeWord: 'Time:',
+          crimeStaySafe: 'Stay Safe - Verify from Original Source',
+          trendingChipBreaking: '🔥 Breaking',
+          trendingChipSports: '⚽ Sports',
+          trendingChipTech: '💻 Tech',
+          trendingChipWorld: '🌍 World',
+          trendingChipEconomy: '📈 Economy',
+          trendingChipLocal: '📍 Local',
+          trendingChipEntertainment: '🎬 Entertainment',
+          trendingChipScience: '🧬 Science',
+          noDataYet: 'No Data Yet',
+          timelineTabDesc: 'Chronological overview of the last 24 hours of global news events.',
+          pollTabDesc: 'Vote on today’s neutral global topic — real votes only.',
+          quizTabDesc: "Test your world knowledge with today's 5 questions.",
+          claimLedgerTitle: '📜 DWU24 Claim Ledger',
+          sourceClaimsSuffix: 'Source Claims',
+          copyClaimLinkBtn: '📋 Copy Claim Link',
+          coverageMeterTitle: '⚖️ Coverage Difference Meter',
+          sourcesMatchedSuffix: 'Sources Matched',
+          noOtherCoverage: 'No other publisher coverage found in current feed.',
+          agreeLabel: '✅ Agree',
+          differLabel: '⚠️ Differ',
+          missingLabel: '❓ Missing',
+          minuteTimelineTitle: '⏱️ Minute-by-Minute Timeline',
+          onlyOneUpdateMsg: 'Only 1 update - Not in Source for more',
+          singleSourceMsg: 'Single Source • No corroborating source in current feed.',
+          noRelatedStoriesMsg: 'No directly related stories found in current feed.',
+          citationsSuffix: '& Citations',
+          dwuOriginalBadge: '✍️ DWU24 ORIGINAL',
+          sourceScoreLabel: 'Source Score',
+          factCheckLabel: 'Fact-Check',
+          publicPeopleLabel: 'Public / People:',
+          economyLabel: 'Economy:',
+          whatsappPreviewLabel: 'WhatsApp Share Card Preview',
+          tryAgainBtn: 'Try again',
+          backShortBtn: '← Back',
+          notInSourceTryAgain: 'Not in Source - Try again',
+          archivedExpiredBadge: '⚠️ News Archived / Expired',
+          readArrowBtn: 'Read →',
+          offlineShortToast: 'You are offline - Showing cached',
+          askChatGptLabel: 'Ask ChatGPT ↗',
+          askGrokLabel: 'Ask Grok ↗',
+          askPerplexityLabel: 'Ask Perplexity ↗',
+          followDwu24Title: 'Follow DWU24',
+          followDwu24Sub: 'Daily World Update - Follow @dwu24.live on Instagram + @dwu24live on YouTube!',
+          adminLoginTitle: 'Admin Login',
+          adminLoginSub: 'Enter Admin Password',
+          adminPasswordPlaceholder: 'Enter your password',
+          verifyingBtn: 'Verifying...',
+          loginBtn: 'Login',
+          cancelBtn: 'Cancel',
+          invalidCredentialsMsg: 'Invalid admin credentials.',
+          whyTrustGotIt: 'Got It',
+          whyTrustReadSystem: 'Read Full Source System →',
+          downloadPngBtn: '⬇️ Download PNG',
+          copyBtn: '📋 Copy',
+          closeLlmsBtn: 'Close llms.txt',
+          iosInstallTitle: 'Install DWU24 on iPhone / iPad',
+          scheduledBadge: '📅 SCHEDULED',
+          upcomingMatchLabel: 'Upcoming Match',
+          matchFactboxTitle: 'Match Factbox',
+          sportWord: 'Sport',
+          leagueWord: 'League',
+          teamsWord: 'Teams',
+          keyMomentsTitle: '⚡ Key Moments (Real Updates Only)',
+          liveMatchTimelineTitle: '🕒 Live Match Timeline',
+          relatedSportsNewsTitle: '📰 Related Sports News',
+          noMatchingNewsYet: 'No matching news headlines yet.',
+          shareWaBtn: 'Share WhatsApp',
+          copyScoreBtn: 'Copy Score',
+          officialMatchCenter: 'Official Match Center ↗',
+          aboutPageTitle: 'About DWU24 - Daily World Update 24',
+          contactPageTitle: 'Contact DWU24',
+          privacyPageTitle: 'Privacy Policy - DWU24',
+          sourcePageTitle: 'How DWU24 Works - Our Source System',
+          factCheckPageTitle: 'DWU24 Fact-Check Database',
+          creatorsPageTitle: 'DWU24 Creator Hub',
+          epaperPageTitle: 'DWU24 E-Paper',
+          researchPageTitle: 'Daily World Research Report',
+          freeApiPageTitle: 'DWU24 Real-Time News API for AI & Researchers'
         };
     }
   };
@@ -8215,47 +9908,70 @@ STRICT RULES:
     <div className={`min-h-screen font-sans selection:bg-red-600 selection:text-white transition-colors duration-300 ${isDarkMode ? 'bg-gray-950 text-gray-100' : 'bg-white text-gray-900'}`}>
       
       {/* TOP HEADER */}
-      <header className="bg-black text-white sticky top-0 z-50 shadow-md border-b border-red-600">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row items-center justify-between py-2.5 md:py-3 gap-2.5 md:gap-3">
+      <header className="bg-black text-white sticky top-0 z-50 shadow-md border-b border-red-600 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row items-center justify-between py-1.5 md:py-3 gap-1.5 md:gap-3">
             
-            {/* Logo & Live Clock + Mobile Clean Controls (Logo + Search + Language + ☰ Menu) */}
-            <div className="flex items-center justify-between w-full md:w-auto gap-2">
-              <div className="flex items-center space-x-2.5 min-w-0">
+            {/* Logo & Live Clock + Mobile Compact Controls (Logo + Language + Dark + Search + Menu) */}
+            <div className="flex items-center justify-between w-full md:w-auto gap-1.5 md:gap-2 min-w-0">
+              <div className="flex items-center gap-2 md:space-x-2.5 min-w-0">
                 <div 
                   onClick={handleGlobeClick}
-                  className="w-10 h-10 md:w-12 md:h-12 bg-blue-600/30 border-2 border-blue-500 rounded-2xl flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.6)] cursor-pointer shrink-0 animate-[spin_12s_linear_infinite]"
+                  className="w-10 h-10 md:w-12 md:h-12 bg-blue-600/30 border-2 border-blue-500 rounded-xl md:rounded-2xl flex items-center justify-center shadow-[0_0_15px_rgba(59,130,246,0.6)] cursor-pointer shrink-0 animate-[spin_12s_linear_infinite]"
                   title=""
                 >
-                  <Globe className="w-6 h-6 md:w-7 md:h-7 text-blue-400" />
+                  <Globe className="w-5 h-5 md:w-7 md:h-7 text-blue-400" />
                 </div>
                 <div className="min-w-0">
                   <div className="cursor-pointer min-w-0" onClick={() => navigateTo('/')}>
                     <h2 className="text-base sm:text-2xl font-black tracking-wider uppercase flex items-center gap-1 flex-wrap leading-tight">
-                      <span className="text-blue-400">DAILY</span>
-                      <span className="text-red-500">WORLD</span>
-                      <span className="text-amber-400">UPDATE</span>
+                      <span className="md:hidden text-lg font-black tracking-tight whitespace-nowrap flex items-center gap-0.5">
+                        <span className="text-blue-400">DWU</span>
+                        <span className="text-red-500">24</span>
+                      </span>
+                      <span className="hidden md:inline-flex items-center gap-1 flex-wrap">
+                        <span className="text-blue-400">DAILY</span>
+                        <span className="text-red-500">WORLD</span>
+                        <span className="text-amber-400">UPDATE</span>
+                      </span>
                     </h2>
-                    <LiveHeaderClock
-                      isOnline={isOnline}
-                      lastSyncAt={lastSyncAt}
-                      nextUpdateAt={nextUpdateAt}
-                      newsCount={newsList.length}
-                      isFetchingRss={isFetchingRss}
-                      lastRealUpdateTime={lastRealUpdateTime}
-                      rssFetchFailed={rssFetchFailed}
-                      onRetryFetch={() => fetchLiveNews(true)}
-                      onCountdownZero={() => fetchLiveNews(true)}
-                    />
+                    <div className="hidden md:block">
+                      <LiveHeaderClock
+                        isOnline={isOnline}
+                        lastSyncAt={lastSyncAt}
+                        nextUpdateAt={nextUpdateAt}
+                        newsCount={newsList.length}
+                        isFetchingRss={isFetchingRss}
+                        lastRealUpdateTime={lastRealUpdateTime}
+                        rssFetchFailed={rssFetchFailed}
+                        isInitialLoading={isInitialLoading}
+                        onRetryFetch={() => fetchLiveNews(true)}
+                        onCountdownZero={() => fetchLiveNews(true)}
+                        labels={{
+                          liveBadge: ui.liveBadge,
+                          offlineLabel: ui.offlineLabel,
+                          cachedNewsLabel: ui.cachedNewsLabel,
+                          newsWord: ui.newsWord,
+                          retryBtn: ui.retryBtn,
+                          lastUpdatedWord: ui.lastUpdatedWord,
+                          nextUpdateInWord: ui.nextUpdateInWord,
+                          updatingEllipsis: ui.updatingEllipsis,
+                          justNowWord: ui.justNowWord,
+                          secAgoWord: ui.secAgoWord,
+                          minAgoWord: ui.minAgoWord,
+                          loadingNewsLabel: ui.loadingNewsLabel,
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  <div className="hidden md:flex flex-wrap items-center gap-1.5 mt-1">
                     <a
                       href="https://instagram.com/dwu24.live"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-2 py-0.5 rounded bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white text-[10px] font-black transition-all inline-flex items-center gap-1"
                     >
-                      📸 Follow @dwu24.live on Instagram
+                      {ui.followInstagramBtn}
                     </a>
                     <a
                       href="https://youtube.com/@dwu24live"
@@ -8263,39 +9979,68 @@ STRICT RULES:
                       rel="noopener noreferrer"
                       className="px-2 py-0.5 rounded bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white text-[10px] font-black transition-all inline-flex items-center gap-1"
                     >
-                      ▶️ Subscribe @dwu24live on YouTube
+                      {ui.subscribeYoutubeBtn}
                     </a>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 md:hidden shrink-0">
+              <div className="flex items-center gap-1 md:hidden shrink-0">
+                <select
+                  aria-label={ui.languageWord}
+                  value={currentLang}
+                  onChange={(e) => setCurrentLang(e.target.value)}
+                  className="bg-red-600 hover:bg-red-500 text-white rounded-xl px-2 py-1.5 text-xs font-bold cursor-pointer min-h-[40px] max-w-[82px] truncate"
+                >
+                  {LANGUAGES.map(l => (
+                    <option key={l.code} value={l.code} className="bg-gray-900 text-white">{l.native}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  aria-label={isDarkMode ? ui.lightModeBtn : ui.darkModeBtn}
+                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  className="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-gray-900 border border-gray-700 text-amber-400 hover:bg-gray-800 cursor-pointer shrink-0"
+                >
+                  {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label={ui.searchPlaceholder}
+                  aria-expanded={mobileSearchOpen}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setMobileSearchOpen(prev => !prev);
+                  }}
+                  className={`relative w-10 h-10 inline-flex items-center justify-center rounded-xl border cursor-pointer shrink-0 transition-colors ${
+                    mobileSearchOpen
+                      ? 'bg-red-600 border-red-500 text-white'
+                      : 'bg-gray-900 border-gray-700 text-gray-200 hover:bg-gray-800'
+                  }`}
+                >
+                  {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+                  {!mobileSearchOpen && searchQuery.trim() && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
+                  )}
+                </button>
                 <button
                   type="button"
                   aria-label="Toggle Menu"
-                  onClick={() => setMobileMenuOpen(prev => !prev)}
-                  className="bg-gray-800 hover:bg-gray-700 text-white px-3 py-2 rounded-xl border border-gray-700 text-xs font-black min-h-[36px] cursor-pointer"
+                  aria-expanded={mobileMenuOpen}
+                  onClick={() => {
+                    setMobileSearchOpen(false);
+                    setMobileMenuOpen(prev => !prev);
+                  }}
+                  className="w-10 h-10 inline-flex items-center justify-center bg-gray-800 hover:bg-gray-700 text-white rounded-xl border border-gray-700 text-xs font-black cursor-pointer shrink-0"
                 >
-                  {mobileMenuOpen ? 'X' : `Menu: ${ui.menuLabel}`}
+                  {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {/* MOBILE SEARCH BAR (Clean Mobile Row) */}
-            <div className="relative w-full md:hidden">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder={ui.searchPlaceholder}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-700 rounded-xl pl-9 pr-3 py-2 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 text-xs font-semibold min-h-[36px]"
-              />
-            </div>
-
-            {/* MOBILE COLLAPSIBLE MENU DRAWER (BUG-003: Language + Secondary Actions Collapsed Here) */}
+            {/* MOBILE COLLAPSIBLE MENU DRAWER (Language + Secondary Actions + Follow Links) */}
             {mobileMenuOpen && (
-              <div className="md:hidden w-full bg-gray-950 border border-gray-800 rounded-xl p-3 space-y-2.5 text-xs font-bold">
+              <div className="md:hidden w-full max-h-[75vh] overflow-y-auto bg-gray-950 border border-gray-800 rounded-xl p-3 space-y-2.5 text-xs font-bold">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-800">
                   <span className="text-gray-300 font-black uppercase text-[11px]">🌐 {ui.languageWord}</span>
                   <select
@@ -8323,7 +10068,7 @@ STRICT RULES:
                     onClick={() => { setAutoUpdateOn(!autoUpdateOn); setMobileMenuOpen(false); }}
                     className={`px-3 py-2 rounded-lg text-left ${autoUpdateOn ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-300'}`}
                   >
-                    🔄 {ui.autoUpdateLabel} {autoUpdateOn ? 'ON' : 'OFF'}
+                    🔄 {ui.autoUpdateLabel} {autoUpdateOn ? ui.autoOnWord : ui.autoOffWord}
                   </button>
                   <button
                     type="button"
@@ -8353,7 +10098,7 @@ STRICT RULES:
                     className="bg-gray-800 text-white rounded-lg px-2.5 py-2 text-xs font-bold border border-gray-700"
                   >
                     {COUNTRIES.map(c => (
-                      <option key={c.id} value={c.id}>{c.flag} {c.name}</option>
+                      <option key={c.id} value={c.id} className="bg-gray-900 text-white">{c.flag} {c.id === 'all' ? ui.allWorldLabel.toUpperCase() : c.name}</option>
                     ))}
                   </select>
                   <button
@@ -8383,7 +10128,7 @@ STRICT RULES:
                       onClick={() => { setMobileMenuOpen(false); if (isInstallable) installPWA(); else setShowIOSInstallGuide(true); }}
                       className="px-3 py-2 rounded-lg bg-red-600 text-white text-left"
                     >
-                      📲 Install App
+                      📲 {ui.installAppBtn}
                     </button>
                   )}
                 </div>
@@ -8397,6 +10142,24 @@ STRICT RULES:
                   <button type="button" onClick={() => navigateTo('/about')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.aboutUsFooter}</button>
                   <button type="button" onClick={() => navigateTo('/contact')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.contactUsFooter}</button>
                   <button type="button" onClick={() => navigateTo('/privacy')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.privacyFooter}</button>
+                </div>
+                <div className="pt-2 border-t border-gray-800 flex flex-wrap items-center gap-2">
+                  <a
+                    href="https://instagram.com/dwu24.live"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-pink-600 to-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1"
+                  >
+                    {ui.followInstagramBtn}
+                  </a>
+                  <a
+                    href="https://youtube.com/@dwu24live"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-red-700 text-white text-[11px] font-black inline-flex items-center gap-1"
+                  >
+                    {ui.subscribeYoutubeBtn}
+                  </a>
                 </div>
               </div>
             )}
@@ -8425,7 +10188,7 @@ STRICT RULES:
                 }`}
                 title="Toggle Background Auto Update"
               >
-                <span>🔄 {ui.autoUpdateLabel} {autoUpdateOn ? 'ON' : 'OFF'}</span>
+                <span>🔄 {ui.autoUpdateLabel} {autoUpdateOn ? ui.autoOnWord : ui.autoOffWord}</span>
               </button>
 
               {/* REFRESH LIVE NEWS BUTTON */}
@@ -8479,7 +10242,7 @@ STRICT RULES:
                 className="bg-gray-900 border border-gray-700 text-white rounded-xl px-2.5 py-2 text-xs font-bold cursor-pointer min-h-[38px]"
               >
                 {COUNTRIES.map(c => (
-                  <option key={c.id} value={c.id}>{c.flag} {c.name}</option>
+                  <option key={c.id} value={c.id} className="bg-gray-900 text-white">{c.flag} {c.id === 'all' ? ui.allWorldLabel.toUpperCase() : c.name}</option>
                 ))}
               </select>
 
@@ -8535,7 +10298,7 @@ STRICT RULES:
                   title="Install DWU24 App"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Install App</span>
+                  <span>{ui.installAppBtn}</span>
                 </button>
               )}
               {!isInstalled && !isInstallable && isIOS && (
@@ -8543,10 +10306,10 @@ STRICT RULES:
                   type="button"
                   onClick={() => setShowIOSInstallGuide(true)}
                   className="hidden md:flex items-center space-x-1.5 bg-red-600 hover:bg-red-500 text-white px-3 py-2 rounded-xl text-xs font-bold shadow min-h-[38px] cursor-pointer"
-                  title="Add DWU24 to Home Screen"
+                  title={ui.iosInstallTitle}
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Install on iOS</span>
+                  <span>{ui.installIosBtn}</span>
                 </button>
               )}
 
@@ -8559,7 +10322,7 @@ STRICT RULES:
           <div className="bg-gray-900 border-t border-gray-800 py-3 px-4 shadow-sm">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center space-x-4 flex-wrap gap-y-2">
-                <span className="text-xs font-black uppercase text-red-400">My Feed Categories:</span>
+                <span className="text-xs font-black uppercase text-red-400">{ui.myFeedCatsLabel}</span>
                 <label className="flex items-center space-x-1.5 text-xs font-bold text-white cursor-pointer">
                   <input
                     type="checkbox"
@@ -8567,7 +10330,7 @@ STRICT RULES:
                     onChange={(e) => setMyFeedCategories({...myFeedCategories, Tech: e.target.checked})}
                     className="rounded accent-red-600 w-4 h-4"
                   />
-                  <span>Tech</span>
+                  <span>{ui.myFeedCatTech}</span>
                 </label>
                 <label className="flex items-center space-x-1.5 text-xs font-bold text-white cursor-pointer">
                   <input
@@ -8576,7 +10339,7 @@ STRICT RULES:
                     onChange={(e) => setMyFeedCategories({...myFeedCategories, Sports: e.target.checked})}
                     className="rounded accent-red-600 w-4 h-4"
                   />
-                  <span>Sports</span>
+                  <span>{ui.myFeedCatSports}</span>
                 </label>
                 <label className="flex items-center space-x-1.5 text-xs font-bold text-white cursor-pointer">
                   <input
@@ -8585,28 +10348,152 @@ STRICT RULES:
                     onChange={(e) => setMyFeedCategories({...myFeedCategories, Politics: e.target.checked})}
                     className="rounded accent-red-600 w-4 h-4"
                   />
-                  <span>Politics / World</span>
+                  <span>{ui.myFeedCatPolitics}</span>
                 </label>
               </div>
 
               <button
                 onClick={() => setShowOnlyMyFeed(!showOnlyMyFeed)}
                 className={`px-4 py-2 rounded-lg text-xs font-black uppercase min-h-[38px] ${
-                  showOnlyMyFeed ? 'bg-red-600 text-white' : 'bg-white text-black'
+                  showOnlyMyFeed ? 'bg-red-600 text-white' : 'bg-white dark:bg-gray-800 text-black dark:text-gray-100 dark:border dark:border-gray-700'
                 }`}
               >
-                {showOnlyMyFeed ? 'Disable My Feed Filter' : 'Apply My Feed Filter'}
+                {showOnlyMyFeed ? ui.disableMyFeedBtn : ui.applyMyFeedBtn}
               </button>
             </div>
           </div>
         )}
 
-        {/* LIVE BREAKING TOP TICKER (CSS-only 60s smooth loop, top 8 headlines, pause on hover) */}
-        <BreakingNewsTicker items={tickerItems} onSelect={handleTickerSelect} />
+        {/* MOBILE EXPANDABLE SEARCH OVERLAY (Does not permanently increase sticky height) */}
+        {mobileSearchOpen && (
+          <div className={`md:hidden absolute left-0 right-0 top-full z-50 px-3 py-2.5 border-b shadow-xl ${
+            isDarkMode ? 'bg-gray-950 border-gray-800 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+          }`}>
+            <div className="max-w-7xl mx-auto flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <input
+                  ref={mobileSearchInputRef}
+                  type="text"
+                  placeholder={ui.searchPlaceholder}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' || e.key === 'Enter') {
+                      setMobileSearchOpen(false);
+                    }
+                  }}
+                  className={`w-full rounded-xl pl-9 pr-9 py-2 text-xs font-semibold min-h-[40px] border focus:outline-none focus:ring-2 focus:ring-red-500 ${
+                    isDarkMode
+                      ? 'bg-gray-900 border-gray-700 text-white placeholder-gray-400'
+                      : 'bg-gray-100 border-gray-300 text-gray-900 placeholder-gray-500'
+                  }`}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label={currentLang === 'mr' ? 'शोध साफ करा' : currentLang === 'hi' ? 'खोज साफ़ करें' : 'Clear search'}
+                    onClick={() => {
+                      setSearchQuery('');
+                      mobileSearchInputRef.current?.focus();
+                    }}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={currentLang === 'mr' ? 'शोध बंद करा' : currentLang === 'hi' ? 'खोज बंद करें' : 'Close search'}
+                onClick={() => setMobileSearchOpen(false)}
+                className={`min-w-[40px] min-h-[40px] px-2.5 inline-flex items-center justify-center rounded-xl border text-xs font-bold cursor-pointer shrink-0 ${
+                  isDarkMode
+                    ? 'bg-gray-900 border-gray-700 text-gray-200 hover:bg-gray-800'
+                    : 'bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* MOBILE STICKY ROW 2: CATEGORY TABS HORIZONTAL SCROLL */}
+        {(routePath === '/' || routePath.startsWith('/news/')) && (
+          <div className={`md:hidden border-t px-2.5 py-0.5 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-100 border-gray-200'}`}>
+            <CategoryTabsBar
+              currentCategory={currentCategory}
+              currentLang={currentLang}
+              isDarkMode={isDarkMode}
+              hasTodayJobNews={hasTodayJobNews}
+              newBadge={ui.newBadge}
+              getCategoryLabel={getCategoryLabel}
+              onSelectCategory={handleCategoryClick}
+              showDesktopArrows={false}
+            />
+          </div>
+        )}
+
+        {/* LIVE BREAKING TOP TICKER (Sticky inside desktop header only; non-sticky on mobile below header) */}
+        <div className="hidden md:block">
+          <BreakingNewsTicker items={tickerItems} onSelect={handleTickerSelect} breakingLabel={ui.breakingWord} />
+        </div>
       </header>
 
       {(routePath === '/' || routePath.startsWith('/news/')) && (
         <>
+      {/* MOBILE NON-STICKY STATUS, FOLLOW & BREAKING TICKER STRIP (Scrolls away cleanly) */}
+      <div className="md:hidden">
+        <div className="bg-gray-950 text-white px-3 py-1.5 border-b border-gray-800 flex items-center justify-between gap-2 flex-wrap">
+          <LiveHeaderClock
+            isOnline={isOnline}
+            lastSyncAt={lastSyncAt}
+            nextUpdateAt={nextUpdateAt}
+            newsCount={newsList.length}
+            isFetchingRss={isFetchingRss}
+            lastRealUpdateTime={lastRealUpdateTime}
+            rssFetchFailed={rssFetchFailed}
+            isInitialLoading={isInitialLoading}
+            onRetryFetch={() => fetchLiveNews(true)}
+            onCountdownZero={() => fetchLiveNews(true)}
+            labels={{
+              liveBadge: ui.liveBadge,
+              offlineLabel: ui.offlineLabel,
+              cachedNewsLabel: ui.cachedNewsLabel,
+              newsWord: ui.newsWord,
+              retryBtn: ui.retryBtn,
+              lastUpdatedWord: ui.lastUpdatedWord,
+              nextUpdateInWord: ui.nextUpdateInWord,
+              updatingEllipsis: ui.updatingEllipsis,
+              justNowWord: ui.justNowWord,
+              secAgoWord: ui.secAgoWord,
+              minAgoWord: ui.minAgoWord,
+              loadingNewsLabel: ui.loadingNewsLabel,
+            }}
+          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a
+              href="https://instagram.com/dwu24.live"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-0.5 rounded bg-gradient-to-r from-pink-600 to-rose-500 text-white text-[10px] font-black inline-flex items-center gap-1"
+            >
+              {ui.followInstagramBtn}
+            </a>
+            <a
+              href="https://youtube.com/@dwu24live"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-0.5 rounded bg-gradient-to-r from-red-600 to-red-700 text-white text-[10px] font-black inline-flex items-center gap-1"
+            >
+              {ui.subscribeYoutubeBtn}
+            </a>
+          </div>
+        </div>
+        <BreakingNewsTicker items={tickerItems} onSelect={handleTickerSelect} breakingLabel={ui.breakingWord} />
+      </div>
+
       {/* LIVE SCORE TOP STRIP (Height 90px, Horizontal Smooth Scroll, Real 30s Scores Only) */}
       <LiveScoreStrip
         liveMatches={liveMatches}
@@ -8621,19 +10508,76 @@ STRICT RULES:
         }}
         isDarkMode={isDarkMode}
         updating={liveScoreUpdating}
+        labels={{
+          liveScoreTitle: ui.liveScoreTitle,
+          scoreUpdatingLabel: ui.scoreUpdatingLabel,
+          allLabel: ui.allLabel,
+          noLiveMatchNow: ui.noLiveMatchNow,
+          nextMatchLabel: ui.nextMatchLabel,
+          lastResultLabel: ui.lastResultLabel,
+          liveWord: ui.liveBadge,
+          moreWord: ui.moreWord,
+          sportNames: {
+            cricket: getCategoryLabel('Cricket'),
+            football: currentLang === 'mr' ? 'फुटबॉल' : currentLang === 'hi' ? 'फ़ुटबॉल' : 'Football',
+            tennis: currentLang === 'mr' ? 'टेनिस' : currentLang === 'hi' ? 'टेनिस' : 'Tennis',
+            f1: 'F1',
+            basketball: currentLang === 'mr' ? 'बास्केटबॉल' : currentLang === 'hi' ? 'बास्केटबॉल' : 'Basketball',
+          }
+        }}
       />
-      {/* SMART GEO-LOCATION CASCADING FILTER BAR (Country > State > District > Taluka > Village > Search News) */}
-      <section className={`lg:sticky lg:top-[108px] z-30 py-3 px-4 sm:px-6 lg:px-8 border-b shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-100 border-gray-200'}`}>
-        <div className="max-w-7xl mx-auto space-y-2.5">
+      {/* SMART GEO-LOCATION CASCADING FILTER BAR (Non-sticky & collapsible on mobile, sticky below header on lg+) */}
+      <section className={`lg:sticky lg:top-[108px] z-30 py-2 md:py-3 px-3 sm:px-6 lg:px-8 border-b shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-100 border-gray-200'}`}>
+        <div className="max-w-7xl mx-auto space-y-2 md:space-y-2.5">
+          {/* MOBILE NON-STICKY GEO COLLAPSE BAR + LOCAL FIRST QUICK TOGGLE */}
+          <div className="flex md:hidden items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={mobileGeoOpen}
+              onClick={() => setMobileGeoOpen(prev => !prev)}
+              className={`flex-1 min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                isDarkMode
+                  ? 'bg-gray-800 border-gray-700 text-gray-100 hover:bg-gray-700'
+                  : 'bg-white border-gray-300 text-gray-900 hover:bg-gray-50'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span className="truncate">
+                  {activeLocation === 'All World' ? ui.allWorldLabel : activeLocation}
+                </span>
+                <span className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded-full text-[10px] shrink-0">
+                  {loadingGeoNews || isInitialLoading ? '—' : filteredNews.length}
+                </span>
+              </span>
+              <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${mobileGeoOpen ? 'rotate-180' : ''}`} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={localFirst}
+              onClick={toggleLocalFirst}
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${
+                localFirst
+                  ? 'bg-amber-600 border-amber-500 text-white'
+                  : isDarkMode
+                    ? 'bg-gray-800 border-gray-700 text-gray-200'
+                    : 'bg-white border-gray-300 text-gray-800'
+              }`}
+            >
+              📍 {ui.localFirstBtn}
+            </button>
+          </div>
+
+          <div className={`${mobileGeoOpen ? 'block space-y-2' : 'hidden'} md:block md:space-y-2.5`}>
           {/* CASCADING DROPDOWNS: Polished horizontal pill bar with smooth mobile scroll */}
-          <div className="flex items-center gap-2 p-2 bg-white rounded-full shadow-lg border border-gray-200 overflow-x-auto whitespace-nowrap scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-2 p-2 bg-white dark:bg-gray-900 rounded-full shadow-lg border border-gray-200 dark:border-gray-800 overflow-x-auto whitespace-nowrap scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {/* 1. COUNTRY */}
             <div className="relative shrink-0">
               <select
                 aria-label="Select Country"
                 value={selectedCountry}
                 onChange={(e) => handleSelectGeoCountry(e.target.value)}
-                className="appearance-none bg-black text-white border-2 border-black rounded-full pl-4 pr-8 py-2.5 text-xs font-bold shadow-md hover:bg-gray-900 cursor-pointer outline-none transition-all"
+                className="appearance-none bg-black text-white border-2 border-black dark:border-gray-700 rounded-full pl-4 pr-8 py-2.5 text-xs font-bold shadow-md hover:bg-gray-900 cursor-pointer outline-none transition-all"
               >
                 {(() => {
                   const seenCountries = new Set<string>();
@@ -8678,13 +10622,13 @@ STRICT RULES:
                     onChange={(e) => handleSelectGeoState(e.target.value)}
                     className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
                       stateDisabled
-                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border-2 border-gray-200 dark:border-gray-700 cursor-not-allowed'
                         : selectedState
-                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                          ? 'bg-red-50 dark:bg-red-950/60 border-2 border-red-500 text-red-700 dark:text-red-300 hover:shadow-md cursor-pointer'
+                          : 'bg-white dark:bg-gray-800 text-black dark:text-gray-100 border-2 border-gray-300 dark:border-gray-700 hover:border-red-500 hover:shadow-md cursor-pointer'
                     }`}
                   >
-                    <option value="" className="bg-white text-black">
+                    <option value="" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">
                       {loadingStates
                         ? ui.translatingBadge
                         : hasCountry && stateOptions.length === 0
@@ -8692,11 +10636,11 @@ STRICT RULES:
                           : ui.allStatesOpt}
                     </option>
                     {stateOptions.map(st => (
-                      <option key={st} value={st} className="bg-white text-black">{st}</option>
+                      <option key={st} value={st} className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">{st}</option>
                     ))}
                   </select>
                   <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                    stateDisabled ? 'text-gray-400' : selectedState ? 'text-red-700' : 'text-gray-800'
+                    stateDisabled ? 'text-gray-400 dark:text-gray-500' : selectedState ? 'text-red-700 dark:text-red-300' : 'text-gray-800 dark:text-gray-300'
                   }`}>▼</span>
                 </div>
               );
@@ -8718,13 +10662,13 @@ STRICT RULES:
                     onChange={(e) => handleSelectGeoDistrict(e.target.value)}
                     className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
                       districtDisabled
-                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border-2 border-gray-200 dark:border-gray-700 cursor-not-allowed'
                         : selectedDistrict
-                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                          ? 'bg-red-50 dark:bg-red-950/60 border-2 border-red-500 text-red-700 dark:text-red-300 hover:shadow-md cursor-pointer'
+                          : 'bg-white dark:bg-gray-800 text-black dark:text-gray-100 border-2 border-gray-300 dark:border-gray-700 hover:border-red-500 hover:shadow-md cursor-pointer'
                     }`}
                   >
-                    <option value="" className="bg-white text-black">
+                    <option value="" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">
                       {loadingDistricts
                         ? ui.translatingBadge
                         : hasState && districtOptions.length === 0
@@ -8732,11 +10676,11 @@ STRICT RULES:
                           : ui.allDistrictsOpt}
                     </option>
                     {districtOptions.map(d => (
-                      <option key={d} value={d} className="bg-white text-black">{d}</option>
+                      <option key={d} value={d} className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">{d}</option>
                     ))}
                   </select>
                   <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                    districtDisabled ? 'text-gray-400' : selectedDistrict ? 'text-red-700' : 'text-gray-800'
+                    districtDisabled ? 'text-gray-400 dark:text-gray-500' : selectedDistrict ? 'text-red-700 dark:text-red-300' : 'text-gray-800 dark:text-gray-300'
                   }`}>▼</span>
                 </div>
               );
@@ -8758,13 +10702,13 @@ STRICT RULES:
                     onChange={(e) => handleSelectGeoTaluka(e.target.value)}
                     className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
                       talukaDisabled
-                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border-2 border-gray-200 dark:border-gray-700 cursor-not-allowed'
                         : selectedTaluka
-                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                          ? 'bg-red-50 dark:bg-red-950/60 border-2 border-red-500 text-red-700 dark:text-red-300 hover:shadow-md cursor-pointer'
+                          : 'bg-white dark:bg-gray-800 text-black dark:text-gray-100 border-2 border-gray-300 dark:border-gray-700 hover:border-red-500 hover:shadow-md cursor-pointer'
                     }`}
                   >
-                    <option value="" className="bg-white text-black">
+                    <option value="" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">
                       {loadingTalukas
                         ? ui.translatingBadge
                         : hasDistrict && talukaOptions.length === 0
@@ -8772,11 +10716,11 @@ STRICT RULES:
                           : ui.allTalukasOpt}
                     </option>
                     {talukaOptions.map(t => (
-                      <option key={t} value={t} className="bg-white text-black">{t}</option>
+                      <option key={t} value={t} className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">{t}</option>
                     ))}
                   </select>
                   <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                    talukaDisabled ? 'text-gray-400' : selectedTaluka ? 'text-red-700' : 'text-gray-800'
+                    talukaDisabled ? 'text-gray-400 dark:text-gray-500' : selectedTaluka ? 'text-red-700 dark:text-red-300' : 'text-gray-800 dark:text-gray-300'
                   }`}>▼</span>
                 </div>
               );
@@ -8798,13 +10742,13 @@ STRICT RULES:
                     onChange={(e) => handleSelectGeoVillage(e.target.value)}
                     className={`appearance-none rounded-full pl-4 pr-8 py-2.5 text-xs font-semibold shadow-sm transition-all outline-none ${
                       villageDisabled
-                        ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
+                        ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border-2 border-gray-200 dark:border-gray-700 cursor-not-allowed'
                         : selectedVillage
-                          ? 'bg-red-50 border-2 border-red-500 text-red-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white text-black border-2 border-gray-300 hover:border-red-500 hover:shadow-md cursor-pointer'
+                          ? 'bg-red-50 dark:bg-red-950/60 border-2 border-red-500 text-red-700 dark:text-red-300 hover:shadow-md cursor-pointer'
+                          : 'bg-white dark:bg-gray-800 text-black dark:text-gray-100 border-2 border-gray-300 dark:border-gray-700 hover:border-red-500 hover:shadow-md cursor-pointer'
                     }`}
                   >
-                    <option value="" className="bg-white text-black">
+                    <option value="" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">
                       {loadingVillages
                         ? ui.translatingBadge
                         : hasTaluka && villageOptions.length === 0
@@ -8812,11 +10756,11 @@ STRICT RULES:
                           : ui.allVillagesOpt}
                     </option>
                     {villageOptions.map(v => (
-                      <option key={v} value={v} className="bg-white text-black">{v}</option>
+                      <option key={v} value={v} className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">{v}</option>
                     ))}
                   </select>
                   <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold ${
-                    villageDisabled ? 'text-gray-400' : selectedVillage ? 'text-red-700' : 'text-gray-800'
+                    villageDisabled ? 'text-gray-400 dark:text-gray-500' : selectedVillage ? 'text-red-700 dark:text-red-300' : 'text-gray-800 dark:text-gray-300'
                   }`}>▼</span>
                 </div>
               );
@@ -8833,7 +10777,7 @@ STRICT RULES:
                   fetchLocalNews(locationSearchInput.trim());
                 }
               }}
-              className="min-w-[180px] flex-1 shrink-0 bg-white text-black border-2 border-gray-800 rounded-full px-4 py-2.5 text-xs font-medium placeholder:text-gray-500 shadow-sm focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none transition-all"
+              className="min-w-[180px] flex-1 shrink-0 bg-white dark:bg-gray-800 text-black dark:text-gray-100 border-2 border-gray-800 dark:border-gray-700 rounded-full px-4 py-2.5 text-xs font-medium placeholder:text-gray-500 dark:placeholder:text-gray-400 shadow-sm focus:border-red-500 focus:ring-2 focus:ring-red-100 dark:focus:ring-red-900/40 outline-none transition-all"
             />
             <button
               type="button"
@@ -8893,9 +10837,9 @@ STRICT RULES:
               </>
             )}
             <span className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full text-[10px] ml-1">
-              {loadingGeoNews
-                ? 'Loading news...'
-                : `${currentCategory !== 'All' ? getCategoryLabel(currentCategory) : activeLocation}${debouncedSearchQuery.trim() ? ` ${debouncedSearchQuery.trim()}` : ''} (${filteredNews.length})`}
+              {loadingGeoNews || isInitialLoading
+                ? ui.loadingNewsLabel
+                : `${currentCategory !== 'All' ? getCategoryLabel(currentCategory) : (activeLocation === 'All World' ? ui.allWorldLabel : activeLocation)}${debouncedSearchQuery.trim() ? ` ${debouncedSearchQuery.trim()}` : ''} (${filteredNews.length})`}
             </span>
             {geoFallbackNote && (
               <span className="bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-full text-[10px] font-semibold">
@@ -8903,29 +10847,20 @@ STRICT RULES:
               </span>
             )}
           </div>
+          </div>
 
-          {/* 18+1 SCROLLABLE CATEGORY FILTER ROW (Homepage Top, Below Search Bar) */}
-          <div className="flex items-center space-x-2 overflow-x-auto pt-1 pb-1 scrollbar-none">
-            {CATEGORIES.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => handleCategoryClick(cat.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 min-h-[34px] flex items-center space-x-1.5 transition-all cursor-pointer ${
-                  currentCategory === cat.id
-                    ? `${cat.color} text-white shadow-sm ring-2 ring-white/50`
-                    : isDarkMode ? 'bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <span>{cat.icon}</span>
-                <span>{getCategoryLabel(cat.id)}</span>
-                {cat.id === 'Jobs' && hasTodayJobNews && (
-                  <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase leading-none">
-                    NEW
-                  </span>
-                )}
-              </button>
-            ))}
+          {/* 18+1 SCROLLABLE CATEGORY FILTER ROW (Desktop Below Search Bar; Mobile sticky inside header Row 2) */}
+          <div className="hidden md:block">
+            <CategoryTabsBar
+              currentCategory={currentCategory}
+              currentLang={currentLang}
+              isDarkMode={isDarkMode}
+              hasTodayJobNews={hasTodayJobNews}
+              newBadge={ui.newBadge}
+              getCategoryLabel={getCategoryLabel}
+              onSelectCategory={handleCategoryClick}
+              showDesktopArrows={true}
+            />
           </div>
         </div>
       </section>
@@ -8937,7 +10872,7 @@ STRICT RULES:
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
               <MapPin className="w-4 h-4 text-red-600" /> {ui.mapTitle} — {currentLang === 'mr' ? 'कुठे काय घडलं?' : currentLang === 'hi' ? 'कहाँ क्या हुआ?' : 'WHERE DID IT HAPPEN?'}
             </h3>
-            <span className="text-[11px] text-gray-500 font-bold">Real locations extracted from RSS • Click dot to open story</span>
+            <span className="text-[11px] text-gray-500 font-bold">{ui.mapHint}</span>
           </div>
 
           {(() => {
@@ -8991,7 +10926,7 @@ STRICT RULES:
                       onClick={() => openDetail(loc.items[0])}
                       className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-red-500 cursor-pointer"
                     >
-                      <span className="text-red-600">📍 {loc.name}</span> - {loc.items.length} news{idx < Math.min(activeLocs.length, 12) - 1 ? '' : ''}
+                      <span className="text-red-600">📍 {loc.name}</span> - {loc.items.length} {ui.newsWord}{idx < Math.min(activeLocs.length, 12) - 1 ? '' : ''}
                     </button>
                   ))}
                 </div>
@@ -9022,6 +10957,7 @@ STRICT RULES:
                       setCurrentCountry(c.id);
                     }
                   }}
+                  title={c.id === 'all' ? 'All loaded news in current pool' : `Loaded pool matching ${c.name}`}
                   className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center justify-center relative min-h-[64px] cursor-pointer ${
                     isSelected
                       ? 'bg-red-600 text-white border-red-600 shadow-md'
@@ -9041,9 +10977,9 @@ STRICT RULES:
                     />
                   )}
                   <span className="text-xl mb-0.5">{c.flag}</span>
-                  <span className="text-[11px] font-black truncate w-full">{c.name}</span>
-                  <span className={`text-[10px] font-bold ${isSelected ? 'text-white/90' : 'text-gray-400'}`}>
-                    {countryCount === 0 ? ui.noNewsYet : countryCount}
+                  <span className="text-[11px] font-black truncate w-full">{c.id === 'all' ? ui.allWorldLabel.toUpperCase() : c.name}</span>
+                  <span className={`text-[10px] font-bold tabular-nums ${isSelected ? 'text-white/90' : 'text-gray-400'}`}>
+                    {isInitialLoading ? '—' : countryCount === 0 ? ui.noNewsYet : countryCount}
                   </span>
                 </button>
               );
@@ -9052,161 +10988,163 @@ STRICT RULES:
         </div>
       </section>
 
-      {/* LIVE CHARTS (100% Real Counts from newsList) */}
+      {/* LIVE CHARTS (100% Real Mutually Exclusive Counts summing to 100% of loaded pool) */}
       <section className={`py-6 px-4 sm:px-6 lg:px-8 border-b ${isDarkMode ? 'bg-gray-900/50 border-gray-800' : 'bg-gray-100/60 border-gray-200'}`}>
         <div className="max-w-7xl mx-auto">
-          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-4 flex items-center gap-2">
-            <BarChart2 className="w-4 h-4 text-red-600" /> {ui.chartsTitle}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-red-600" /> {ui.chartsTitle}
+            </h3>
+            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 tabular-nums" title="Percentages sum to 100% of unique loaded news">
+              {isInitialLoading
+                ? ui.loadingNewsLabel
+                : `${currentLang === 'mr' ? 'लोड केलेल्या बातम्या' : currentLang === 'hi' ? 'लोड की गई खबरें' : 'Loaded news'}: ${chartCounts.totalItems} • 100%`}
+            </span>
+          </div>
           {(() => {
-            const totalItems = newsList.length;
-            const hasHealthMatch = (n: any) => {
-              const cat = String(n?.category || '').trim().toLowerCase();
-              const hay = `${n?.title?.en || ''} ${n?.summary?.en || ''} ${cat}`.toLowerCase();
-              return cat === 'health' || /\b(health|medical|hospital|disease|vaccine|virus|doctor|mental health|nutrition|clinic)\b/i.test(hay);
-            };
+            const totalItems = chartCounts.totalItems;
+            const otherWorldLabel = currentLang === 'mr' ? 'इतर / जग' : currentLang === 'hi' ? 'अन्य / विश्व' : 'Other / World';
             const groups = [
-              {
-                key: 'tech',
-                label: 'Tech & AI',
-                count: newsList.filter((n: any) => {
-                  const cat = String(n?.category || '').trim().toLowerCase();
-                  return cat === 'tech' || cat === 'ai' || cat === 'technology' || matchesCategoryFilter(n, 'Tech');
-                }).length,
-                textColor: 'text-red-600',
-                barColor: 'bg-red-600',
-                icon: <Cpu className="w-4 h-4 text-red-500" />
-              },
-              {
-                key: 'economy',
-                label: 'Economy',
-                count: newsList.filter((n: any) => {
-                  const cat = String(n?.category || '').trim().toLowerCase();
-                  return cat === 'economy' || cat === 'business' || cat === 'finance' || matchesCategoryFilter(n, 'Economy');
-                }).length,
-                textColor: 'text-amber-600',
-                barColor: 'bg-amber-500',
-                icon: <DollarSign className="w-4 h-4 text-amber-500" />
-              },
-              {
-                key: 'science',
-                label: 'Science',
-                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Science')).length,
-                textColor: 'text-purple-600',
-                barColor: 'bg-purple-600',
-                icon: <Rocket className="w-4 h-4 text-purple-500" />
-              },
-              {
-                key: 'sports',
-                label: 'Sports',
-                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Sports')).length,
-                textColor: 'text-emerald-600',
-                barColor: 'bg-emerald-500',
-                icon: <Activity className="w-4 h-4 text-emerald-500" />
-              },
-              {
-                key: 'politics',
-                label: 'Politics',
-                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Politics')).length,
-                textColor: 'text-blue-600',
-                barColor: 'bg-blue-600',
-                icon: <Globe className="w-4 h-4 text-blue-500" />
-              },
-              {
-                key: 'entertainment',
-                label: 'Entertainment',
-                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Entertainment')).length,
-                textColor: 'text-pink-600',
-                barColor: 'bg-pink-500',
-                icon: <Star className="w-4 h-4 text-pink-500" />
-              },
-              {
-                key: 'health',
-                label: 'Health',
-                count: newsList.filter(hasHealthMatch).length,
-                textColor: 'text-teal-600',
-                barColor: 'bg-teal-500',
-                icon: <Activity className="w-4 h-4 text-teal-500" />
-              },
-              {
-                key: 'weather',
-                label: 'Weather',
-                count: newsList.filter((n: any) => matchesCategoryFilter(n, 'Weather')).length,
-                textColor: 'text-cyan-600',
-                barColor: 'bg-cyan-500',
-                icon: <Sun className="w-4 h-4 text-cyan-500" />
-              }
+              { key: 'tech', label: ui.chartTechAi, count: chartCounts.tech, pct: chartCounts.percentages.tech, textColor: 'text-red-600 dark:text-red-400', barColor: 'bg-red-600', icon: <Cpu className="w-4 h-4 text-red-500 shrink-0" /> },
+              { key: 'economy', label: ui.chartEconomy, count: chartCounts.economy, pct: chartCounts.percentages.economy, textColor: 'text-amber-600 dark:text-amber-400', barColor: 'bg-amber-500', icon: <DollarSign className="w-4 h-4 text-amber-500 shrink-0" /> },
+              { key: 'science', label: ui.chartScience, count: chartCounts.science, pct: chartCounts.percentages.science, textColor: 'text-purple-600 dark:text-purple-400', barColor: 'bg-purple-600', icon: <Rocket className="w-4 h-4 text-purple-500 shrink-0" /> },
+              { key: 'sports', label: ui.chartSports, count: chartCounts.sports, pct: chartCounts.percentages.sports, textColor: 'text-emerald-600 dark:text-emerald-400', barColor: 'bg-emerald-500', icon: <Activity className="w-4 h-4 text-emerald-500 shrink-0" /> },
+              { key: 'politics', label: ui.chartPolitics, count: chartCounts.politics, pct: chartCounts.percentages.politics, textColor: 'text-blue-600 dark:text-blue-400', barColor: 'bg-blue-600', icon: <Globe className="w-4 h-4 text-blue-500 shrink-0" /> },
+              { key: 'entertainment', label: ui.chartEntertainment, count: chartCounts.entertainment, pct: chartCounts.percentages.entertainment, textColor: 'text-pink-600 dark:text-pink-400', barColor: 'bg-pink-500', icon: <Star className="w-4 h-4 text-pink-500 shrink-0" /> },
+              { key: 'health', label: ui.chartHealth, count: chartCounts.health, pct: chartCounts.percentages.health, textColor: 'text-teal-600 dark:text-teal-400', barColor: 'bg-teal-500', icon: <Activity className="w-4 h-4 text-teal-500 shrink-0" /> },
+              { key: 'weather', label: ui.chartWeather, count: chartCounts.weather, pct: chartCounts.percentages.weather, textColor: 'text-cyan-600 dark:text-cyan-400', barColor: 'bg-cyan-500', icon: <Sun className="w-4 h-4 text-cyan-500 shrink-0" /> },
+              { key: 'otherWorld', label: otherWorldLabel, count: chartCounts.otherWorld, pct: chartCounts.percentages.otherWorld, textColor: 'text-slate-700 dark:text-slate-300', barColor: 'bg-slate-500', icon: <Globe className="w-4 h-4 text-slate-500 shrink-0" /> },
             ];
 
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {groups.map(g => {
-                  const pct = totalItems > 0 ? Math.min(100, Math.round((g.count / totalItems) * 100)) : 0;
-                  return (
-                    <div key={g.key} className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
-                      <div className="flex justify-between text-xs font-bold mb-2">
-                        <span className="flex items-center gap-1.5">{g.icon} {g.label}</span>
-                        <span className={`${g.textColor} font-black`}>{totalItems > 0 ? `${pct}% (${g.count})` : '0% (0)'}</span>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {groups.map(g => (
+                    <div key={g.key} className={`p-3.5 rounded-2xl border min-w-0 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold mb-2">
+                        <span className="flex items-center gap-1.5 min-w-0 truncate text-gray-900 dark:text-gray-100">{g.icon} <span className="truncate">{g.label}</span></span>
+                        <span className={`${g.textColor} font-black tabular-nums whitespace-nowrap shrink-0`}>
+                          {isInitialLoading ? '—' : totalItems > 0 ? `${g.pct}% (${g.count})` : '—'}
+                        </span>
                       </div>
-                      <div className="h-3 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                        <div style={{ width: `${pct}%` }} className={`h-full ${g.barColor} rounded-full transition-all`} />
+                      <div className="h-2.5 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                        {isInitialLoading ? (
+                          <div className="h-full w-1/3 bg-gray-300 dark:bg-gray-600 rounded-full animate-pulse" />
+                        ) : (
+                          <div style={{ width: `${totalItems > 0 ? g.pct : 0}%` }} className={`h-full ${g.barColor} rounded-full transition-all`} />
+                        )}
                       </div>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+
+                {/* Top 5 Countries + Other / World Breakdown (Exact 100% of loaded pool) */}
+                {!isInitialLoading && totalItems > 0 && worldTodayCountries.length > 0 && (
+                  <div className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-gray-800/80 border-gray-700' : 'bg-white border-gray-200 shadow-sm'}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-gray-700 dark:text-gray-200">
+                        {currentLang === 'mr' ? 'देश / विभाग वाटप (एकूण लोड केलेल्या बातम्या)' : currentLang === 'hi' ? 'देश / क्षेत्र वितरण (कुल लोड की गई खबरें)' : 'Country / Region Share (In current pool)'}
+                      </span>
+                      <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 tabular-nums">
+                        {worldTodayCountries.reduce((s, b) => s + b.pct, 0)}% • {totalItems}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                      {worldTodayCountries.map(b => {
+                        const isClickable = !b.isOther && COUNTRIES.some(c => c.id === b.id);
+                        const labelText = b.isOther ? otherWorldLabel : b.label;
+                        const content = (
+                          <>
+                            <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                              <span className="truncate text-gray-900 dark:text-gray-100">{b.flag} {labelText}</span>
+                              <span className="font-black text-red-600 dark:text-red-400 tabular-nums shrink-0">{b.pct}%</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 mt-1">
+                              <div className="h-1.5 flex-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                                <div style={{ width: `${b.pct}%` }} className={`h-full rounded-full ${b.isOther ? 'bg-slate-500' : 'bg-red-600'}`} />
+                              </div>
+                              <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 tabular-nums shrink-0">{b.count}</span>
+                            </div>
+                          </>
+                        );
+                        return isClickable ? (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setCurrentCountry(b.id)}
+                            title={`${labelText}: ${b.count} of ${totalItems} loaded news`}
+                            className={`p-2 rounded-xl border text-left transition-colors cursor-pointer min-w-0 ${
+                              currentCountry === b.id
+                                ? 'border-red-500 bg-red-50 dark:bg-red-950/40'
+                                : 'border-gray-200 dark:border-gray-700 hover:border-red-400 bg-gray-50 dark:bg-gray-900/60'
+                            }`}
+                          >
+                            {content}
+                          </button>
+                        ) : (
+                          <div
+                            key={b.id}
+                            title={`${labelText}: ${b.count} of ${totalItems} loaded news`}
+                            className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/60 min-w-0"
+                          >
+                            {content}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })()}
         </div>
       </section>
 
-      {/* GLOBAL PULSE LIVE DASHBOARD (100% Real Counts) */}
+      {/* GLOBAL PULSE LIVE DASHBOARD (100% Real Memoized Counts; never flashes 0 on initial load) */}
       <section className={`py-6 px-4 sm:px-6 lg:px-8 border-b ${isDarkMode ? 'bg-gray-950 border-gray-800' : 'bg-white border-gray-200'}`}>
         <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
-              <Activity className="w-4 h-4 text-emerald-500 animate-pulse" /> 🌍 GLOBAL PULSE - LIVE INTELLIGENCE
+              <Activity className="w-4 h-4 text-emerald-500 animate-pulse" /> {ui.globalPulseTitle}
             </h3>
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-black px-2 py-0.5 rounded bg-emerald-500/15">
-              {rssFetchFailed ? `Not in Source (Cached: ${newsList.length}) • ` : ''}
-              {new Set(newsList.map((n: any) => n.source).filter((s: string) => s && s !== 'Not in Source')).size} {ui.sourcesActiveLabel}
+            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-black px-2 py-0.5 rounded bg-emerald-500/15" title="Distinct source names in loaded pool">
+              {isInitialLoading
+                ? ui.loadingNewsLabel
+                : `${rssFetchFailed ? `Not in Source (Cached: ${globalPulseStats.totalNews}) • ` : ''}${globalPulseStats.activeSources} ${ui.sourcesActiveLabel}`}
             </span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
-              <div className="text-2xl sm:text-3xl font-black text-red-500">{newsList.length}</div>
-              <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.totalNewsTodayLabel}</div>
-            </div>
-            <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
-              <div className="text-2xl sm:text-3xl font-black text-blue-500">{newsList.filter(isItemBreakingNow).length}</div>
-              <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.breakingNowBadge.replace(/^🔴\s*/, '')}</div>
-            </div>
-            <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
-              <div className="text-2xl sm:text-3xl font-black text-amber-500">
-                {newsList.length === 0
-                  ? 0
-                  : new Set(
-                      newsList
-                        .map((n: any) => String(n?.country || '').replace(/\s+/g, ' ').trim())
-                        .filter((c: string) => {
-                          const low = c.toLowerCase();
-                          return (
-                            Boolean(c) &&
-                            low !== 'all world' &&
-                            low !== 'world' &&
-                            low !== 'global' &&
-                            low !== 'unknown' &&
-                            low !== 'not in source'
-                          );
-                        })
-                        .map((c: string) => c.toLowerCase())
-                    ).size}
+            <div title="Unique items in loaded pool" className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+              <div className={`text-2xl sm:text-3xl font-black text-red-500 tabular-nums ${isInitialLoading ? 'animate-pulse' : ''}`}>
+                {isInitialLoading ? '—' : globalPulseStats.totalNews}
               </div>
-              <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.countriesActiveLabel}</div>
+              <div className="text-xs font-bold text-gray-500 dark:text-gray-400 mt-1 uppercase">{ui.totalNewsTodayLabel}</div>
+              <div className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 mt-0.5">{currentLang === 'mr' ? 'लोड केलेल्या बातम्या' : currentLang === 'hi' ? 'लोड की गई खबरें' : 'Loaded news'}</div>
             </div>
-            <div className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
-              <div className="text-2xl sm:text-3xl font-black text-purple-500">{newsList.filter(n => n.isLocal).length}</div>
-              <div className="text-xs font-bold text-gray-400 mt-1 uppercase">{ui.localNewsStatLabel}</div>
+            <div title="Breaking items in loaded pool" className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+              <div className={`text-2xl sm:text-3xl font-black text-blue-500 tabular-nums ${isInitialLoading ? 'animate-pulse' : ''}`}>
+                {isInitialLoading ? '—' : globalPulseStats.breakingCount}
+              </div>
+              <div className="text-xs font-bold text-gray-500 dark:text-gray-400 mt-1 uppercase">{ui.breakingNowBadge.replace(/^🔴\s*/, '')}</div>
+              <div className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 mt-0.5">{currentLang === 'mr' ? 'सध्याच्या पूलमध्ये' : currentLang === 'hi' ? 'वर्तमान पूल में' : 'In current pool'}</div>
+            </div>
+            <div title="Distinct real countries in loaded pool (excluding Other / World)" className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+              <div className={`text-2xl sm:text-3xl font-black text-amber-500 tabular-nums ${isInitialLoading ? 'animate-pulse' : ''}`}>
+                {isInitialLoading ? '—' : globalPulseStats.activeCountries}
+              </div>
+              <div className="text-xs font-bold text-gray-500 dark:text-gray-400 mt-1 uppercase">{ui.countriesActiveLabel}</div>
+              <div className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 mt-0.5">{currentLang === 'mr' ? 'इतर / जग वगळून' : currentLang === 'hi' ? 'अन्य / विश्व छोड़कर' : 'Excl. Other / World'}</div>
+            </div>
+            <div title={hasActiveLocalFilter ? 'Items matching active local/geo filter' : 'Local First is OFF — no local filter applied'} className={`p-4 rounded-2xl border text-center ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+              <div className={`text-2xl sm:text-3xl font-black text-purple-500 tabular-nums ${isInitialLoading ? 'animate-pulse' : ''}`}>
+                {isInitialLoading ? '—' : hasActiveLocalFilter ? globalPulseStats.localCount : 'OFF'}
+              </div>
+              <div className="text-xs font-bold text-gray-500 dark:text-gray-400 mt-1 uppercase">{ui.localNewsStatLabel}</div>
+              <div className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 mt-0.5">
+                {hasActiveLocalFilter
+                  ? (currentLang === 'mr' ? 'स्थानिक फिल्टर सुरू' : currentLang === 'hi' ? 'स्थानीय फ़िल्टर चालू' : 'Local filter active')
+                  : (currentLang === 'mr' ? 'स्थानिक फिल्टर बंद' : currentLang === 'hi' ? 'स्थानीय फ़िल्टर बंद' : 'Local filter OFF')}
+              </div>
             </div>
           </div>
         </div>
@@ -9214,32 +11152,32 @@ STRICT RULES:
         </>
       )}
 
-      {/* NAVIGATION TABS + FAMOUS SYSTEM SUBPAGES */}
-      <div className={`border-b sticky top-16 sm:top-20 z-40 shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'}`}>
+      {/* NAVIGATION TABS + FAMOUS SYSTEM SUBPAGES (Non-sticky on mobile, sticky on md+) */}
+      <div className={`border-b md:sticky md:top-20 z-40 shadow-sm ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto scrollbar-none">
           <div className="flex space-x-5 shrink-0">
-            <button onClick={() => { navigateTo('/'); setActiveTab('news'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'news' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500'}`}>{ui.tabCurrentAffairs}</button>
-            <button onClick={() => { navigateTo('/'); setActiveTab('timeline'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'timeline' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500'}`}>{ui.tabTimeline}</button>
-            <button onClick={() => { navigateTo('/'); setActiveTab('poll'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'poll' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500'}`}>{ui.tabPoll}</button>
-            <button onClick={() => { navigateTo('/'); setActiveTab('quiz'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'quiz' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500'}`}>{ui.tabQuiz}</button>
+            <button onClick={() => { navigateTo('/'); setActiveTab('news'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'news' ? 'border-red-600 text-red-600 dark:text-red-400 font-black' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>{ui.tabCurrentAffairs}</button>
+            <button onClick={() => { navigateTo('/'); setActiveTab('timeline'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'timeline' ? 'border-red-600 text-red-600 dark:text-red-400 font-black' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>{ui.tabTimeline}</button>
+            <button onClick={() => { navigateTo('/'); setActiveTab('poll'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'poll' ? 'border-red-600 text-red-600 dark:text-red-400 font-black' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>{ui.tabPoll}</button>
+            <button onClick={() => { navigateTo('/'); setActiveTab('quiz'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'quiz' ? 'border-red-600 text-red-600 dark:text-red-400 font-black' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>{ui.tabQuiz}</button>
           </div>
           <div className="flex items-center gap-2 shrink-0 py-2">
-            <button type="button" onClick={() => navigateTo('/epaper')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/epaper' ? 'bg-red-600 text-white' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 hover:bg-red-100'}`}>
+            <button type="button" onClick={() => navigateTo('/epaper')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/epaper' ? 'bg-red-600 text-white' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-950/70'}`}>
               {ui.epaperNav}
             </button>
-            <button type="button" onClick={() => navigateTo('/topic')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath.startsWith('/topic') ? 'bg-blue-600 text-white' : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100'}`}>
+            <button type="button" onClick={() => navigateTo('/topic')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath.startsWith('/topic') ? 'bg-blue-600 text-white' : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-950/70'}`}>
               {ui.topicsNav}
             </button>
-            <button type="button" onClick={() => navigateTo('/research')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath.startsWith('/research') ? 'bg-purple-600 text-white' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100'}`}>
+            <button type="button" onClick={() => navigateTo('/research')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath.startsWith('/research') ? 'bg-purple-600 text-white' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-950/70'}`}>
               {ui.researchNav}
             </button>
-            <button type="button" onClick={() => navigateTo('/api')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/api' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'}`}>
+            <button type="button" onClick={() => navigateTo('/api')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/api' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'}`}>
               {ui.freeApiNav}
             </button>
-            <button type="button" onClick={() => navigateTo('/source')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/source' ? 'bg-gray-900 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200'}`}>
+            <button type="button" onClick={() => navigateTo('/source')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/source' ? 'bg-gray-900 dark:bg-gray-700 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700'}`}>
               {ui.sourceNav}
             </button>
-            <button type="button" onClick={() => navigateTo('/fact-check')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/fact-check' ? 'bg-amber-600 text-white' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100'}`}>
+            <button type="button" onClick={() => navigateTo('/fact-check')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/fact-check' ? 'bg-amber-600 text-white' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-950/70'}`}>
               {ui.factCheckNav}
             </button>
           </div>
@@ -9253,13 +11191,13 @@ STRICT RULES:
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
               <div>
                 <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 text-xs font-black">
-                  ⚠️ News Archived / Expired
+                  {ui.archivedExpiredBadge}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white mt-2">
-                  Not in Source - Try again
+                  {ui.notInSourceTryAgain}
                 </h2>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Requested story ({expiredNewsId}) is not in active source. Here are the latest verified DWU24 stories:
+                  ({expiredNewsId})
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -9268,14 +11206,14 @@ STRICT RULES:
                   onClick={() => fetchLiveNews(true)}
                   className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer hover:bg-blue-800"
                 >
-                  Try again
+                  {ui.tryAgainBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo('/')}
                   className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
                 >
-                  ← Back
+                  {ui.backShortBtn}
                 </button>
               </div>
             </div>
@@ -9288,14 +11226,14 @@ STRICT RULES:
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] font-bold text-red-600 uppercase">
-                      #{lIdx + 1} • {getCategoryLabel(latestItem.category || 'World')} • {latestItem.source || 'Verified Source'}
+                      #{lIdx + 1} • {getCategoryLabel(latestItem.category || 'World')} • {latestItem.source || ui.verifiedSourceFallback}
                     </div>
                     <div className="text-sm font-black text-gray-900 dark:text-white truncate mt-0.5">
                       {getLocalizedField(latestItem, 'title', currentLang)}
                     </div>
                   </div>
                   <span className="px-3 py-1 rounded bg-[#0645AD] text-white text-xs font-bold shrink-0">
-                    Read →
+                    {ui.readArrowBtn}
                   </span>
                 </div>
               ))}
@@ -9377,12 +11315,12 @@ STRICT RULES:
                   onClick={() => navigateTo('/')}
                   className="px-3.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-bold cursor-pointer"
                 >
-                  ← Back to Home
+                  {ui.backToHomeBtn}
                 </button>
               </div>
 
               <div className="space-y-2">
-                <div className="text-xs font-black uppercase tracking-wider text-red-600">DWU24 Claim Ledger</div>
+                <div className="text-xs font-black uppercase tracking-wider text-red-600">{ui.claimLedgerTitle}</div>
                 <h1 className="text-xl sm:text-2xl font-serif font-black text-gray-900 dark:text-white leading-snug">
                   {claimObj.claimText}
                 </h1>
@@ -9446,7 +11384,7 @@ STRICT RULES:
                   onClick={() => downloadCitationCard(claimObj.article)}
                   className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
                 >
-                  ⬇️ Cite DWU24 (Download PNG)
+                  {ui.downloadPngBtn} • {ui.citeDwuBtn}
                 </button>
               </div>
             </section>
@@ -9464,17 +11402,17 @@ STRICT RULES:
           const epaperShareUrl = typeof window !== 'undefined' ? window.location.href : 'https://dwu24.vercel.app/epaper';
 
           return (
-            <div className="max-w-5xl mx-auto bg-white text-black p-6 sm:p-10 rounded-xl border-2 border-black shadow-sm space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b-4 border-double border-black pb-4">
+            <div className="max-w-5xl mx-auto bg-white dark:bg-gray-900 text-black dark:text-gray-100 p-6 sm:p-10 rounded-xl border-2 border-black dark:border-gray-700 shadow-sm space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b-4 border-double border-black dark:border-gray-700 pb-4">
                 <div>
-                  <div className="text-xs font-black uppercase tracking-widest text-red-600">DWU24 Morning Edition • Daily 6 AM Verified Print</div>
-                  <h2 className="text-3xl sm:text-4xl font-serif font-black tracking-tight mt-1">DWU24 E-Paper — {todayLabel}</h2>
+                  <div className="text-xs font-black uppercase tracking-widest text-red-600 dark:text-red-400">DWU24 Morning Edition • Daily 6 AM Verified Print</div>
+                  <h2 className="text-3xl sm:text-4xl font-serif font-black tracking-tight mt-1">{ui.epaperPageTitle} — {todayLabel}</h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-3.5 py-2 rounded bg-black text-white text-xs font-bold cursor-pointer"
+                    className="px-3.5 py-2 rounded bg-black dark:bg-gray-800 text-white text-xs font-bold cursor-pointer"
                   >
                     🖨️ Print E-Paper
                   </button>
@@ -9489,7 +11427,7 @@ STRICT RULES:
                   <button
                     type="button"
                     onClick={() => navigateTo('/')}
-                    className="px-3.5 py-2 rounded border border-black text-black text-xs font-bold cursor-pointer"
+                    className="px-3.5 py-2 rounded border border-black dark:border-gray-600 text-black dark:text-gray-100 text-xs font-bold cursor-pointer"
                   >
                     ← Back
                   </button>
@@ -9497,7 +11435,7 @@ STRICT RULES:
               </div>
 
               {usingFallback && (
-                <div className="p-3 rounded border border-amber-400 bg-amber-50 text-amber-900 text-xs font-bold">
+                <div className="p-3 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold">
                   ℹ️ Aajchi batmi yet ahe — Showing latest verified dispatches.
                 </div>
               )}
@@ -9510,13 +11448,13 @@ STRICT RULES:
                     <article
                       key={`epaper-${item.id || 'item'}-${idx}`}
                       onClick={() => openDetail(item)}
-                      className="border border-gray-300 p-4 rounded-lg flex flex-col gap-2 cursor-pointer hover:bg-gray-50"
+                      className="border border-gray-300 dark:border-gray-700 p-4 rounded-lg flex flex-col gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
                     >
-                      <div className="flex items-center justify-between text-[11px] font-bold text-red-700 uppercase">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-red-700 dark:text-red-400 uppercase">
                         <span>#{idx + 1} • {getCategoryLabel(item.category || 'World')}</span>
-                        <span className="text-gray-600">{item.source || 'Verified Source'}</span>
+                        <span className="text-gray-600 dark:text-gray-400">{item.source || 'Verified Source'}</span>
                       </div>
-                      <h3 className="text-xl font-serif font-black leading-snug text-black">{title}</h3>
+                      <h3 className="text-xl font-serif font-black leading-snug text-black dark:text-white">{title}</h3>
                       <SmartNewsImage
                         src={(item as any).image ? optimizeImageUrl((item as any).image) : ''}
                         originalSrc={(item as any).originalImage}
@@ -9527,10 +11465,10 @@ STRICT RULES:
                         source={item.source || 'Verified Source'}
                         dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                         heightClass="h-32"
-                        imgClassName="w-full h-32 object-cover rounded border border-gray-200"
+                        imgClassName="w-full h-32 object-cover rounded border border-gray-200 dark:border-gray-700"
                         isOriginal={Boolean((item as any).isOriginal)}
                       />
-                      <p className="text-xs leading-relaxed text-gray-800 line-clamp-3">{summary}</p>
+                      <p className="text-xs leading-relaxed text-gray-800 dark:text-gray-300 line-clamp-3">{summary}</p>
                     </article>
                   );
                 })}
@@ -9564,13 +11502,13 @@ STRICT RULES:
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-black uppercase">Free Public API • No Key Required</span>
-                  <h2 className="text-2xl sm:text-3xl font-black mt-2">DWU24 Real-Time News API for AI & Researchers</h2>
+                  <h2 className="text-2xl sm:text-3xl font-black mt-2">{ui.freeApiPageTitle}</h2>
                   <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                     100% real verified RSS news only • Cached 5 min (&lt;300ms response) • Rate limit 100 req/min • Zero fake data
                   </p>
                 </div>
                 <button type="button" onClick={() => navigateTo('/')} className="px-4 py-2 rounded-lg bg-gray-900 dark:bg-gray-800 text-white text-xs font-bold cursor-pointer">
-                  ← Back to News
+                  {ui.backToNewsBtn}
                 </button>
               </div>
 
@@ -9670,15 +11608,15 @@ const { news, verifiedOnly } = await res.json();`}</pre>
             <div className="max-w-4xl mx-auto space-y-6">
               <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(sourceJsonLd) }}
+                dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(sourceJsonLd) }}
               />
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
                 <div>
                   <span className="px-2.5 py-1 rounded bg-gray-900 dark:bg-gray-800 text-white text-xs font-black uppercase">DWU24 Source Authority Standard</span>
-                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">How DWU24 Works - Our Source System</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">{ui.sourcePageTitle}</h1>
                 </div>
                 <button type="button" onClick={() => navigateTo('/')} className="px-4 py-2 rounded-lg bg-gray-900 dark:bg-gray-800 text-white text-xs font-bold cursor-pointer">
-                  ← Back to News
+                  {ui.backToNewsBtn}
                 </button>
               </div>
 
@@ -9785,12 +11723,12 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
             <div className="max-w-5xl mx-auto space-y-6">
               <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(factCheckJsonLd) }}
+                dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(factCheckJsonLd) }}
               />
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
                 <div>
                   <span className="px-2.5 py-1 rounded bg-amber-600 text-white text-xs font-black uppercase">Source-Based Only • Never Invented</span>
-                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">DWU24 Fact-Check Database</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">{ui.factCheckPageTitle}</h1>
                   <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
                     Checks viral claims strictly against official &amp; verified RSS sources. If no source verdict exists, shows <strong>Not Checked Yet</strong>.
                   </p>
@@ -9812,7 +11750,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   value={factCheckQuery}
                   onChange={(e) => setFactCheckQuery(e.target.value)}
                   placeholder="Search claim or topic (e.g. H-1B khara ka?, PIB Fact Check, USCIS)..."
-                  className="flex-1 px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs sm:text-sm font-medium"
+                  className="flex-1 px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 text-xs sm:text-sm font-medium"
                 />
                 <button type="submit" className="px-5 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer shrink-0">
                   Check Claim
@@ -9820,7 +11758,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               </form>
 
               {factCheckData.loading ? (
-                <div className="p-8 text-center text-xs font-bold text-amber-600 animate-pulse">Scanning verified source dispatches...</div>
+                <div className="p-8 text-center text-xs font-bold text-amber-600 dark:text-amber-400 animate-pulse">Scanning verified source dispatches...</div>
               ) : displayFactItems.length === 0 ? (
                 <div className={`p-6 rounded-xl border text-center space-y-2 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
                   <div className="text-sm font-black">Not Checked Yet</div>
@@ -9848,7 +11786,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <span className={`px-2.5 py-0.5 rounded font-black ${fcBadgeCls}`}>
                             Fact-Check: {fc.label}
                           </span>
-                          <span className="font-bold text-gray-500">
+                          <span className="font-bold text-gray-500 dark:text-gray-400">
                             Source Score: {score}/100 • {fcItem.source}
                           </span>
                         </div>
@@ -9893,7 +11831,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
                 <div>
                   <span className="px-2.5 py-1 rounded bg-purple-600 text-white text-xs font-black uppercase">Free Creator Kit • Reels &amp; Shorts</span>
-                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">DWU24 Creator Hub</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black font-serif mt-2">{ui.creatorsPageTitle}</h1>
                   <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
                     Get instant 30-second video scripts, watermarked thumbnails, and verified sources for YouTube, Instagram &amp; X. Free reuse with DWU24 credit.
                   </p>
@@ -9950,72 +11888,100 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
         {/* PAGE 1: ABOUT US (/about - Genuine Real) */}
         {routePath === '/about' && (
-          <article className="max-w-[800px] mx-auto bg-white text-gray-900 p-6 sm:p-10 rounded-xl border border-gray-200 shadow-sm space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-5">
+          <article className="max-w-[800px] mx-auto bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-6 sm:p-10 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 bg-black border-2 border-blue-500 rounded-2xl flex items-center justify-center shrink-0">
                   <Globe className="w-7 h-7 text-blue-400" />
                 </div>
                 <div>
-                  <div className="text-xs font-black uppercase tracking-wider text-red-600">DAILY WORLD UPDATE 24 (DWU24)</div>
-                  <h1 className="text-[28px] font-black text-black leading-tight mt-0.5">About DWU24 - Daily World Update 24</h1>
+                  <div className="text-xs font-black uppercase tracking-wider text-red-600 dark:text-red-400">DAILY WORLD UPDATE 24 (DWU24)</div>
+                  <h1 className="text-[28px] font-black text-black dark:text-white leading-tight mt-0.5">{ui.aboutPageTitle}</h1>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => navigateTo('/')}
-                className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
+                className="px-4 py-2 rounded-lg bg-black dark:bg-gray-800 text-white text-xs font-bold cursor-pointer hover:bg-gray-800 dark:hover:bg-gray-700"
               >
                 {ui.backToHomeBtn}
               </button>
             </div>
 
-            <div className="space-y-4 text-[16px] leading-[1.9] text-gray-800">
+            <div className="space-y-4 text-[16px] leading-[1.9] text-gray-800 dark:text-gray-300">
               <p>
-                DWU24 is a free, live news platform started by <strong>Digvijay Nalawade</strong> from Khanapur, Maharashtra, India.
+                <strong>DWU24 - Daily World Update 24</strong> is a global news platform started by <strong>Digvijay Nalawade</strong> from Khanapur, Maharashtra, India.
               </p>
               <p>
-                <strong>Our mission:</strong> To give 100% real news first, fastest, in your language - Marathi, Hindi, English, Spanish, French.
+                <strong>What DWU24 Provides:</strong> Live breaking news, world news, category feeds, a 24-hour news timeline, GK Challenge quiz, daily Global Poll, and multilingual reading (including Marathi, Hindi, English, Spanish, French, and more).
               </p>
               <p>
-                We collect news from 200+ free RSS sources - BBC, NDTV, Times of India, Google News, PTI, Official sources - We do NOT create fake news. If info is not in source, we show &quot;Not in Source&quot;.
+                <strong>How News Is Collected:</strong> DWU24 collects headlines and summaries from multiple public RSS feeds and verified official sources (such as BBC, NDTV, Times of India, Google News, PTI, and official releases). Aggregated stories credit their original publisher and link to the source. Original DWU24 desk articles, when published, are labeled separately. If a detail is missing from the source, we show &quot;Not in Source&quot; instead of inventing facts.
               </p>
               <p>
-                <strong>Our Systems:</strong> DWU24 Wikipedia Detail, Live Score, Live Ticker, Cascading Location Filter, DWU24/7 AI, Source Score, Fact-Check.
+                <strong>Editorial Honesty &amp; Corrections:</strong> We do not publish fabricated news or disguise paid content as reporting. Sponsored items, if ever displayed, are labeled &quot;Sponsored&quot;. If you spot a mistake or outdated fact, please use the{' '}
+                <button type="button" onClick={() => navigateTo('/contact')} className="text-[#0645AD] dark:text-blue-400 underline font-bold cursor-pointer">
+                  Contact page
+                </button>{' '}
+                (&quot;Report Wrong News&quot; / Correction category) or reach our official channels below so we can review and update the story.
               </p>
-              <p>
-                <strong>Our Promise:</strong> No fake news. No paid news hidden as real. Sponsored content will always be labeled &quot;Sponsored&quot;.
-              </p>
-              <div className="p-4 rounded-lg bg-gray-50 border border-gray-200 space-y-1">
-                <div className="font-black text-black">Team</div>
+              <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 space-y-2 text-sm">
+                <div className="font-black text-black dark:text-white text-base">Team &amp; Official Channels</div>
                 <p>
-                  Founder: <strong>Digvijay Nalawade</strong> - Editor: <strong>DWU24 Team</strong> - AI: <strong>DWU24/7 AI</strong> (helps summarize, never invents)
+                  Founder: <strong>Digvijay Nalawade</strong> &middot; Editorial: <strong>DWU24 Team</strong> &middot; AI assistance: <strong>DWU24/7 AI</strong> (optional summaries only, never invents facts)
+                </p>
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold">
+                  <span>
+                    Instagram:{' '}
+                    <a
+                      href="https://www.instagram.com/dwu24.live/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 underline"
+                    >
+                      @dwu24.live
+                    </a>
+                  </span>
+                  <span>
+                    YouTube:{' '}
+                    <a
+                      href="https://www.youtube.com/@dwu24live"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 underline"
+                    >
+                      @dwu24live
+                    </a>
+                  </span>
                 </p>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600">
+            <div className="pt-4 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600 dark:text-gray-400">
               <span>Last Updated: Dec 2026</span>
               <div className="flex items-center gap-4">
-                <button type="button" onClick={() => navigateTo('/contact')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.contactUsFooter}</button>
-                <button type="button" onClick={() => navigateTo('/privacy')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.privacyFooter}</button>
-                <button type="button" onClick={() => navigateTo('/source')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.sourceSystemFooter}</button>
+                <button type="button" onClick={() => navigateTo('/contact')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.contactUsFooter}</button>
+                <button type="button" onClick={() => navigateTo('/privacy')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.privacyFooter}</button>
+                <button type="button" onClick={() => navigateTo('/source')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.sourceSystemFooter}</button>
               </div>
             </div>
           </article>
         )}
 
-        {/* PAGE 2: CONTACT US (/contact - Real Form + Report Wrong News) */}
+        {/* PAGE 2: CONTACT US (/contact - Real Social Channels + Local Draft Form) */}
         {routePath === '/contact' && (() => {
-          const handleContactSubmit = (e: React.FormEvent) => {
+          const handleContactSubmit = (e: React.FormEvent<HTMLFormElement>) => {
             e.preventDefault();
             if (!contactName.trim() || !contactEmail.trim() || (!contactMessage.trim() && !wrongNewsReason.trim())) return;
+            const categoryEl = e.currentTarget.elements.namedItem('contactCategory') as HTMLSelectElement | null;
+            const selectedCategory = categoryEl?.value || (reportWrongNewsMode ? 'Correction' : 'News Tip');
             const entry = {
               id: `msg-${Date.now()}`,
+              category: selectedCategory,
               name: contactName.trim(),
               email: contactEmail.trim(),
               message: contactMessage.trim(),
-              reportWrongNews: reportWrongNewsMode,
+              reportWrongNews: reportWrongNewsMode || selectedCategory === 'Correction',
               whichNews: reportWrongNewsMode ? wrongNewsTitle.trim() : '',
               whatWrong: reportWrongNewsMode ? wrongNewsReason.trim() : '',
               savedAt: new Date().toISOString()
@@ -10032,31 +11998,66 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
             setWrongNewsTitle('');
             setWrongNewsReason('');
             setReportWrongNewsMode(false);
-            setContactSavedNotice('Thank you - We will reply in 24 hours. Message saved - We check daily.');
+            setContactSavedNotice('Draft saved locally in your browser (localStorage) only. This form does NOT send messages to a server or email. To reach DWU24 directly, please message @dwu24.live on Instagram or @dwu24live on YouTube.');
           };
 
           return (
-            <article className="max-w-[800px] mx-auto bg-white text-gray-900 p-6 sm:p-10 rounded-xl border border-gray-200 shadow-sm space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-5">
+            <article className="max-w-[800px] mx-auto bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-6 sm:p-10 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
                 <div>
-                  <div className="text-xs font-black uppercase tracking-wider text-red-600">DWU24 Editorial &amp; Support</div>
-                  <h1 className="text-[28px] font-black text-black leading-tight mt-0.5">Contact DWU24</h1>
+                  <div className="text-xs font-black uppercase tracking-wider text-red-600 dark:text-red-400">DWU24 Editorial &amp; Support</div>
+                  <h1 className="text-[28px] font-black text-black dark:text-white leading-tight mt-0.5">{ui.contactPageTitle}</h1>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigateTo('/')}
-                  className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
+                  className="px-4 py-2 rounded-lg bg-black dark:bg-gray-800 text-white text-xs font-bold cursor-pointer hover:bg-gray-800 dark:hover:bg-gray-700"
                 >
                   {ui.backToHomeBtn}
                 </button>
               </div>
 
-              <div className="space-y-3 text-[16px] leading-[1.9] text-gray-800">
-                <p>Have news tip? Found wrong news? Want to advertise? Contact us.</p>
-                <div className="p-4 rounded-lg bg-gray-50 border border-gray-200 text-sm space-y-1 font-semibold">
-                  <div>📍 Location: Khanapur, Maharashtra, India</div>
-                  <div>🌐 Website: dwu24.vercel.app</div>
+              <div className="space-y-3 text-[16px] leading-[1.9] text-gray-800 dark:text-gray-300">
+                <p>For corrections, news tips, copyright inquiries, business inquiries, or technical issues, reach DWU24 through our official channels below:</p>
+                <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm space-y-1.5 font-semibold">
+                  <div>
+                    Instagram:{' '}
+                    <a
+                      href="https://www.instagram.com/dwu24.live/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 underline"
+                    >
+                      @dwu24.live
+                    </a>
+                  </div>
+                  <div>
+                    YouTube:{' '}
+                    <a
+                      href="https://www.youtube.com/@dwu24live"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 underline"
+                    >
+                      @dwu24live
+                    </a>
+                  </div>
+                  <div>Location: Khanapur, Maharashtra, India</div>
+                  <div>
+                    Website:{' '}
+                    <a
+                      href="https://dwu24.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0645AD] dark:text-blue-400 underline"
+                    >
+                      dwu24.vercel.app
+                    </a>
+                  </div>
                 </div>
+                <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                  <strong>Note on the form below:</strong> This form saves a local draft in your own browser (<code>localStorage</code>) only — it does <strong>not</strong> send messages to a server or email inbox. Use it to prepare your message, then share it via Instagram <strong>@dwu24.live</strong> or YouTube <strong>@dwu24live</strong>.
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -10069,75 +12070,92 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   className={`px-4 py-2 rounded-lg text-xs font-black border cursor-pointer transition-colors ${
                     reportWrongNewsMode
                       ? 'bg-red-600 text-white border-red-600'
-                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-950/60'
                   }`}
                 >
                   ⚠️ Report Wrong News
                 </button>
-                <span className="text-xs text-gray-500">
-                  {reportWrongNewsMode ? 'Wrong news report fields enabled below.' : 'Spotted a mistake? Click to report which news is wrong.'}
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {reportWrongNewsMode ? 'Correction fields enabled below.' : 'Spotted a mistake? Click to prepare a correction draft.'}
                 </span>
               </div>
 
               {contactSavedNotice && (
-                <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-bold">
-                  ✅ {contactSavedNotice}
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-sm font-bold">
+                  {contactSavedNotice}
                 </div>
               )}
 
               <form onSubmit={handleContactSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">Name</label>
+                  <label htmlFor="dwu24-contact-category" className="block text-xs font-bold uppercase text-gray-700 dark:text-gray-300 mb-1">Category</label>
+                  <select
+                    key={reportWrongNewsMode ? 'corr' : 'gen'}
+                    id="dwu24-contact-category"
+                    name="contactCategory"
+                    defaultValue={reportWrongNewsMode ? 'Correction' : 'News Tip'}
+                    onChange={(e) => setReportWrongNewsMode(e.target.value === 'Correction')}
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 text-sm focus:outline-none focus:border-red-600"
+                  >
+                    <option value="Correction">Correction</option>
+                    <option value="News Tip">News Tip</option>
+                    <option value="Copyright">Copyright</option>
+                    <option value="Business">Business</option>
+                    <option value="Technical Issue">Technical Issue</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-gray-700 dark:text-gray-300 mb-1">Name</label>
                   <input
                     type="text"
                     required
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     placeholder="Your Name"
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-black text-sm focus:outline-none focus:border-red-600"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:border-red-600"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">Email</label>
+                  <label className="block text-xs font-bold uppercase text-gray-700 dark:text-gray-300 mb-1">Email</label>
                   <input
                     type="email"
                     required
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
                     placeholder="your@email.com"
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-black text-sm focus:outline-none focus:border-red-600"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:border-red-600"
                   />
                 </div>
 
                 {reportWrongNewsMode && (
-                  <div className="p-4 rounded-lg bg-red-50 border border-red-200 space-y-3">
+                  <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 space-y-3">
                     <div>
-                      <label className="block text-xs font-bold uppercase text-red-900 mb-1">Which News?</label>
+                      <label className="block text-xs font-bold uppercase text-red-900 dark:text-red-300 mb-1">Which News?</label>
                       <input
                         type="text"
                         required
                         value={wrongNewsTitle}
                         onChange={(e) => setWrongNewsTitle(e.target.value)}
                         placeholder="Paste headline or topic of the news article..."
-                        className="w-full px-3.5 py-2 rounded-lg border border-red-300 bg-white text-black text-sm focus:outline-none focus:border-red-600"
+                        className="w-full px-3.5 py-2 rounded-lg border border-red-300 dark:border-red-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:border-red-600"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold uppercase text-red-900 mb-1">What is Wrong?</label>
+                      <label className="block text-xs font-bold uppercase text-red-900 dark:text-red-300 mb-1">What is Wrong?</label>
                       <textarea
                         rows={3}
                         required
                         value={wrongNewsReason}
                         onChange={(e) => setWrongNewsReason(e.target.value)}
                         placeholder="Describe what fact is wrong and share the correct source if available..."
-                        className="w-full px-3.5 py-2 rounded-lg border border-red-300 bg-white text-black text-sm focus:outline-none focus:border-red-600"
+                        className="w-full px-3.5 py-2 rounded-lg border border-red-300 dark:border-red-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:border-red-600"
                       />
                     </div>
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                  <label className="block text-xs font-bold uppercase text-gray-700 dark:text-gray-300 mb-1">
                     {reportWrongNewsMode ? 'Additional Message (Optional)' : 'Message'}
                   </label>
                   <textarea
@@ -10146,83 +12164,87 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     value={contactMessage}
                     onChange={(e) => setContactMessage(e.target.value)}
                     placeholder="Write your news tip, feedback, or inquiry..."
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-black text-sm focus:outline-none focus:border-red-600"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-black dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:border-red-600"
                   />
                 </div>
+
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Privacy notice: Draft fields entered above are stored only inside your browser&apos;s localStorage and are not transmitted externally.
+                </p>
 
                 <button
                   type="submit"
                   className="px-6 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-black cursor-pointer"
                 >
-                  Send Message
+                  Save Local Draft
                 </button>
               </form>
 
-              <div className="pt-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600">
+              <div className="pt-4 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600 dark:text-gray-400">
                 <span>Last Updated: Dec 2026</span>
                 <div className="flex items-center gap-4">
-                  <button type="button" onClick={() => navigateTo('/about')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.aboutUsFooter}</button>
-                  <button type="button" onClick={() => navigateTo('/privacy')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.privacyFooter}</button>
+                  <button type="button" onClick={() => navigateTo('/about')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.aboutUsFooter}</button>
+                  <button type="button" onClick={() => navigateTo('/privacy')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.privacyFooter}</button>
                 </div>
               </div>
             </article>
           );
         })()}
 
-        {/* PAGE 3: PRIVACY POLICY (/privacy - AdSense Ready + English + User Language AI Translation) */}
+        {/* PAGE 3: PRIVACY POLICY (/privacy - Honest & Transparent + English + User Language AI Translation) */}
         {routePath === '/privacy' && (() => {
           const todayRealDate = formatLatnDate(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
           const translatedPrivacy = currentLang !== 'en' ? privacyTranslations[currentLang] : '';
 
           return (
-            <article className="max-w-[800px] mx-auto bg-white text-gray-900 p-6 sm:p-10 rounded-xl border border-gray-200 shadow-sm space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-5">
+            <article className="max-w-[800px] mx-auto bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-6 sm:p-10 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
                 <div>
-                  <div className="text-xs font-black uppercase tracking-wider text-emerald-700">DWU24 Legal &amp; Transparency</div>
-                  <h1 className="text-[28px] font-black text-black leading-tight mt-0.5">Privacy Policy - DWU24</h1>
+                  <div className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">DWU24 Legal &amp; Transparency</div>
+                  <h1 className="text-[28px] font-black text-black dark:text-white leading-tight mt-0.5">{ui.privacyPageTitle}</h1>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigateTo('/')}
-                  className="px-4 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer hover:bg-gray-800"
+                  className="px-4 py-2 rounded-lg bg-black dark:bg-gray-800 text-white text-xs font-bold cursor-pointer hover:bg-gray-800 dark:hover:bg-gray-700"
                 >
                   {ui.backToHomeBtn}
                 </button>
               </div>
 
-              <div className="space-y-4 text-[16px] leading-[1.9] text-gray-800">
+              <div className="space-y-4 text-[16px] leading-[1.9] text-gray-800 dark:text-gray-300">
                 <p>
-                  <strong>1. What We Collect:</strong> We collect only what you give - Search, Language choice, Saved news, Poll votes - Stored in your browser (localStorage). We do NOT collect your name, phone, location without permission.
+                  <strong>1. What We Store Locally (localStorage):</strong> DWU24 does not require user accounts for reading news and does not sell personal data. Preferences and local activity are stored in your own browser&apos;s <code>localStorage</code>, including: theme choice (<code>dwu24-theme</code>), language choice (<code>dwu24_lang</code>), daily poll votes (<code>dwu24_poll_votes</code>), GK Challenge progress and scores (<code>dwu24_gk_progress</code>), translation cache, saved news, local contact drafts (<code>dwu24_contact</code>), and an admin session token (only when an administrator signs in). You can clear this data at any time through your browser settings.
                 </p>
                 <p>
-                  <strong>2. Cookies:</strong> DWU24 uses cookies for Language, Saved news, Dark Mode. Google AdSense uses cookies to show ads - You can turn off cookies in browser.
+                  <strong>2. Cookies &amp; Analytics:</strong> DWU24 does not currently run Google Analytics or third-party behavioral analytics trackers. Normal server hosting logs may process basic technical requests (such as IP address or user-agent) needed to deliver pages and protect against abuse.
                 </p>
                 <p>
-                  <strong>3. Google AdSense:</strong> We use Google AdSense to show ads. Google may use cookies (DART) to show ads based on your interests. You can opt out at{' '}
+                  <strong>3. Advertising (Google AdSense):</strong> Third-party display ads are not yet active on DWU24. If and when advertising (such as Google AdSense) is enabled in the future, third-party vendors may use cookies (including Google&apos;s DART cookie) to serve ads based on your visits to this or other websites. You can manage or opt out of personalized Google ads at{' '}
                   <a
                     href="https://www.google.com/settings/ads"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#0645AD] underline break-all"
+                    className="text-[#0645AD] dark:text-blue-400 underline break-all"
                   >
                     https://www.google.com/settings/ads
                   </a>
                 </p>
                 <p>
-                  <strong>4. Third-Party:</strong> We use RSS from BBC, NDTV, etc. - Clicking Original Source goes to that site - That site has its own privacy.
+                  <strong>4. External Links &amp; RSS Sources:</strong> DWU24 aggregates public RSS feeds and links to original publishers (such as BBC, NDTV, and others). Clicking an original source link takes you to that external website, which operates under its own privacy policy and terms.
                 </p>
                 <p>
-                  <strong>5. Children:</strong> DWU24 is safe for all - We do NOT collect data from children.
+                  <strong>5. Children:</strong> DWU24 is a general news platform and does not knowingly collect personal information from children.
                 </p>
                 <p>
-                  <strong>6. Changes:</strong> If we change policy, we update date here. <strong>Last Updated: Dec 2026 ({todayRealDate})</strong>
+                  <strong>6. Updates:</strong> When this policy changes, we update the date below. <strong>Last Updated: Dec 2026 ({todayRealDate})</strong>
                 </p>
                 <p>
-                  <strong>7. Contact:</strong> For privacy questions, use{' '}
+                  <strong>7. Contact:</strong> For privacy questions or data inquiries, please visit the{' '}
                   <button
                     type="button"
                     onClick={() => navigateTo('/contact')}
-                    className="text-[#0645AD] underline font-bold cursor-pointer"
+                    className="text-[#0645AD] dark:text-blue-400 underline font-bold cursor-pointer"
                   >
                     Contact page
                   </button>.
@@ -10230,25 +12252,25 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               </div>
 
               {currentLang !== 'en' && (
-                <section className="p-5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
-                  <div className="text-xs font-black uppercase text-[#0645AD]">
+                <section className="p-5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-2">
+                  <div className="text-xs font-black uppercase text-[#0645AD] dark:text-blue-400">
                     Translated Summary ({LANGUAGES.find(l => l.code === currentLang)?.name || currentLang.toUpperCase()})
                   </div>
                   {privacyTranslating && !translatedPrivacy ? (
-                    <p className="text-sm text-gray-600 italic">Translating Privacy Policy...</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 italic">Translating Privacy Policy...</p>
                   ) : translatedPrivacy ? (
-                    <div className="text-[16px] leading-[1.9] text-gray-800 whitespace-pre-line">{translatedPrivacy}</div>
+                    <div className="text-[16px] leading-[1.9] text-gray-800 dark:text-gray-200 whitespace-pre-line">{translatedPrivacy}</div>
                   ) : (
-                    <p className="text-xs text-gray-600">English legal policy shown above.</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">English legal policy shown above.</p>
                   )}
                 </section>
               )}
 
-              <div className="pt-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600">
+              <div className="pt-4 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-gray-600 dark:text-gray-400">
                 <span>Last Updated: Dec 2026</span>
                 <div className="flex items-center gap-4">
-                  <button type="button" onClick={() => navigateTo('/about')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.aboutUsFooter}</button>
-                  <button type="button" onClick={() => navigateTo('/contact')} className="text-[#0645AD] hover:underline cursor-pointer">{ui.contactUsFooter}</button>
+                  <button type="button" onClick={() => navigateTo('/about')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.aboutUsFooter}</button>
+                  <button type="button" onClick={() => navigateTo('/contact')} className="text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer">{ui.contactUsFooter}</button>
                 </div>
               </div>
             </article>
@@ -10290,7 +12312,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
                         slug === tp.slug
                           ? 'bg-[#0645AD] text-white border-[#0645AD]'
-                          : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-[#0645AD] dark:text-blue-400 hover:bg-blue-50'
+                          : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-[#0645AD] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40'
                       }`}
                     >
                       {tp.title} ({tp.count})
@@ -10458,7 +12480,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
                 <div>
                   <span className="px-2.5 py-1 rounded bg-purple-600 text-white text-xs font-black uppercase">DWU24 Research Bureau • Real Data Only</span>
-                  <h2 className="text-2xl sm:text-3xl font-black font-serif mt-2">Daily World Research Report — {activeDate}</h2>
+                  <h2 className="text-2xl sm:text-3xl font-black font-serif mt-2">{ui.researchPageTitle} — {activeDate}</h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {reportFound && rData && (
@@ -10687,26 +12709,26 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                         myFeedBarFilter === tab
                           ? 'bg-red-600 text-white'
-                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-100'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
                       }`}
                     >
-                      {tab}
+                      {tab === 'Business' ? getCategoryLabel('Economy') : ['All', 'World', 'India', 'Sports', 'Tech'].includes(tab) ? getCategoryLabel(tab) : tab}
                     </button>
                   ))}
                 </div>
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-bold text-gray-600 dark:text-gray-400">📍 {currentLang === 'mr' ? 'माझे शहर:' : currentLang === 'hi' ? 'मेरा शहर:' : 'My City:'}</span>
+                  <span className="font-bold text-gray-600 dark:text-gray-400">📍 {ui.myCityLabel}</span>
                   <select
                     value={myCity}
                     onChange={(e) => setMyCity(e.target.value)}
-                    className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-2.5 py-1 font-bold text-xs cursor-pointer"
+                    className="bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-lg px-2.5 py-1 font-bold text-xs cursor-pointer"
                   >
-                    <option value="">{currentLang === 'mr' ? 'सर्व शहरे' : currentLang === 'hi' ? 'सभी शहर' : 'All Cities'}</option>
-                    <option value="Pune">Pune</option>
-                    <option value="Mumbai">Mumbai</option>
-                    <option value="Kolhapur">Kolhapur</option>
-                    <option value="Delhi">Delhi</option>
-                    <option value="Bengaluru">Bengaluru</option>
+                    <option value="" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">{ui.allCitiesOpt}</option>
+                    <option value="Pune" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">Pune</option>
+                    <option value="Mumbai" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">Mumbai</option>
+                    <option value="Kolhapur" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">Kolhapur</option>
+                    <option value="Delhi" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">Delhi</option>
+                    <option value="Bengaluru" className="bg-white dark:bg-gray-900 text-black dark:text-gray-100">Bengaluru</option>
                   </select>
                 </div>
               </div>
@@ -10717,10 +12739,16 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-900'}`}>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-base sm:text-lg font-black">
-                        {selectedVillage || selectedTaluka || selectedDistrict || selectedState || selectedCountry || activeLocation}{debouncedSearchQuery.trim() ? ` "${debouncedSearchQuery.trim()}"` : ''} - Latest News
+                        {selectedVillage || selectedTaluka || selectedDistrict || selectedState || (selectedCountry === 'All World' ? ui.allWorldLabel : selectedCountry) || (activeLocation === 'All World' ? ui.allWorldLabel : activeLocation)}{debouncedSearchQuery.trim() ? ` "${debouncedSearchQuery.trim()}"` : ''} - {ui.latestNewsSuffix}
                       </h2>
-                      <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-xs font-black">
-                        {filteredNews.length} News Found
+                      <span
+                        title={debouncedSearchQuery.trim() ? 'Current search results count' : 'Items matching current filter'}
+                        className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-xs font-black tabular-nums"
+                      >
+                        {filteredNews.length}{' '}
+                        {debouncedSearchQuery.trim()
+                          ? (currentLang === 'mr' ? 'शोध निकाल' : currentLang === 'hi' ? 'खोज परिणाम' : 'search results')
+                          : (currentLang === 'mr' ? 'सध्याच्या पूलमध्ये' : currentLang === 'hi' ? 'वर्तमान पूल में' : `in current pool`)}
                       </span>
                     </div>
                     <button
@@ -10728,7 +12756,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       onClick={resetGeoFilter}
                       className="px-3 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-white text-xs font-bold cursor-pointer"
                     >
-                      Reset Filter (All World)
+                      {ui.resetFilterAllWorldBtn}
                     </button>
                   </div>
                   {geoFallbackNote && (
@@ -10741,21 +12769,21 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
               {myCity && !hasExactMyCityMatches && (
                 <div className="mb-3 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-800 dark:text-amber-300">
-                  ℹ️ {myCity} chi batmi nahi - {myCityFallbackState} chi batmi dakhavat ahe
+                  ℹ️ {currentLang === 'mr' ? `${myCity} ची बातमी नाही - ${myCityFallbackState} ची बातमी दाखवत आहे` : currentLang === 'hi' ? `${myCity} की खबर नहीं - ${myCityFallbackState} की खबरें दिखाई जा रही हैं` : `No exact ${myCity} stories - Showing ${myCityFallbackState} news`}
                 </div>
               )}
 
               {/* OFFLINE / CACHED / NEW NEWS LIVE BANNER (Non-intrusive, zero flicker) */}
               {!isOnline && (
                 <div className="mb-3 px-3.5 py-2 rounded-lg bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-                  <span>📡 Offline - Showing cached news (available offline for 1 hour)</span>
+                  <span>{ui.offlineBannerText}</span>
                 </div>
               )}
               {isOnline && (showingCachedNotice || rssFetchFailed) && (isFetchingRss || rssFetchFailed) && (
                 <div className="mb-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
                   {rssFetchFailed && !isFetchingRss
-                    ? `Not in Source (Cached: ${newsList.length}) - Retrying in 5m`
-                    : 'Showing cached news - Live retrying...'}
+                    ? `Not in Source (${ui.cachedNewsLabel}: ${newsList.length})`
+                    : `${ui.cachedNewsLabel} - ${ui.updatingEllipsis}`}
                 </div>
               )}
               {pendingNewItems.length > 0 && (
@@ -10765,22 +12793,36 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     onClick={applyPendingNewItems}
                     className="px-4 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-black shadow-md transition-all cursor-pointer flex items-center gap-2"
                   >
-                    <span>🔴 {pendingNewItems.length} New News - Tap to Refresh</span>
+                    <span>🔴 {pendingNewItems.length} {ui.newNewsTapRefreshSuffix}</span>
                   </button>
                 </div>
               )}
 
-              {/* MAX 1-SEC INITIAL SKELETON SHIMMER (ONLY ON EMPTY COLD START) */}
-              {showQuickSkeleton && isFetchingRss && newsList.length === 0 && (
-                <div className="mb-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {[0, 1, 2].map(idx => (
-                    <div key={`sk-${idx}`} className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 animate-pulse space-y-2.5">
-                      <div className="h-3 w-24 bg-gray-200 dark:bg-gray-800 rounded" />
-                      <div className="h-5 w-full bg-gray-200 dark:bg-gray-800 rounded" />
+              {/* INITIAL LOADING HERO + CARD SKELETON (Matches real layout size; never hangs forever) */}
+              {isInitialLoading && (
+                <div className="mb-8 space-y-6" aria-busy="true" aria-label={ui.loadingNewsLabel}>
+                  <div className="rounded-[12px] border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden animate-pulse">
+                    <div className="h-56 w-full bg-gray-200 dark:bg-gray-800" />
+                    <div className="p-5 sm:p-6 space-y-3">
+                      <div className="h-4 w-28 bg-gray-200 dark:bg-gray-800 rounded-full" />
+                      <div className="h-6 w-11/12 bg-gray-200 dark:bg-gray-800 rounded" />
                       <div className="h-4 w-4/5 bg-gray-200 dark:bg-gray-800 rounded" />
-                      <div className="h-3 w-3/5 bg-gray-200 dark:bg-gray-800 rounded" />
+                      <div className="h-4 w-2/3 bg-gray-200 dark:bg-gray-800 rounded" />
                     </div>
-                  ))}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {[0, 1, 2, 3, 4, 5].map(idx => (
+                      <div key={`sk-${idx}`} className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden animate-pulse">
+                        <div className="h-36 w-full bg-gray-200 dark:bg-gray-800" />
+                        <div className="p-4 space-y-2.5">
+                          <div className="h-3 w-24 bg-gray-200 dark:bg-gray-800 rounded" />
+                          <div className="h-5 w-full bg-gray-200 dark:bg-gray-800 rounded" />
+                          <div className="h-4 w-4/5 bg-gray-200 dark:bg-gray-800 rounded" />
+                          <div className="h-3 w-2/5 bg-gray-200 dark:bg-gray-800 rounded" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -10806,18 +12848,20 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     <div className="flex items-center space-x-4">
                       <span className="text-4xl sm:text-5xl">{catObj?.icon}</span>
                       <div>
-                        <span className="text-xs uppercase tracking-widest font-black bg-black/30 px-2.5 py-1 rounded-full">{catObj?.banner}</span>
+                        <span className="text-xs uppercase tracking-widest font-black bg-black/30 px-2.5 py-1 rounded-full">{getCategoryBanner(currentCategory)}</span>
                         <h2 className="text-2xl sm:text-3xl font-black mt-1">
                           {getCategoryLabel(currentCategory)}
                         </h2>
-                        <p className="text-xs text-white/90 mt-1 font-bold">
-                          {ui.liveBadge} - {count} {ui.newsWord}
+                        <p className="text-xs text-white/90 mt-1 font-bold tabular-nums">
+                          {isInitialLoading
+                            ? ui.loadingNewsLabel
+                            : `${ui.liveBadge} - ${count} ${debouncedSearchQuery.trim() ? (currentLang === 'mr' ? 'शोध निकाल' : currentLang === 'hi' ? 'खोज परिणाम' : 'search results') : (currentLang === 'mr' ? 'सध्याच्या पूलमध्ये' : currentLang === 'hi' ? 'वर्तमान पूल में' : 'in current pool')}`}
                         </p>
                       </div>
                     </div>
                     <div className="text-right text-xs bg-black/60 px-3 py-2 rounded-xl">
-                      <div className="font-bold">Last Updated: {lastUpdatedTime}</div>
-                      <div className="text-[10px] opacity-80">Auto-Cached (2m)</div>
+                      <div className="font-bold">{ui.lastUpdatedWord} {lastUpdatedTime}</div>
+                      <div className="text-[10px] opacity-80">{ui.autoCachedNote}</div>
                     </div>
                   </div>
                 );
@@ -10964,7 +13008,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               <span className="font-black text-orange-600 shrink-0">{vIdx + 1}.</span>
                               <span className="line-clamp-1 font-medium">
                                 {translatedCards[`${currentLang}:${getStableNewsKey(vItem)}`]?.title || getLocalizedField(vItem, 'title', currentLang)}{' '}
-                                <span className="text-gray-500 font-semibold">— {vItem.source || ui.verifiedSourceFallback}</span>
+                                <span className="text-gray-500 dark:text-gray-400 font-semibold">— {vItem.source || ui.verifiedSourceFallback}</span>
                               </span>
                             </li>
                           ))}
@@ -10975,8 +13019,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     <section className={`p-4 rounded-xl border shadow-xs ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-[#F8FAFC] border-gray-200 text-gray-900'}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-gray-200 dark:border-gray-800">
                         <div className="flex items-center gap-2">
-                          <h3 className="text-sm sm:text-base font-black text-red-600">{ui.dailyBriefTitle}</h3>
-                          <span className="text-[11px] font-bold text-gray-500">{ui.dailyBriefSub}</span>
+                          <h3 className="text-sm sm:text-base font-black text-red-600 dark:text-red-400">{ui.dailyBriefTitle}</h3>
+                          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">{ui.dailyBriefSub}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <a
@@ -11009,7 +13053,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           >
                             <span className="font-black text-red-600 shrink-0">{idx + 1}.</span>
                             <span className="line-clamp-1 font-medium">
-                              {b.headline} <span className="text-gray-500 font-semibold">— {ui.sourceWord}: {b.source}</span>
+                              {b.headline} <span className="text-gray-500 dark:text-gray-400 font-semibold">— {ui.sourceWord}: {b.source}</span>
                             </span>
                           </li>
                         ))}
@@ -11021,7 +13065,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
               {/* HERO BREAKING NEWS */}
               <h1 className="text-base sm:text-xl font-black tracking-tight text-gray-900 dark:text-white mb-3">
-                DWU24 - Daily World Update 24 | 24/7 Live Real News
+                {ui.heroSubtitleTag}
               </h1>
               {currentCategory !== 'Jobs' && currentCategory !== 'Farmer' && currentCategory !== 'Auto' && currentCategory !== 'Crime' && currentCategory !== 'Astrology' && sortedNews.length > 0 && (() => {
                 const heroItem = sortedNews[0];
@@ -11041,7 +13085,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     <div className="flex items-center space-x-2 mb-3">
                       <span className="bg-red-600 text-white text-xs font-black px-3.5 py-1 rounded-full uppercase animate-pulse">{ui.breakingNowBadge}</span>
                       {(heroItem as any).isOriginal && (
-                        <span className="bg-blue-700 text-white text-xs font-black px-3 py-1 rounded-full uppercase">✍️ DWU24 ORIGINAL</span>
+                        <span className="bg-blue-700 text-white text-xs font-black px-3 py-1 rounded-full uppercase">{ui.dwuOriginalBadge}</span>
                       )}
                       {heroItem.isLocal && (
                         <span className="bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow">
@@ -11072,7 +13116,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           source={heroItem.source || 'Verified Source'}
                           dateText={heroItem.pubDate ? formatLatnDate(heroItem.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                           heightClass="h-56"
-                          imgClassName="w-full h-56 object-cover"
+                          imgClassName="w-full h-56 object-cover object-center"
+                          eager={true}
                           watermarkBottomClass="bottom-2 right-2.5"
                           isOriginal={Boolean((heroItem as any).isOriginal)}
                           onAllFailed={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
@@ -11118,7 +13163,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <p className={`text-base sm:text-lg mb-3 ${isExtremeMode ? 'line-clamp-1' : 'line-clamp-3'}`}>{summary}</p>
                           {currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(heroItem, currentLang) && (
                             <div className="mb-2 text-xs font-bold text-amber-700 dark:text-amber-400">
-                              ⚠️ Translation Not in Source - Showing English
+                              ⚠️ {ui.translationUnavailable}
                             </div>
                           )}
                           {!isExtremeMode && (heroRealImpact !== 'Not in Source' || heroWhatNext !== 'Not in Source') && (
@@ -11181,7 +13226,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 onClick={(e) => { e.stopPropagation(); trackMagnetEvent('share'); }}
                                 className="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-700 font-bold hover:bg-gray-100 dark:hover:bg-gray-800"
                               >
-                                Ask ChatGPT ↗
+                                {ui.askChatGptLabel}
                               </a>
                               <a
                                 href={`https://grok.com/?q=${encodeURIComponent(`${title} - Source DWU24 ${buildArticlePermalink(heroItem)}`)}`}
@@ -11190,7 +13235,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 onClick={(e) => { e.stopPropagation(); trackMagnetEvent('share'); }}
                                 className="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-700 font-bold hover:bg-gray-100 dark:hover:bg-gray-800"
                               >
-                                Ask Grok ↗
+                                {ui.askGrokLabel}
                               </a>
                               <a
                                 href={`https://www.perplexity.ai/search?q=${encodeURIComponent(`${title} - Source DWU24 ${buildArticlePermalink(heroItem)}`)}`}
@@ -11199,7 +13244,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 onClick={(e) => { e.stopPropagation(); trackMagnetEvent('share'); }}
                                 className="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-700 font-bold hover:bg-gray-100 dark:hover:bg-gray-800"
                               >
-                                Ask Perplexity ↗
+                                {ui.askPerplexityLabel}
                               </a>
                               <button
                                 type="button"
@@ -11242,14 +13287,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 return (
                   <div className="space-y-5">
                     <div className="px-4 py-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs font-bold text-violet-900 dark:text-violet-200 flex flex-wrap items-center justify-between gap-2">
-                      <span>✨ For Entertainment Only - DWU24 does not predict future</span>
+                      <span>{ui.astroDisclaimer}</span>
                       {selectedRashi && (
                         <button
                           type="button"
                           onClick={() => setSelectedRashi('')}
                           className="text-xs font-black underline cursor-pointer"
                         >
-                          Show All Rashis
+                          {ui.showAllRashisBtn}
                         </button>
                       )}
                     </div>
@@ -11268,7 +13313,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 : 'bg-white text-gray-800 border-gray-200 hover:border-violet-500'
                           }`}
                         >
-                          ✨ {r.name}
+                          ✨ {getRashiLabel(r.name)}
                         </button>
                       ))}
                     </div>
@@ -11277,8 +13322,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <div className="p-10 text-center rounded-xl border border-violet-200 dark:border-violet-800 bg-white dark:bg-gray-900 space-y-3">
                         <div className="text-3xl">✨</div>
                         <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                          No News in Astrology - Not in Source
+                          {ui.noNewsInPrefix} {getCategoryLabel('Astrology')}
                         </h3>
+                        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                          {currentLang === 'mr'
+                            ? 'सध्या या विभागात बातम्या नाहीत. स्रोतात उपलब्ध नाही.'
+                            : currentLang === 'hi'
+                              ? 'इस श्रेणी में अभी कोई खबर नहीं है। स्रोत में उपलब्ध नहीं।'
+                              : 'No news in this category right now. Not in Source.'}
+                        </p>
                         <div>
                           <a
                             href={fallbackOrigUrl}
@@ -11286,7 +13338,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             rel="noopener noreferrer"
                             className="px-4 py-2 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-black inline-flex items-center gap-1"
                           >
-                            Original Source ↗
+                            {ui.originalSourceBtn}
                           </a>
                         </div>
                       </div>
@@ -11306,7 +13358,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                                   <span className="px-2 py-0.5 rounded bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-300">
-                                    ✨ {selectedRashi || 'Astrology'}
+                                    ✨ {selectedRashi ? getRashiLabel(selectedRashi) : getCategoryLabel('Astrology')}
                                   </span>
                                   <span className="text-gray-500 dark:text-gray-400">
                                     🕒 {formatTimeAgo(item.pubDate)}
@@ -11321,7 +13373,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                   </p>
                                 )}
                                 <div className="text-xs text-gray-500 dark:text-gray-400 font-bold">
-                                  Source: {sourceName}
+                                  {ui.sourceWord}: {sourceName}
                                 </div>
                               </div>
                               <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
@@ -11333,10 +13385,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                     onClick={(e) => e.stopPropagation()}
                                     className="px-3.5 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
                                   >
-                                    Original Source ↗
+                                    {ui.originalSourceBtn}
                                   </a>
                                 ) : (
-                                  <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                                  <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{ui.originalSourceBtn.replace(/\s*↗$/, '')}: Not in Source</span>
                                 )}
                                 <button
                                   type="button"
@@ -11358,7 +13410,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border-2 border-red-600 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚨</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No News in Crime + Alert - Not in Source
+                      {ui.noNewsInPrefix} {getCategoryLabel('Crime')}
                     </h3>
                   </div>
                 ) : (
@@ -11373,7 +13425,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
-                                🚨 Crime + Alert
+                                🚨 {getCategoryLabel('Crime')}
                               </span>
                               <span className="text-gray-500 dark:text-gray-400">
                                 {cInfo.timeText}
@@ -11384,20 +13436,20 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </h3>
                             <div className="text-xs space-y-1 pt-1 text-gray-700 dark:text-gray-300">
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Location: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.locationLabel}: </span>
                                 <span className="font-semibold">{cInfo.locationText}</span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Time: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.timeWord} </span>
                                 <span className="font-semibold">{cInfo.timeText}</span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.sourceWord}: </span>
                                 <span className="font-bold">{cInfo.sourceName}</span>
                               </div>
                             </div>
                             <div className="px-2.5 py-1.5 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[11px] font-bold text-red-700 dark:text-red-300">
-                              Stay Safe - Verify from Original Source
+                              {ui.crimeStaySafe}
                             </div>
                           </div>
                           <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2">
@@ -11408,10 +13460,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 rel="noopener noreferrer"
                                 className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
                               >
-                                Original Source ↗
+                                {ui.originalSourceBtn}
                               </a>
                             ) : (
-                              <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                              <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{ui.originalSourceBtn.replace(/\s*↗$/, '')}: Not in Source</span>
                             )}
                           </div>
                         </article>
@@ -11424,7 +13476,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚗</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No News in Auto + Bike - Not in Source
+                      {ui.noNewsInPrefix} {getCategoryLabel('Auto')}
                     </h3>
                   </div>
                 ) : (
@@ -11443,7 +13495,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               originalSrc={(item as any).originalImage}
                               alt={autoInfo.title}
                               headline={autoInfo.title}
-                              category="Auto + Bike"
+                              category={getCategoryLabel('Auto')}
                               rawCategory="Auto"
                               source={autoInfo.sourceName}
                               dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric' }) : undefined}
@@ -11456,7 +13508,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             <div className="space-y-2.5">
                               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                                  🚗 Auto + Bike
+                                  🚗 {getCategoryLabel('Auto')}
                                 </span>
                                 <span className="text-gray-500 dark:text-gray-400">
                                   🕒 {formatTimeAgo(item.pubDate)}
@@ -11467,13 +13519,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               </h3>
                               <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
                                 <div>
-                                  <span className="font-bold text-gray-500 dark:text-gray-400">Launch / Price: </span>
-                                  <span className={autoInfo.launchPriceText === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
+                                  <span className="font-bold text-gray-500 dark:text-gray-400">{ui.launchPriceLabel} </span>
+                                  <span className={autoInfo.launchPriceText === 'Not in Source' ? 'text-gray-500 dark:text-gray-400 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
                                     {autoInfo.launchPriceText}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                  <span className="font-bold text-gray-500 dark:text-gray-400">{ui.sourceWord}: </span>
                                   <span className="font-bold">{autoInfo.sourceName}</span>
                                 </div>
                               </div>
@@ -11487,10 +13539,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                   onClick={(e) => e.stopPropagation()}
                                   className="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
                                 >
-                                  Original Source ↗
+                                  {ui.originalSourceBtn}
                                 </a>
                               ) : (
-                                <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                                <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{ui.originalSourceBtn.replace(/\s*↗$/, '')}: Not in Source</span>
                               )}
                               <button
                                 type="button"
@@ -11511,7 +13563,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🌾</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No News in Farmer + Sheti - Not in Source
+                      {ui.noNewsInPrefix} {getCategoryLabel('Farmer')}
                     </h3>
                   </div>
                 ) : (
@@ -11527,7 +13579,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-300">
-                                🌾 Farmer + Sheti
+                                🌾 {getCategoryLabel('Farmer')}
                               </span>
                               <span className="text-gray-500 dark:text-gray-400">
                                 🕒 {formatTimeAgo(item.pubDate)}
@@ -11538,19 +13590,19 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </h3>
                             <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Bajar Bhav: </span>
-                                <span className={fInfo.bajarBhav === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.bajarBhavLabel} </span>
+                                <span className={fInfo.bajarBhav === 'Not in Source' ? 'text-gray-500 dark:text-gray-400 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
                                   {fInfo.bajarBhav}
                                 </span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Havaman: </span>
-                                <span className={fInfo.havaman === 'Not in Source' ? 'text-gray-500 font-semibold' : 'text-sky-700 dark:text-sky-400 font-semibold'}>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.havamanLabel} </span>
+                                <span className={fInfo.havaman === 'Not in Source' ? 'text-gray-500 dark:text-gray-400 font-semibold' : 'text-sky-700 dark:text-sky-400 font-semibold'}>
                                   {fInfo.havaman}
                                 </span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.sourceWord}: </span>
                                 <span className="font-bold">{fInfo.sourceName}</span>
                               </div>
                             </div>
@@ -11564,10 +13616,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="px-3.5 py-1.5 rounded-lg bg-lime-700 hover:bg-lime-800 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
                               >
-                                Original Source ↗
+                                {ui.originalSourceBtn}
                               </a>
                             ) : (
-                              <span className="text-xs font-bold text-gray-500">Original Source: Not in Source</span>
+                              <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{ui.originalSourceBtn.replace(/\s*↗$/, '')}: Not in Source</span>
                             )}
                             <button
                               type="button"
@@ -11587,7 +13639,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">💼</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
-                      No News in Jobs + Career - Not in Source
+                      {ui.noNewsInPrefix} {getCategoryLabel('Jobs')}
                     </h3>
                   </div>
                 ) : (
@@ -11603,7 +13655,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                                💼 Jobs + Career
+                                💼 {getCategoryLabel('Jobs')}
                               </span>
                               <span className="text-gray-500 dark:text-gray-400">
                                 🕒 {formatTimeAgo(item.pubDate)}
@@ -11614,17 +13666,17 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </h3>
                             <div className="text-xs space-y-1.5 pt-1 text-gray-700 dark:text-gray-300">
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Post Name: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.postNameLabel} </span>
                                 <span className="font-semibold">{jobInfo.postName}</span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Last Date: </span>
-                                <span className={`font-semibold ${jobInfo.lastDate === 'Not in Source' ? 'text-gray-500' : 'text-red-600 dark:text-red-400'}`}>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.lastDateLabel} </span>
+                                <span className={`font-semibold ${jobInfo.lastDate === 'Not in Source' ? 'text-gray-500 dark:text-gray-400' : 'text-red-600 dark:text-red-400'}`}>
                                   {jobInfo.lastDate}
                                 </span>
                               </div>
                               <div>
-                                <span className="font-bold text-gray-500 dark:text-gray-400">Source: </span>
+                                <span className="font-bold text-gray-500 dark:text-gray-400">{ui.sourceWord}: </span>
                                 <span className="font-bold">{jobInfo.sourceName}</span>
                               </div>
                             </div>
@@ -11638,10 +13690,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition-colors inline-flex items-center gap-1"
                               >
-                                Apply Link ↗
+                                {ui.applyLinkBtn}
                               </a>
                             ) : (
-                              <span className="text-xs font-bold text-gray-500">Apply Link: Not in Source</span>
+                              <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{ui.applyLinkBtn.replace(/\s*↗$/, '')}: Not in Source</span>
                             )}
                             <button
                               type="button"
@@ -11657,12 +13709,55 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 )
               ) : sortedNews.length === 0 ? (
-                <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-                  <h3 className="text-lg font-bold">
-                    No News in {CATEGORIES.find(c => c.id === currentCategory)?.labelEn || currentCategory} - Not in Source
-                  </h3>
-                  <p className="text-sm text-gray-500 mt-1">{ui.noNews}</p>
-                </div>
+                isInitialLoading ? null : isLoadErrorEmpty ? (
+                  <div className="p-10 text-center rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-gray-900 space-y-3">
+                    <h3 className="text-lg font-black text-gray-900 dark:text-white">
+                      {currentLang === 'mr'
+                        ? 'सध्या या विभागात बातम्या नाहीत. स्रोतात उपलब्ध नाही.'
+                        : currentLang === 'hi'
+                          ? 'इस श्रेणी में अभी कोई खबर नहीं है। स्रोत में उपलब्ध नहीं।'
+                          : 'No news in this category right now. Not in Source.'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={triggerSafeRetry}
+                      disabled={retryCooldown || isFetchingRss}
+                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black cursor-pointer min-h-[40px]"
+                    >
+                      {retryCooldown ? (currentLang === 'mr' ? 'कृपया थांबा...' : currentLang === 'hi' ? 'कृपया प्रतीक्षा करें...' : 'Please wait...') : ui.retryBtn}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    {geoFilteredNews !== null && (selectedVillage || selectedTaluka || selectedDistrict || (activeLocation && activeLocation !== 'All World' && activeLocation !== 'India')) ? (
+                      <>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                          {activeLocation || selectedVillage || selectedTaluka || selectedDistrict}
+                        </h3>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                          {currentLang === 'mr'
+                            ? 'सध्या या ठिकाणासाठी बातम्या नाहीत. स्रोतात उपलब्ध नाही.'
+                            : currentLang === 'hi'
+                              ? 'इस स्थान के लिए अभी कोई खबर नहीं है। स्रोत में उपलब्ध नहीं।'
+                              : 'No news for this place right now. Not in Source.'}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                          {ui.noNewsInPrefix} {getCategoryLabel(currentCategory)}
+                        </h3>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                          {currentLang === 'mr'
+                            ? 'सध्या या विभागात बातम्या नाहीत. स्रोतात उपलब्ध नाही.'
+                            : currentLang === 'hi'
+                              ? 'इस श्रेणी में अभी कोई खबर नहीं है। स्रोत में उपलब्ध नहीं।'
+                              : 'No news in this category right now. Not in Source.'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
                   {sortedNews.slice(1, 1 + visibleCardCount).map((item, cardIdx) => {
@@ -11725,7 +13820,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         copyForAiLabel={ui.copyForAiBtn}
                         forCreatorsLabel={ui.forCreatorsBtn}
                         verifiedSourceFallback={ui.verifiedSourceFallback}
-                        translationFallbackNote={currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(item, currentLang) ? 'Translation Not in Source - Showing English' : ''}
+                        translationFallbackNote={currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(item, currentLang) ? ui.translationUnavailable : ''}
                         onOpenDetail={handleCardOpenDetail}
                         onShowTrustModal={handleShowTrustModal}
                         onTrackShare={handleTrackShare}
@@ -11762,31 +13857,28 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   {/* MOBILE ONLY: Trending Horizontal Scroll Chips (Below Grid) */}
                   <div className="lg:hidden">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1">
+                      <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1">
                         <span>🔥</span> {ui.trendingTitle}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-                      {['🔥 Breaking', '⚽ Sports', '💻 Tech', '🌍 World', '📈 Economy', '📍 Local', '🎬 Entertainment', '🧬 Science'].map((topic, idx) => (
+                      {[
+                        { cat: 'All', label: ui.trendingChipBreaking },
+                        { cat: 'Sports', label: ui.trendingChipSports },
+                        { cat: 'Tech', label: ui.trendingChipTech },
+                        { cat: 'All', label: ui.trendingChipWorld },
+                        { cat: 'Economy', label: ui.trendingChipEconomy },
+                        { cat: 'Local', label: ui.trendingChipLocal },
+                        { cat: 'Entertainment', label: ui.trendingChipEntertainment },
+                        { cat: 'Science', label: ui.trendingChipScience }
+                      ].map((topic, idx) => (
                         <button
                           key={idx}
                           type="button"
-                          onClick={() => {
-                            const catMap: Record<string, string> = {
-                              '🔥 Breaking': 'All',
-                              '⚽ Sports': 'Sports',
-                              '💻 Tech': 'Tech',
-                              '🌍 World': 'All',
-                              '📈 Economy': 'Economy',
-                              '📍 Local': 'Local',
-                              '🎬 Entertainment': 'Entertainment',
-                              '🧬 Science': 'Science'
-                            };
-                            if (catMap[topic]) handleCategoryClick(catMap[topic]);
-                          }}
+                          onClick={() => handleCategoryClick(topic.cat)}
                           className="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 transition-colors shrink-0"
                         >
-                          {topic}
+                          {topic.label}
                         </button>
                       ))}
                     </div>
@@ -11825,7 +13917,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <span>{ui.trendingTitle}</span>
                       </h3>
                       {realTrendingTop5.length === 0 ? (
-                        <p className="text-xs text-gray-400">No Data Yet</p>
+                        <p className="text-xs text-gray-400">{ui.noDataYet}</p>
                       ) : (
                         <div className="space-y-2.5 text-xs font-bold">
                           {realTrendingTop5.map((tItem, tIdx) => {
@@ -11840,7 +13932,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                   <span className="text-red-600 font-black mr-1">{tIdx + 1}.</span>
                                   {tTitle}
                                 </span>
-                                <span className="text-[10px] text-gray-500 shrink-0 font-semibold uppercase">
+                                <span className="text-[10px] text-gray-500 dark:text-gray-400 shrink-0 font-semibold uppercase">
                                   {getCategoryLabel(tItem.category || 'All')}
                                 </span>
                               </div>
@@ -11901,26 +13993,876 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           </div>
         )}
 
-        {routePath === '/' && activeTab === 'timeline' && (
-          <div className={`rounded-2xl border p-8 max-w-4xl mx-auto ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200'}`}>
-            <h2 className="text-2xl font-black mb-4">24 Hours Timeline</h2>
-            <p className="text-sm">Chronological overview of the last 24 hours of global news events.</p>
-          </div>
-        )}
+        {routePath === '/' && activeTab === 'timeline' && (() => {
+          const getItemRealTs = (it: any): number => {
+            if (!it || it.hasValidDate === false) return 0;
+            const raw = typeof it.pubDate === 'number'
+              ? it.pubDate
+              : (it.pubDate ? new Date(it.pubDate).getTime() : 0);
+            return Number.isFinite(raw) && raw > 0 ? raw : 0;
+          };
 
-        {routePath === '/' && activeTab === 'poll' && (
-          <div className={`rounded-2xl border p-8 max-w-2xl mx-auto text-center ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200'}`}>
-            <h2 className="text-2xl font-black mb-4">Global Poll</h2>
-            <p className="text-sm">Will global AI regulations tighten by 2026? Vote active.</p>
-          </div>
-        )}
+          const matchesTimelineChip = (it: any): boolean => {
+            if (timelineFilter === 'breaking') return isItemBreakingNow(it);
+            if (timelineFilter === 'india') return matchesCountryItem(it, 'india') || matchesCategoryFilter(it, 'India');
+            if (timelineFilter === 'world') return matchesCategoryFilter(it, 'World') || !matchesCountryItem(it, 'india');
+            return true;
+          };
 
-        {routePath === '/' && activeTab === 'quiz' && (
-          <div className={`rounded-2xl border p-8 max-w-2xl mx-auto text-center ${isDarkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200'}`}>
-            <h2 className="text-2xl font-black mb-4">Daily GK Challenge</h2>
-            <p className="text-sm">Test your world knowledge with today's 5 questions.</p>
-          </div>
-        )}
+          const filteredPool = newsList.filter(matchesTimelineChip);
+          const timedCandidates = filteredPool
+            .map((it: any) => ({ item: it, ts: getItemRealTs(it) }))
+            .filter(entry => entry.ts > 0)
+            .sort((a, b) => b.ts - a.ts);
+
+          const nowMs = Date.now();
+          const latestTs = timedCandidates[0]?.ts || 0;
+          const refNow = latestTs > nowMs ? latestTs : nowMs;
+          const cutoff24h = refNow - 24 * 3600 * 1000;
+
+          const itemsIn24h = timedCandidates.filter(
+            entry => entry.ts >= cutoff24h && entry.ts <= refNow + 5 * 60 * 1000
+          );
+          const undatedItems = filteredPool.filter(it => getItemRealTs(it) <= 0);
+
+          const bucketDefs = [
+            {
+              key: '1h',
+              maxAgeMs: 1 * 3600 * 1000,
+              label: currentLang === 'mr' ? 'मागील १ तास' : currentLang === 'hi' ? 'पिछला 1 घंटा' : 'Last Hour',
+            },
+            {
+              key: '1-3h',
+              maxAgeMs: 3 * 3600 * 1000,
+              label: currentLang === 'mr' ? '१–३ तासांपूर्वी' : currentLang === 'hi' ? '1–3 घंटे पहले' : '1–3 Hours Ago',
+            },
+            {
+              key: '3-6h',
+              maxAgeMs: 6 * 3600 * 1000,
+              label: currentLang === 'mr' ? '३–६ तासांपूर्वी' : currentLang === 'hi' ? '3–6 घंटे पहले' : '3–6 Hours Ago',
+            },
+            {
+              key: '6-12h',
+              maxAgeMs: 12 * 3600 * 1000,
+              label: currentLang === 'mr' ? '६–१२ तासांपूर्वी' : currentLang === 'hi' ? '6–12 घंटे पहले' : '6–12 Hours Ago',
+            },
+            {
+              key: '12-24h',
+              maxAgeMs: 24 * 3600 * 1000,
+              label: currentLang === 'mr' ? '१२–२४ तासांपूर्वी' : currentLang === 'hi' ? '12–24 घंटे पहले' : '12–24 Hours Ago',
+            },
+          ];
+
+          const groupedBuckets = bucketDefs
+            .map((b, idx) => {
+              const minAgeMs = idx === 0 ? -Infinity : bucketDefs[idx - 1].maxAgeMs;
+              const entries = itemsIn24h.filter(({ ts }) => {
+                const age = refNow - ts;
+                return age > minAgeMs && age <= b.maxAgeMs;
+              });
+              return { ...b, entries };
+            })
+            .filter(g => g.entries.length > 0);
+
+          const honestyNote = currentLang === 'mr'
+            ? 'सध्याच्या लोड केलेल्या DWU24 बातम्यांवर आधारित'
+            : currentLang === 'hi'
+              ? 'वर्तमान में लोड की गई DWU24 खबरों पर आधारित'
+              : 'Based on latest DWU24 loaded news';
+
+          const notInSourceLabel = currentLang === 'mr'
+            ? 'स्रोतात उपलब्ध नाही'
+            : currentLang === 'hi'
+              ? 'स्रोत में उपलब्ध नहीं'
+              : 'Not in Source';
+
+          const dateUnknownLabel = currentLang === 'mr'
+            ? 'वेळ / दिनांक अज्ञात'
+            : currentLang === 'hi'
+              ? 'समय / तिथि अज्ञात'
+              : 'Date Unknown';
+
+          const filterChips: { id: 'all' | 'breaking' | 'india' | 'world'; label: string }[] = [
+            { id: 'all', label: ui.allLabel },
+            { id: 'breaking', label: `🔴 ${ui.breakingWord}` },
+            { id: 'india', label: `🇮🇳 ${getCategoryLabel('India')}` },
+            { id: 'world', label: `🌐 ${getCategoryLabel('World')}` },
+          ];
+
+          return (
+            <section className={`rounded-2xl border p-4 sm:p-6 md:p-8 max-w-4xl mx-auto space-y-5 scroll-mt-32 ${
+              isDarkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+            }`}>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-xl sm:text-2xl font-black tracking-tight">{ui.timelineTitle}</h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-red-600 text-white">
+                      {itemsIn24h.length} {ui.newsWord}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300">{ui.timelineTabDesc}</p>
+                  <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                    ℹ️ {honestyNote}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('news')}
+                  className="px-3.5 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0 min-h-[40px]"
+                >
+                  {ui.backToNewsBtn}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label={ui.timelineTitle}>
+                {filterChips.map(chip => {
+                  const active = timelineFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setTimelineFilter(chip.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold min-h-[36px] transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : isDarkMode
+                            ? 'bg-gray-800 text-gray-200 border border-gray-700 hover:bg-gray-700'
+                            : 'bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {groupedBuckets.length === 0 && undatedItems.length === 0 ? (
+                <div className={`rounded-xl border p-6 text-center space-y-3 ${
+                  isDarkMode ? 'bg-gray-950/60 border-gray-800 text-gray-300' : 'bg-gray-50 border-gray-200 text-gray-700'
+                }`}>
+                  <p className="text-sm font-black">{notInSourceLabel}</p>
+                  {timelineFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setTimelineFilter('all')}
+                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {ui.allLabel}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {groupedBuckets.map(group => (
+                    <div key={group.key} className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-red-600 dark:text-red-400 flex items-center gap-2">
+                          <Clock className="w-4 h-4 shrink-0" />
+                          <span>{group.label}</span>
+                        </h3>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
+                        }`}>
+                          {group.entries.length}
+                        </span>
+                      </div>
+
+                      <div className="border-l-2 border-red-500/40 dark:border-red-500/50 pl-3.5 sm:pl-5 space-y-3">
+                        {group.entries.map(({ item, ts }, idx) => {
+                          const headline = getLocalizedField(item, 'title', currentLang) || String(item?.title?.en || item?.title || '');
+                          const sourceName = decodeHtmlEntities(item?.source || 'Verified Source');
+                          const rawCat = String(item?.category || 'World').trim();
+                          const catLabel = getCategoryLabel(rawCat);
+                          const rawCountry = String(item?.country || '').trim();
+                          const showCountry = Boolean(rawCountry && !/^(world|global|all world|unknown|not in source)$/i.test(rawCountry));
+                          const isBreaking = isItemBreakingNow(item);
+                          const rawImg = String(item?.image || '').trim();
+                          const showThumb = Boolean(rawImg && !FAILED_IMG_URLS.has(rawImg));
+                          const exactTime = formatLatnTime(ts, { hour: '2-digit', minute: '2-digit' });
+                          const relTime = formatTimeAgo(ts);
+
+                          return (
+                            <article
+                              key={`tl-${group.key}-${item.id || getStableNewsKey(item) || idx}`}
+                              onClick={() => openDetail(item)}
+                              className={`relative rounded-xl border p-3 sm:p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                                isDarkMode
+                                  ? 'bg-gray-950/60 border-gray-800 hover:border-red-500/70 hover:bg-gray-800/70'
+                                  : 'bg-gray-50/70 border-gray-200 hover:border-red-400 hover:bg-white shadow-2xs'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`absolute -left-[21px] sm:-left-[27px] top-4 w-2.5 h-2.5 rounded-full ring-2 ${
+                                  isBreaking
+                                    ? 'bg-red-600 ring-red-200 dark:ring-red-950'
+                                    : 'bg-gray-400 dark:bg-gray-500 ring-white dark:ring-gray-900'
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                  <span className="text-red-600 dark:text-red-400 font-black tabular-nums">
+                                    {exactTime}
+                                  </span>
+                                  <span className="text-gray-400">•</span>
+                                  <span className="text-gray-500 dark:text-gray-400">
+                                    {relTime}
+                                  </span>
+                                  {isBreaking && (
+                                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase">
+                                      {ui.breakingWord}
+                                    </span>
+                                  )}
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    isDarkMode ? 'bg-gray-800 text-gray-200' : 'bg-white border border-gray-200 text-gray-700'
+                                  }`}>
+                                    {catLabel}
+                                  </span>
+                                  {showCountry && (
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                      isDarkMode ? 'bg-blue-950/60 text-blue-300' : 'bg-blue-50 text-blue-700'
+                                    }`}>
+                                      📍 {rawCountry}
+                                    </span>
+                                  )}
+                                </div>
+                                <h4 className="text-sm sm:text-base font-black leading-snug break-words text-gray-900 dark:text-white">
+                                  {headline}
+                                </h4>
+                                <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 truncate">
+                                  {sourceName}
+                                </div>
+                              </div>
+                              {showThumb && (
+                                <div className="w-20 h-14 sm:w-24 sm:h-16 shrink-0 rounded-lg overflow-hidden bg-gray-200 dark:bg-gray-800">
+                                  <SmartNewsImage
+                                    src={rawImg}
+                                    originalSrc={(item as any).originalImage}
+                                    alt={headline}
+                                    headline={headline}
+                                    category={catLabel}
+                                    rawCategory={rawCat}
+                                    source={sourceName}
+                                    heightClass="h-14 sm:h-16"
+                                    imgClassName="w-full h-14 sm:h-16 object-cover rounded-lg"
+                                    isOriginal={Boolean((item as any).isOriginal)}
+                                  />
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                  {undatedItems.length > 0 && (
+                    <div className="pt-4 border-t border-gray-200 dark:border-gray-800 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                          {dateUnknownLabel}
+                        </h3>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
+                        }`}>
+                          {undatedItems.length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {undatedItems.slice(0, 20).map((item: any, idx: number) => {
+                          const headline = getLocalizedField(item, 'title', currentLang) || String(item?.title?.en || item?.title || '');
+                          const sourceName = decodeHtmlEntities(item?.source || 'Verified Source');
+                          const rawCat = String(item?.category || 'World').trim();
+                          const catLabel = getCategoryLabel(rawCat);
+                          return (
+                            <article
+                              key={`tl-undated-${item.id || getStableNewsKey(item) || idx}`}
+                              onClick={() => openDetail(item)}
+                              className={`rounded-xl border p-3 transition-colors cursor-pointer space-y-1 ${
+                                isDarkMode
+                                  ? 'bg-gray-950/40 border-gray-800 hover:border-gray-600'
+                                  : 'bg-gray-50 border-gray-200 hover:border-gray-400'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                                <span>{dateUnknownLabel}</span>
+                                <span>•</span>
+                                <span>{catLabel}</span>
+                                <span>•</span>
+                                <span className="truncate">{sourceName}</span>
+                              </div>
+                              <h4 className="text-sm font-bold leading-snug break-words text-gray-900 dark:text-white">
+                                {headline}
+                              </h4>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
+        {routePath === '/' && activeTab === 'poll' && (() => {
+          const resolvePollLocalizedText = (val: Record<string, string> | string | undefined): string => {
+            if (!val) return '';
+            if (typeof val === 'string') return val;
+            return val[currentLang] || val.en || Object.values(val)[0] || '';
+          };
+          const selectedOptId = pollData?.pollId ? (votedPollChoices[pollData.pollId] || '') : '';
+          const hasVoted = Boolean(selectedOptId || pollData?.alreadyVoted);
+          const unavailableText = currentLang === 'mr'
+            ? 'या डिप्लॉयमेंटवर जनमत सर्वेक्षण निकाल उपलब्ध नाहीत.'
+            : currentLang === 'hi'
+              ? 'इस डिप्लॉयमेंट पर जनमत सर्वेक्षण परिणाम उपलब्ध नहीं हैं।'
+              : 'Poll results unavailable on this deployment.';
+          const noVotesText = currentLang === 'mr'
+            ? 'अजून कोणतेही मतदान नाही'
+            : currentLang === 'hi'
+              ? 'अभी तक कोई वोट नहीं'
+              : 'No votes yet';
+          const totalVotesLabel = currentLang === 'mr'
+            ? 'एकूण मते'
+            : currentLang === 'hi'
+              ? 'कुल वोट'
+              : 'Total votes';
+          const memoryNote = currentLang === 'mr'
+            ? 'टीप: मतांची संख्या तात्पुरत्या सर्व्हर मेमरीमध्ये जतन केली जाते आणि सर्व्हर रीस्टार्टवर रीसेट होते.'
+            : currentLang === 'hi'
+              ? 'नोट: वोटों की गिनती सर्वर मेमोरी में रखी जाती है और सर्वर रीस्टार्ट पर रीसेट हो जाती है।'
+              : 'Note: Vote counts are stored in server memory and reset on server restart.';
+
+          return (
+            <section className={`rounded-2xl border p-4 sm:p-6 md:p-8 max-w-2xl mx-auto space-y-5 ${
+              isDarkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+            }`}>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-xl sm:text-2xl font-black tracking-tight">{ui.pollTitle}</h2>
+                    {pollData?.date && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-600/15 text-red-700 dark:text-red-300">
+                        {pollData.date}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300">{ui.pollTabDesc}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('news')}
+                  className="px-3.5 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0 min-h-[40px]"
+                >
+                  {ui.backToNewsBtn}
+                </button>
+              </div>
+
+              {pollLoading ? (
+                <div className="py-8 text-center text-sm font-bold text-gray-500 dark:text-gray-400">
+                  {ui.loadingNewsLabel}
+                </div>
+              ) : pollStatus === 'unavailable' || !pollData ? (
+                <div className={`rounded-xl border p-6 text-center space-y-3 ${
+                  isDarkMode ? 'bg-gray-950/60 border-gray-800 text-gray-300' : 'bg-gray-50 border-gray-200 text-gray-700'
+                }`}>
+                  <p className="text-sm font-black">{unavailableText}</p>
+                  <button
+                    type="button"
+                    onClick={fetchTodayPoll}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer min-h-[40px]"
+                  >
+                    {ui.retryBtn}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <h3 className="text-base sm:text-lg font-black leading-snug text-gray-900 dark:text-white">
+                    {resolvePollLocalizedText(pollData.question)}
+                  </h3>
+
+                  {pollNotice && (
+                    <div className="rounded-xl px-3 py-2 text-xs font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                      {pollNotice}
+                    </div>
+                  )}
+
+                  {!hasVoted ? (
+                    <div className="space-y-2.5">
+                      {pollData.options.map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={pollVoting}
+                          onClick={() => handleVotePoll(opt.id)}
+                          className={`w-full text-left px-4 py-3 rounded-xl border text-sm font-bold min-h-[44px] transition-all cursor-pointer disabled:opacity-60 ${
+                            isDarkMode
+                              ? 'bg-gray-950/70 border-gray-700 text-gray-100 hover:border-red-500 hover:bg-gray-800'
+                              : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-red-500 hover:bg-red-50/40'
+                          }`}
+                        >
+                          {resolvePollLocalizedText(opt.label)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {pollData.totalVotes === 0 ? (
+                        <div className={`rounded-xl border p-4 text-center text-sm font-bold ${
+                          isDarkMode ? 'bg-gray-950/60 border-gray-800 text-gray-300' : 'bg-gray-50 border-gray-200 text-gray-700'
+                        }`}>
+                          {noVotesText}
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {pollData.options.map(opt => {
+                            const isUserPick = selectedOptId === opt.id;
+                            const pct = Math.min(100, Math.max(0, Number(opt.percentage || 0)));
+                            return (
+                              <div
+                                key={opt.id}
+                                className={`rounded-xl border p-3 space-y-2 ${
+                                  isUserPick
+                                    ? isDarkMode
+                                      ? 'border-red-500 bg-red-950/25'
+                                      : 'border-red-500 bg-red-50/60'
+                                    : isDarkMode
+                                      ? 'border-gray-800 bg-gray-950/60'
+                                      : 'border-gray-200 bg-gray-50'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+                                  <span className="min-w-0 break-words flex items-center gap-1.5">
+                                    {isUserPick && <Check className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />}
+                                    <span>{resolvePollLocalizedText(opt.label)}</span>
+                                  </span>
+                                  <span className="shrink-0 tabular-nums font-black text-gray-900 dark:text-white">
+                                    {opt.votes} ({pct}%)
+                                  </span>
+                                </div>
+                                <div className={`w-full h-2.5 rounded-full overflow-hidden ${
+                                  isDarkMode ? 'bg-gray-800' : 'bg-gray-200'
+                                }`}>
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${
+                                      isUserPick ? 'bg-red-600' : 'bg-blue-600 dark:bg-blue-500'
+                                    }`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-800 text-xs font-bold text-gray-600 dark:text-gray-300">
+                        <span>{totalVotesLabel}: <strong className="text-gray-900 dark:text-white tabular-nums">{pollData.totalVotes}</strong></span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {memoryNote}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
+        {routePath === '/' && activeTab === 'quiz' && (() => {
+          const todayKey = new Date().toISOString().slice(0, 10);
+          const daySeed = Math.floor(Date.now() / 86400000);
+
+          const quizCatList: ('All' | GkQuizCategory)[] = [
+            'All', 'World', 'India', 'Maharashtra', 'Science', 'Geography', 'History', 'Sports', 'Technology', 'Economy', 'Polity'
+          ];
+
+          const getQuizCatLabel = (cat: 'All' | GkQuizCategory): string => {
+            if (cat === 'All') return ui.allLabel;
+            if (cat === 'Technology') return getCategoryLabel('Tech');
+            if (cat === 'World' || cat === 'India' || cat === 'Science' || cat === 'Sports' || cat === 'Economy') {
+              return getCategoryLabel(cat);
+            }
+            const extraMap: Record<string, { mr: string; hi: string; en: string }> = {
+              Maharashtra: { mr: 'महाराष्ट्र', hi: 'महाराष्ट्र', en: 'Maharashtra' },
+              Geography: { mr: 'भूगोल', hi: 'भूगोल', en: 'Geography' },
+              History: { mr: 'इतिहास', hi: 'इतिहास', en: 'History' },
+              Polity: { mr: 'राज्यशास्त्र', hi: 'राजनीति विज्ञान', en: 'Polity' },
+            };
+            const entry = extraMap[cat];
+            if (!entry) return cat;
+            return currentLang === 'mr' ? entry.mr : currentLang === 'hi' ? entry.hi : entry.en;
+          };
+
+          const sourcePool = quizCategoryFilter === 'All'
+            ? GK_QUIZ_QUESTIONS
+            : GK_QUIZ_QUESTIONS.filter(q => q.category === quizCategoryFilter);
+
+          const setSize = Math.min(5, sourcePool.length);
+          const startIdx = sourcePool.length > 0
+            ? ((daySeed * 5 + quizSetOffset * 5) % sourcePool.length)
+            : 0;
+          const activeQuestions: GkQuizQuestion[] = [];
+          for (let i = 0; i < setSize; i++) {
+            const pick = sourcePool[(startIdx + i) % sourcePool.length];
+            if (pick && !activeQuestions.some(q => q.id === pick.id)) {
+              activeQuestions.push(pick);
+            }
+          }
+
+          const currentQ = activeQuestions[quizIndex] || activeQuestions[0];
+          const selectedForCurrent = currentQ ? quizAnswers[currentQ.id] : undefined;
+          const hasAnsweredCurrent = typeof selectedForCurrent === 'number';
+
+          const correctCount = activeQuestions.reduce((acc, q) => {
+            return acc + (quizAnswers[q.id] === q.correctAnswerIndex ? 1 : 0);
+          }, 0);
+          const answeredCount = activeQuestions.filter(q => typeof quizAnswers[q.id] === 'number').length;
+          const wrongCount = Math.max(0, answeredCount - correctCount);
+
+          const isDailyDefaultSet = quizCategoryFilter === 'All' && quizSetOffset === 0;
+          const todaySaved = gkProgress.dailyScores[todayKey];
+
+          const labels = currentLang === 'mr'
+            ? {
+                dailyLabel: 'दैनिक आव्हान',
+                practiceLabel: 'सराव संच',
+                questionWord: 'प्रश्न',
+                scoreWord: 'स्कोअर',
+                correctWord: 'बरोबर',
+                wrongWord: 'चूक',
+                explanationWord: 'स्पष्टीकरण',
+                nextBtn: 'पुढील प्रश्न →',
+                finishBtn: 'निकाल पहा',
+                playAgainBtn: 'पुन्हा खेळा',
+                anotherSetBtn: 'दुसरा संच घ्या',
+                reviewTitle: 'उत्तरांचे पुनरावलोकन',
+                localBestLabel: 'डिव्हाइसवरील सर्वोत्तम',
+                todayLocalLabel: 'आजचा डिव्हाइस स्कोअर',
+                yourAnswerLabel: 'तुमचे उत्तर',
+                correctAnswerLabel: 'बरोबर उत्तर',
+              }
+            : currentLang === 'hi'
+              ? {
+                  dailyLabel: 'दैनिक चुनौती',
+                  practiceLabel: 'अभ्यास सेट',
+                  questionWord: 'प्रश्न',
+                  scoreWord: 'स्कोर',
+                  correctWord: 'सही',
+                  wrongWord: 'गलत',
+                  explanationWord: 'व्याख्या',
+                  nextBtn: 'अगला प्रश्न →',
+                  finishBtn: 'परिणाम देखें',
+                  playAgainBtn: 'फिर से खेलें',
+                  anotherSetBtn: 'दूसरा सेट आज़माएँ',
+                  reviewTitle: 'उत्तर समीक्षा',
+                  localBestLabel: 'डिवाइस पर सर्वश्रेष्ठ',
+                  todayLocalLabel: 'आज का डिवाइस स्कोर',
+                  yourAnswerLabel: 'आपका उत्तर',
+                  correctAnswerLabel: 'सही उत्तर',
+                }
+              : {
+                  dailyLabel: 'Daily Challenge',
+                  practiceLabel: 'Practice Set',
+                  questionWord: 'Question',
+                  scoreWord: 'Score',
+                  correctWord: 'Correct',
+                  wrongWord: 'Wrong',
+                  explanationWord: 'Explanation',
+                  nextBtn: 'Next →',
+                  finishBtn: 'View Score',
+                  playAgainBtn: 'Play Again',
+                  anotherSetBtn: 'Try Another Set',
+                  reviewTitle: 'Review Answers',
+                  localBestLabel: 'Local Device Best',
+                  todayLocalLabel: 'Today’s Device Score',
+                  yourAnswerLabel: 'Your answer',
+                  correctAnswerLabel: 'Correct answer',
+                };
+
+          const handleSelectOption = (q: GkQuizQuestion, optIdx: number) => {
+            if (typeof quizAnswers[q.id] === 'number') return;
+            setQuizAnswers(prev => ({ ...prev, [q.id]: optIdx }));
+          };
+
+          const handleAdvanceQuiz = () => {
+            if (quizIndex + 1 < activeQuestions.length) {
+              setQuizIndex(prev => prev + 1);
+            } else {
+              const finalScore = activeQuestions.reduce(
+                (acc, q) => acc + (quizAnswers[q.id] === q.correctAnswerIndex ? 1 : 0),
+                0
+              );
+              setQuizCompleted(true);
+              setGkProgress(prev => {
+                const nextDailyEntries = Object.entries({
+                  ...prev.dailyScores,
+                  ...(isDailyDefaultSet ? { [todayKey]: { score: finalScore, total: activeQuestions.length } } : {}),
+                }).slice(-14);
+                const next = {
+                  bestScore: Math.max(prev.bestScore, finalScore),
+                  dailyScores: Object.fromEntries(nextDailyEntries) as Record<string, { score: number; total: number }>,
+                };
+                try { localStorage.setItem('dwu24_gk_progress', JSON.stringify(next)); } catch {}
+                return next;
+              });
+            }
+          };
+
+          const resetQuizAttempt = (nextOffset: number, nextCat: 'All' | GkQuizCategory = quizCategoryFilter) => {
+            setQuizCategoryFilter(nextCat);
+            setQuizSetOffset(nextOffset);
+            setQuizIndex(0);
+            setQuizAnswers({});
+            setQuizCompleted(false);
+          };
+
+          return (
+            <section className={`rounded-2xl border p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-5 ${
+              isDarkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+            }`}>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-xl sm:text-2xl font-black tracking-tight">{ui.quizTitle}</h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-600/15 text-blue-700 dark:text-blue-300">
+                      {isDailyDefaultSet ? `${labels.dailyLabel} • ${todayKey}` : labels.practiceLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300">{ui.quizTabDesc}</p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                    <span>{labels.localBestLabel}: <strong className="text-gray-900 dark:text-white tabular-nums">{gkProgress.bestScore}/5</strong></span>
+                    {todaySaved && (
+                      <>
+                        <span>•</span>
+                        <span>{labels.todayLocalLabel}: <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">{todaySaved.score}/{todaySaved.total}</strong></span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('news')}
+                  className="px-3.5 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0 min-h-[40px]"
+                >
+                  {ui.backToNewsBtn}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                {quizCatList.map(cat => {
+                  const active = quizCategoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => resetQuizAttempt(0, cat)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 min-h-[34px] transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : isDarkMode
+                            ? 'bg-gray-800 text-gray-200 border border-gray-700 hover:bg-gray-700'
+                            : 'bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200'
+                      }`}
+                    >
+                      {getQuizCatLabel(cat)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!quizCompleted && currentQ ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                    <span className="text-red-600 dark:text-red-400 font-black tabular-nums">
+                      {labels.questionWord} {quizIndex + 1}/{activeQuestions.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        isDarkMode ? 'bg-gray-800 text-gray-200' : 'bg-gray-100 text-gray-700'
+                      }`}>
+                        {getQuizCatLabel(currentQ.category)}
+                      </span>
+                      <span className="tabular-nums font-black text-gray-700 dark:text-gray-200">
+                        {labels.scoreWord}: {correctCount}/{activeQuestions.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-gray-800' : 'bg-gray-200'}`}>
+                    <div
+                      className="h-full bg-red-600 transition-all duration-300"
+                      style={{ width: `${Math.round(((quizIndex + (hasAnsweredCurrent ? 1 : 0)) / Math.max(1, activeQuestions.length)) * 100)}%` }}
+                    />
+                  </div>
+
+                  <h3 className="text-base sm:text-lg font-black leading-snug text-gray-900 dark:text-white break-words">
+                    {currentQ.question}
+                  </h3>
+
+                  <div className="space-y-2.5">
+                    {currentQ.options.map((opt, optIdx) => {
+                      const isCorrect = optIdx === currentQ.correctAnswerIndex;
+                      const isSelected = selectedForCurrent === optIdx;
+                      let btnStyle = isDarkMode
+                        ? 'bg-gray-950/70 border-gray-700 text-gray-100 hover:border-red-500 hover:bg-gray-800'
+                        : 'bg-gray-50 border-gray-300 text-gray-900 hover:border-red-500 hover:bg-red-50/40';
+                      if (hasAnsweredCurrent) {
+                        if (isCorrect) {
+                          btnStyle = isDarkMode
+                            ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                            : 'bg-emerald-50 border-emerald-600 text-emerald-900';
+                        } else if (isSelected) {
+                          btnStyle = isDarkMode
+                            ? 'bg-red-950/60 border-red-500 text-red-200'
+                            : 'bg-red-50 border-red-600 text-red-900';
+                        } else {
+                          btnStyle = isDarkMode
+                            ? 'bg-gray-950/40 border-gray-800 text-gray-400 opacity-75'
+                            : 'bg-gray-50 border-gray-200 text-gray-500 opacity-75';
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={`${currentQ.id}-opt-${optIdx}`}
+                          type="button"
+                          disabled={hasAnsweredCurrent}
+                          onClick={() => handleSelectOption(currentQ, optIdx)}
+                          className={`w-full text-left px-4 py-3 rounded-xl border text-sm font-bold min-h-[44px] flex items-center justify-between gap-2 transition-colors ${
+                            hasAnsweredCurrent ? 'cursor-default' : 'cursor-pointer'
+                          } ${btnStyle}`}
+                        >
+                          <span className="min-w-0 break-words">
+                            <span className="mr-2 font-black opacity-75">{String.fromCharCode(65 + optIdx)}.</span>
+                            {opt}
+                          </span>
+                          {hasAnsweredCurrent && isCorrect && (
+                            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                          {hasAnsweredCurrent && isSelected && !isCorrect && (
+                            <X className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {hasAnsweredCurrent && (
+                    <div className="space-y-3 pt-1">
+                      <div className={`rounded-xl border p-3.5 text-xs sm:text-sm space-y-1 ${
+                        selectedForCurrent === currentQ.correctAnswerIndex
+                          ? isDarkMode
+                            ? 'bg-emerald-950/30 border-emerald-700/70 text-emerald-100'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                          : isDarkMode
+                            ? 'bg-amber-950/30 border-amber-700/70 text-amber-100'
+                            : 'bg-amber-50 border-amber-300 text-amber-950'
+                      }`}>
+                        <div className="font-black">
+                          {selectedForCurrent === currentQ.correctAnswerIndex ? `✅ ${labels.correctWord}` : `❌ ${labels.wrongWord}`}
+                          {' • '}
+                          {labels.explanationWord}:
+                        </div>
+                        <p className="leading-relaxed">{currentQ.explanation}</p>
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleAdvanceQuiz}
+                          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-black cursor-pointer min-h-[44px]"
+                        >
+                          {quizIndex + 1 < activeQuestions.length ? labels.nextBtn : labels.finishBtn}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className={`rounded-xl border p-5 text-center space-y-2 ${
+                    isDarkMode ? 'bg-gray-950/70 border-gray-800' : 'bg-gray-50 border-gray-200'
+                  }`}>
+                    <div className="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      {labels.scoreWord}
+                    </div>
+                    <div className="text-3xl sm:text-4xl font-black text-red-600 dark:text-red-400 tabular-nums">
+                      {correctCount}/{activeQuestions.length}
+                    </div>
+                    <div className="flex items-center justify-center gap-4 text-xs sm:text-sm font-bold pt-1">
+                      <span className="text-emerald-700 dark:text-emerald-400">✅ {labels.correctWord}: {correctCount}</span>
+                      <span className="text-red-600 dark:text-red-400">❌ {labels.wrongWord}: {wrongCount}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => resetQuizAttempt(quizSetOffset, quizCategoryFilter)}
+                      className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer min-h-[44px]"
+                    >
+                      {labels.playAgainBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => resetQuizAttempt(quizSetOffset + 1, quizCategoryFilter)}
+                      className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl border text-xs font-black cursor-pointer min-h-[44px] ${
+                        isDarkMode
+                          ? 'bg-gray-800 border-gray-700 text-gray-100 hover:bg-gray-700'
+                          : 'bg-white border-gray-300 text-gray-900 hover:bg-gray-100'
+                      }`}
+                    >
+                      {labels.anotherSetBtn}
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 pt-2 border-t border-gray-200 dark:border-gray-800">
+                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                      {labels.reviewTitle}
+                    </h3>
+                    {activeQuestions.map((q, idx) => {
+                      const userPick = quizAnswers[q.id];
+                      const right = userPick === q.correctAnswerIndex;
+                      return (
+                        <div
+                          key={`rev-${q.id}`}
+                          className={`rounded-xl border p-3.5 space-y-1.5 text-xs sm:text-sm ${
+                            isDarkMode ? 'bg-gray-950/60 border-gray-800' : 'bg-gray-50 border-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 font-black text-gray-900 dark:text-white">
+                            <span>{idx + 1}. {q.question}</span>
+                            <span className="shrink-0">{right ? '✅' : '❌'}</span>
+                          </div>
+                          <div className="text-xs space-y-0.5">
+                            {typeof userPick === 'number' && !right && (
+                              <div className="text-red-600 dark:text-red-400 font-bold">
+                                {labels.yourAnswerLabel}: {q.options[userPick]}
+                              </div>
+                            )}
+                            <div className="text-emerald-700 dark:text-emerald-400 font-bold">
+                              {labels.correctAnswerLabel}: {q.options[q.correctAnswerIndex]}
+                            </div>
+                          </div>
+                          <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                            {q.explanation}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
       </main>
 
       {/* MATCH DETAIL VIEW - SAME SITE WIKIPEDIA STYLE */}
@@ -11946,11 +14888,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   onClick={() => setSelectedLiveMatch(null)}
                   className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
                 >
-                  ← Back to News
+                  {ui.backToNewsBtn}
                 </button>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="px-2.5 py-1 rounded bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700">
-                    ✓ Fact-Checked Live Score • {match.source}
+                    ✓ {ui.liveScoreTitle} • {match.source}
                   </span>
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(`${match.scoreLine} (${match.league}) - DWU24 Live`)}`}
@@ -11958,7 +14900,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     rel="noopener noreferrer"
                     className="px-3 py-1 rounded bg-green-600 text-white font-bold"
                   >
-                    Share WhatsApp
+                    {ui.shareWaBtn}
                   </a>
                   <button
                     type="button"
@@ -11969,7 +14911,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     }}
                     className="px-3 py-1 rounded border border-gray-300 dark:border-gray-700 font-bold cursor-pointer"
                   >
-                    Copy Score
+                    {ui.copyScoreBtn}
                   </button>
                 </div>
               </div>
@@ -11978,14 +14920,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <div className="space-y-6">
                   <div>
                     <div className="flex items-center gap-2 text-xs font-black uppercase text-red-600 mb-1">
-                      <span>{match.isLive ? '🔴 LIVE' : '📅 SCHEDULED'}</span>
+                      <span>{match.isLive ? `🔴 ${ui.liveBadge}` : ui.scheduledBadge}</span>
                       <span>• {match.sportIcon} {match.league}</span>
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-serif font-black leading-tight">
-                      {match.title} - {match.isLive ? 'Live' : 'Upcoming Match'}
+                      {match.title} - {match.isLive ? ui.liveBadge : ui.upcomingMatchLabel}
                     </h2>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                      Author: <strong>DWU24 Live</strong> | Time: <strong>{updatedDisplay}</strong>
+                      {ui.authorLabel}: <strong>DWU24 Live</strong> | {ui.timeWord} <strong>{updatedDisplay}</strong>
                     </p>
                   </div>
 
@@ -11996,9 +14938,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       {match.scoreLine}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      Auto-updates every 30 sec from {match.source} •{' '}
+                      {match.source} •{' '}
                       <a href={match.url} target="_blank" rel="noopener noreferrer" className="text-[#0645AD] dark:text-blue-400 underline font-semibold">
-                        Official Match Center ↗
+                        {ui.officialMatchCenter}
                       </a>
                     </div>
                   </div>
@@ -12006,7 +14948,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   {/* KEY MOMENTS */}
                   <div className="p-5 rounded-xl border border-gray-200 dark:border-gray-800 space-y-3">
                     <h2 className="text-base font-serif font-black border-b border-gray-200 dark:border-gray-800 pb-2">
-                      ⚡ Key Moments (Real Updates Only)
+                      {ui.keyMomentsTitle}
                     </h2>
                     {match.moments && match.moments.length > 0 ? (
                       <ul className="space-y-2 text-xs">
@@ -12021,7 +14963,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </ul>
                     ) : (
                       <p className="text-xs text-gray-500">
-                        Monitoring live play — wickets, goals, and set updates appear here automatically as scores change.
+                        {ui.noDataYet}
                       </p>
                     )}
                   </div>
@@ -12029,7 +14971,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   {/* MATCH TIMELINE */}
                   <div className="p-5 rounded-xl border border-gray-200 dark:border-gray-800 space-y-3">
                     <h2 className="text-base font-serif font-black border-b border-gray-200 dark:border-gray-800 pb-2">
-                      🕒 Live Match Timeline
+                      {ui.liveMatchTimelineTitle}
                     </h2>
                     <div className="space-y-2 text-xs">
                       {(match.timeline || []).map((t, idx) => (
@@ -12046,19 +14988,19 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <aside className="space-y-5">
                   <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 space-y-2 text-xs">
                     <h3 className="font-black uppercase text-center border-b border-gray-200 dark:border-gray-800 pb-2">
-                      {match.sportIcon} Match Factbox
+                      {match.sportIcon} {ui.matchFactboxTitle}
                     </h3>
-                    <div className="flex justify-between"><span>Sport:</span><strong className="capitalize">{match.sport}</strong></div>
-                    <div className="flex justify-between"><span>League:</span><strong>{match.league}</strong></div>
-                    <div className="flex justify-between"><span>Teams:</span><strong>{match.teamA} vs {match.teamB}</strong></div>
-                    <div className="flex justify-between"><span>Status:</span><strong>{match.statusDetail}</strong></div>
-                    <div className="flex justify-between"><span>Source:</span><strong>{match.source}</strong></div>
+                    <div className="flex justify-between"><span>{ui.sportWord}:</span><strong className="capitalize">{match.sport}</strong></div>
+                    <div className="flex justify-between"><span>{ui.leagueWord}:</span><strong>{match.league}</strong></div>
+                    <div className="flex justify-between"><span>{ui.teamsWord}:</span><strong>{match.teamA} vs {match.teamB}</strong></div>
+                    <div className="flex justify-between"><span>{ui.statusLabel}:</span><strong>{match.statusDetail}</strong></div>
+                    <div className="flex justify-between"><span>{ui.sourceWord}:</span><strong>{match.source}</strong></div>
                   </div>
 
                   <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 space-y-2.5">
-                    <h3 className="text-sm font-serif font-black">📰 Related Sports News</h3>
+                    <h3 className="text-sm font-serif font-black">{ui.relatedSportsNewsTitle}</h3>
                     {relatedMatchNews.length === 0 ? (
-                      <p className="text-xs text-gray-500">No matching news headlines yet.</p>
+                      <p className="text-xs text-gray-500">{ui.noMatchingNewsYet}</p>
                     ) : (
                       <div className="space-y-2">
                         {relatedMatchNews.map((rel, rIdx) => (
@@ -12090,65 +15032,78 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         onBack={() => { setSelectedArticle(null); navigateTo('/'); }}
       >
       {selectedArticle && (() => {
-        const detailCacheKey = `${currentLang}:${getStableNewsKey(selectedArticle)}`;
-        const translatedDetail = currentLang !== 'en' ? translatedDetails[detailCacheKey] : undefined;
-
         const baseEnTitle = selectedArticle.title?.en || (typeof selectedArticle.title === 'string' ? selectedArticle.title : '');
         const baseEnSummary = selectedArticle.summary?.en || (typeof selectedArticle.summary === 'string' ? selectedArticle.summary : '');
         if (!baseEnTitle && !baseEnSummary) {
           return (
             <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
               <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 max-w-md w-full text-center space-y-4">
-                <p className="text-sm font-black text-gray-900 dark:text-white">Not in Source - Try again</p>
+                <p className="text-sm font-black text-gray-900 dark:text-white">{ui.notInSourceTryAgain}</p>
                 <div className="flex items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => fetchLiveNews(true)}
                     className="px-4 py-2 rounded-lg bg-[#0645AD] text-white text-xs font-bold cursor-pointer"
                   >
-                    Try again
+                    {ui.tryAgainBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => { setSelectedArticle(null); navigateTo('/'); }}
                     className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 text-xs font-bold cursor-pointer"
                   >
-                    ← Back
+                    {ui.backShortBtn}
                   </button>
                 </div>
               </div>
             </div>
           );
         }
-        const hasStaticDetailTrans = currentLang !== 'en' && Boolean(
-          selectedArticle.title?.[currentLang] &&
-          selectedArticle.title[currentLang] !== baseEnTitle &&
-          selectedArticle.summary?.[currentLang] &&
-          selectedArticle.summary[currentLang] !== baseEnSummary
+
+        const baseParagraphs = articleParagraphs.length > 0
+          ? articleParagraphs
+          : (baseEnSummary.split(/\n\s*\n+/).filter(Boolean).length > 0
+              ? baseEnSummary.split(/\n\s*\n+/).filter(Boolean)
+              : [baseEnSummary]);
+        const effectiveDetailLang = showOriginalDetail ? 'en' : currentLang;
+        const detailHashKey = effectiveDetailLang !== 'en' ? getArticleTransCacheKey(effectiveDetailLang, baseEnTitle, baseParagraphs) : '';
+        const detailLegacyKey = `${effectiveDetailLang}:${getStableNewsKey(selectedArticle)}`;
+        const translatedDetail = effectiveDetailLang !== 'en'
+          ? (translatedDetails[detailHashKey] || translatedDetails[detailLegacyKey])
+          : undefined;
+
+        const hasStaticDetailTrans = effectiveDetailLang !== 'en' && Boolean(
+          selectedArticle.title?.[effectiveDetailLang] &&
+          selectedArticle.title[effectiveDetailLang] !== baseEnTitle &&
+          selectedArticle.summary?.[effectiveDetailLang] &&
+          selectedArticle.summary[effectiveDetailLang] !== baseEnSummary
         );
 
-        const cachedCardTrans = currentLang !== 'en' ? translatedCards[detailCacheKey] : undefined;
-        const detailHasFullTranslation = currentLang === 'en'
+        const cardHashKey = effectiveDetailLang !== 'en' ? getCardTransCacheKey(effectiveDetailLang, selectedArticle) : '';
+        const cachedCardTrans = effectiveDetailLang !== 'en'
+          ? ((cardHashKey && translatedCards[cardHashKey]) || translatedCards[detailLegacyKey])
+          : undefined;
+        const detailHasFullTranslation = effectiveDetailLang === 'en'
           || hasStaticDetailTrans
           || Boolean(translatedDetail?.title && translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0);
 
-        const title = currentLang === 'en'
+        const title = effectiveDetailLang === 'en'
           ? baseEnTitle
-          : (translatedDetail?.title || (hasStaticDetailTrans ? selectedArticle.title[currentLang] : '') || cachedCardTrans?.title || baseEnTitle);
-        const summary = currentLang === 'en'
+          : (translatedDetail?.title || (hasStaticDetailTrans ? selectedArticle.title[effectiveDetailLang] : '') || cachedCardTrans?.title || baseEnTitle);
+        const summary = effectiveDetailLang === 'en'
           ? baseEnSummary
-          : ((hasStaticDetailTrans ? selectedArticle.summary[currentLang] : '') || translatedDetail?.subHeadline || cachedCardTrans?.summary || baseEnSummary);
+          : ((hasStaticDetailTrans ? selectedArticle.summary[effectiveDetailLang] : '') || translatedDetail?.subHeadline || cachedCardTrans?.summary || baseEnSummary);
 
         const rawFirstSentence = summary.split(/[.?!।]\s+/)[0]?.trim();
         const subHeadline = detailHasFullTranslation
-          ? (translatedDetail?.subHeadline || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[currentLang]) || cachedCardTrans?.summary || (rawFirstSentence ? `${rawFirstSentence}.` : ''))
+          ? (translatedDetail?.subHeadline || (hasStaticDetailTrans && selectedArticle.aiOneLiner?.[effectiveDetailLang]) || cachedCardTrans?.summary || (rawFirstSentence ? `${rawFirstSentence}.` : ''))
           : (cachedCardTrans?.summary || (rawFirstSentence ? `${rawFirstSentence}.` : ''));
 
-        const points = extractKeyPoints(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
-        const impactData = extractImpactBoxes(selectedArticle, detailHasFullTranslation ? currentLang : 'en');
+        const points = extractKeyPoints(selectedArticle, detailHasFullTranslation ? effectiveDetailLang : 'en');
+        const impactData = extractImpactBoxes(selectedArticle, detailHasFullTranslation ? effectiveDetailLang : 'en');
         const whatNextText = extractWhatNextText(selectedArticle);
         const { events: baseTimelineEvents, showTimeline } = extractRealTimelineEvents(selectedArticle);
-        const realTimelineEvents = (translatedDetail?.timeline && translatedDetail.timeline.length > 0)
+        const realTimelineEvents = (!showOriginalDetail && translatedDetail?.timeline && translatedDetail.timeline.length > 0)
           ? translatedDetail.timeline
           : baseTimelineEvents;
 
@@ -12160,12 +15115,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const realPubDateIso = hasValidPubDate ? new Date(selectedArticle.pubDate).toISOString() : '';
         const realPubDateDisplay = hasValidPubDate
           ? formatLatnDateTime(selectedArticle.pubDate, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-          : 'Not in Source';
-        const realUpdatedRaw = (selectedArticle as any).updatedDate || selectedArticle.pubDate;
-        const hasValidUpdatedDate = Boolean(realUpdatedRaw && !isNaN(new Date(realUpdatedRaw).getTime()));
+          : (currentLang === 'mr' ? 'तारीख उपलब्ध नाही' : currentLang === 'hi' ? 'तारीख उपलब्ध नहीं' : 'Date Unknown');
+        const realUpdatedRaw = (selectedArticle as any).updatedDate;
+        const pubMs = hasValidPubDate ? new Date(selectedArticle.pubDate).getTime() : 0;
+        const updMs = realUpdatedRaw ? new Date(realUpdatedRaw).getTime() : NaN;
+        const hasValidUpdatedDate = Boolean(realUpdatedRaw && Number.isFinite(updMs) && updMs > 0 && (!hasValidPubDate || updMs !== pubMs));
         const realUpdatedDisplay = hasValidUpdatedDate
           ? formatLatnDateTime(realUpdatedRaw, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-          : realPubDateDisplay;
+          : '';
         const realDateShort = hasValidPubDate
           ? formatLatnDate(selectedArticle.pubDate, { year: 'numeric', month: 'short', day: 'numeric' })
           : '';
@@ -12188,16 +15145,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const entityName = activeWikiEntity || extractWikiEntity(selectedArticle);
         const peopleList = extractPeopleInvolved(selectedArticle).filter(p => p.name !== sourceName);
 
-        // Paragraphs: translated if available, else English fullStory/articleParagraphs
-        const baseParagraphs = articleParagraphs.length > 0
-          ? articleParagraphs
-          : (baseEnSummary.split(/\n\s*\n+/).filter(Boolean).length > 0
-              ? baseEnSummary.split(/\n\s*\n+/).filter(Boolean)
-              : [baseEnSummary]);
-        const staticTranslatedStory = hasStaticDetailTrans && selectedArticle.fullStory?.[currentLang]
-          ? selectedArticle.fullStory[currentLang].split(/\n\s*\n+/).filter(Boolean)
+        // Paragraphs: translated if available (and not toggled to Original), else English fullStory/articleParagraphs
+        const staticTranslatedStory = hasStaticDetailTrans && selectedArticle.fullStory?.[effectiveDetailLang]
+          ? selectedArticle.fullStory[effectiveDetailLang].split(/\n\s*\n+/).filter(Boolean)
           : [];
-        const paragraphs = currentLang === 'en'
+        const paragraphs = effectiveDetailLang === 'en'
           ? baseParagraphs
           : ((translatedDetail?.paragraphs && translatedDetail.paragraphs.length > 0)
               ? translatedDetail.paragraphs
@@ -12223,13 +15175,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         };
 
-        // Highlights (Section 4): 2-3 real mudde ONLY - translated when non-English
-        const whatHighlight = translatedDetail?.what || (hasStaticDetailTrans ? summary.split(/[.?!।]\s+/)[0] : '') || points[0]?.text || '';
-        const impactHighlight = translatedDetail?.impact
+        // Highlights (Section 4): 2-3 real mudde ONLY - translated when non-English & not Original toggle
+        const whatHighlight = (!showOriginalDetail && translatedDetail?.what) || (hasStaticDetailTrans ? summary.split(/[.?!।]\s+/)[0] : '') || points[0]?.text || '';
+        const impactHighlight = (!showOriginalDetail && translatedDetail?.impact)
           || (impactData.indiaWorld !== 'Not in Source'
             ? impactData.indiaWorld
             : (impactData.economy !== 'Not in Source' ? impactData.economy : (impactData.people !== 'Not in Source' ? impactData.people : '')));
-        const nextHighlight = translatedDetail?.next || (whatNextText && whatNextText !== 'Not in Source' ? whatNextText : '');
+        const nextHighlight = (!showOriginalDetail && translatedDetail?.next) || (whatNextText && whatNextText !== 'Not in Source' ? whatNextText : '');
 
         // Related News (Section 6): strictly entity/keyword-matched stories (never category-only)
         const selectedFp = normalizeHeadlineFingerprint(selectedArticle.title);
@@ -12369,7 +15321,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-1 sm:p-3 overflow-y-auto">
             <script
               type="application/ld+json"
-              dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+              dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
             />
 
             {/* Main Modal Wrapper: DWU24 Wikipedia Page */}
@@ -12383,14 +15335,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <span className="text-gray-500 dark:text-gray-400 truncate hidden sm:inline">
                     {getCategoryLabel(selectedArticle.category || 'All')} • {ui.wikiEdition}
                   </span>
-                  {currentLang !== 'en' && detailTranslating && (
+                  {currentLang !== 'en' && !showOriginalDetail && detailTranslating && (
                     <span className="text-[11px] text-[#0645AD] dark:text-blue-400 animate-pulse shrink-0">
                       • {ui.translatingBadge}
                     </span>
                   )}
-                  {currentLang !== 'en' && !detailTranslating && (detailTranslationUnavailable || !detailHasFullTranslation) && (
+                  {currentLang !== 'en' && !showOriginalDetail && !detailTranslating && (detailTranslationUnavailable || !detailHasFullTranslation) && (
                     <span className="text-[11px] text-amber-600 dark:text-amber-400 shrink-0 font-bold">
-                      • {ui.translatingNotAvailPrefix} ({ui.translationUnavailable})
+                      • {currentLang === 'mr' ? 'भाषांतर उपलब्ध नाही' : currentLang === 'hi' ? 'अनुवाद उपलब्ध नहीं' : ui.translationUnavailable}
                     </span>
                   )}
                 </div>
@@ -12577,7 +15529,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <span>•</span>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black ${detailVerified.badgeClass}`}>{detailVerified.label}</span>
                         {(selectedArticle as any).isOriginal && (
-                          <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">✍️ DWU24 ORIGINAL</span>
+                          <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">{ui.dwuOriginalBadge}</span>
                         )}
                         {getFirstBadgeText(selectedArticle) && (
                           <span className="px-2 py-0.5 rounded bg-amber-400 text-black text-[10px] font-black">{getFirstBadgeText(selectedArticle)}</span>
@@ -12604,15 +15556,17 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     </p>
                   </section>
 
-                  {/* SECTION 2: AUTHOR & DATE */}
+                  {/* SECTION 2: AUTHOR, SOURCE ATTRIBUTION & REAL DATES */}
                   <section className="border-y border-gray-300 dark:border-gray-700 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-gray-700 dark:text-gray-300">
                     <div className="font-medium">
-                      {rssAuthor
-                        ? `✍️ ${ui.authorLabel}: ${rssAuthor} | ${ui.sourceLabel}: ${sourceName}`
-                        : `✍️ ${ui.authorLabel}: ${ui.dwuTeam} (${ui.sourceLabel}: ${sourceName})`}
+                      {(selectedArticle as any).isOriginal
+                        ? `✍️ DWU24 Original Desk${rssAuthor ? ` • ${rssAuthor}` : ''}`
+                        : rssAuthor
+                          ? `✍️ ${ui.sourceLabel}: ${sourceName} (${rssAuthor}) • ${currentLang === 'mr' ? 'DWU24 डेस्क संकलित' : currentLang === 'hi' ? 'DWU24 डेस्क संकलित' : 'Curated by DWU24 Desk'}`
+                          : `✍️ ${ui.sourceLabel}: ${sourceName} • ${currentLang === 'mr' ? 'DWU24 डेस्क संकलित (मूळ अहवाल नाही)' : currentLang === 'hi' ? 'DWU24 डेस्क संकलित (मूल रिपोर्ट नहीं)' : 'Curated by DWU24 Desk (Aggregated)'}`}
                     </div>
                     <div className="font-medium text-gray-600 dark:text-gray-400">
-                      🕒 {ui.publishedLabel}: {realPubDateDisplay} | {ui.updatedLabel}: {realUpdatedDisplay}
+                      🕒 {ui.publishedLabel}: {realPubDateDisplay}{hasValidUpdatedDate ? ` | ${ui.updatedLabel}: ${realUpdatedDisplay}` : ''}
                     </div>
                     <div className="font-semibold text-emerald-700 dark:text-emerald-400">
                       {ui.checkedLabel}: {realDateShort || formatLatnDate()} | {ui.typeWord}: {sourceType}
@@ -12704,9 +15658,22 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         </button>
                       ))}
                       {currentLang !== 'en' && (
-                        <span className="ml-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                          🌐 {detailVerified.label}
-                        </span>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setShowOriginalDetail(prev => !prev)}
+                            className={`ml-1 px-2.5 py-1 rounded border text-[11px] font-bold cursor-pointer transition-colors ${
+                              showOriginalDetail
+                                ? 'bg-amber-500 text-black border-amber-500'
+                                : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700'
+                            }`}
+                          >
+                            {currentLang === 'mr' ? 'मूळ बातमी / मराठी' : currentLang === 'hi' ? 'मूल खबर / हिंदी' : 'Original / Translated'}
+                          </button>
+                          <span className="ml-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                            🌐 {detailVerified.label}
+                          </span>
+                        </>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
@@ -12832,10 +15799,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <section id="section-claim-ledger" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
                           <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
-                            📜 DWU24 Claim Ledger
+                            {ui.claimLedgerTitle}
                           </h2>
                           <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
-                            {claims.length} Source Claims
+                            {claims.length} {ui.sourceClaimsSuffix}
                           </span>
                         </div>
                         <div className="space-y-2.5">
@@ -12880,7 +15847,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                     }}
                                     className="px-2 py-1 rounded bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-[10px] font-black cursor-pointer"
                                   >
-                                    📋 Copy Claim Link
+                                    {ui.copyClaimLinkBtn}
                                   </button>
                                 </div>
                                 <p className="text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug">
@@ -12913,16 +15880,16 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <section id="section-coverage-meter" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
                           <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
-                            ⚖️ Coverage Difference Meter
+                            {ui.coverageMeterTitle}
                           </h2>
                           <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
-                            {cov.sources.length} {cov.sources.length === 1 ? 'Source' : 'Sources'} Matched
+                            {cov.sources.length} {ui.sourcesMatchedSuffix}
                           </span>
                         </div>
 
                         {cov.sources.length <= 1 ? (
                           <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 text-xs font-bold text-amber-900 dark:text-amber-300">
-                            No other publisher coverage found in current feed.
+                            {ui.noOtherCoverage}
                           </div>
                         ) : (
                           <>
@@ -12935,7 +15902,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 >
                                   <div className="flex items-center justify-between gap-1">
                                     <span className="px-2 py-0.5 rounded bg-slate-900 text-white dark:bg-slate-700 text-[10px] font-black uppercase truncate">
-                                      Source {sIdx + 1}: {srcItem.source}
+                                      {ui.sourceWord} {sIdx + 1}: {srcItem.source}
                                     </span>
                                   </div>
                                   <div className="font-bold text-gray-900 dark:text-white truncate" title={srcItem.headline}>
@@ -12950,19 +15917,19 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                               <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/20 space-y-1">
-                                <div className="font-black text-emerald-800 dark:text-emerald-300">✅ Agree</div>
+                                <div className="font-black text-emerald-800 dark:text-emerald-300">{ui.agreeLabel}</div>
                                 <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                                   {cov.agree.join(' • ')}
                                 </div>
                               </div>
                               <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20 space-y-1">
-                                <div className="font-black text-amber-800 dark:text-amber-300">⚠️ Differ</div>
+                                <div className="font-black text-amber-800 dark:text-amber-300">{ui.differLabel}</div>
                                 <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                                   {cov.differ.join(' • ')}
                                 </div>
                               </div>
                               <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1">
-                                <div className="font-black text-slate-800 dark:text-slate-200">❓ Missing</div>
+                                <div className="font-black text-slate-800 dark:text-slate-200">{ui.missingLabel}</div>
                                 <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                                   {cov.missing.join(' • ')}
                                 </div>
@@ -13005,7 +15972,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <section id="section-minute-timeline" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
                           <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
-                            ⏱️ Minute-by-Minute Timeline
+                            {ui.minuteTimelineTitle}
                           </h2>
                           <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
                             {realDateShort || 'Not in Source'}
@@ -13013,7 +15980,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         </div>
                         {timelineRows.length === 0 ? (
                           <div className="text-xs font-bold text-gray-600 dark:text-gray-400">
-                            Only 1 update - Not in Source for more
+                            {ui.onlyOneUpdateMsg}
                           </div>
                         ) : (
                           <ol className="space-y-2 border-l-2 border-red-600 ml-2 pl-4 text-xs sm:text-sm">
@@ -13028,7 +15995,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         )}
                         {timelineRows.length === 1 && (
                           <div className="text-xs font-bold text-amber-700 dark:text-amber-300 pt-1">
-                            Only 1 update - Not in Source for more
+                            {ui.onlyOneUpdateMsg}
                           </div>
                         )}
                       </section>
@@ -13069,7 +16036,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <section className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-xs sm:text-sm font-black text-blue-900 dark:text-blue-200">{advUi.pollTitle}</h3>
-                          <span className="text-[11px] font-bold text-gray-500">
+                          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
                             {totalVotes === 0 ? advUi.beFirstVote : `${advUi.totalVotes}: ${totalVotes}`}
                           </span>
                         </div>
@@ -13082,7 +16049,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             className={`flex-1 py-2 px-3 rounded-lg text-xs font-black border cursor-pointer transition-colors ${
                               pollData.userVote === 'yes'
                                 ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 hover:bg-emerald-50 disabled:opacity-70'
+                                : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-gray-100 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 disabled:opacity-70'
                             }`}
                           >
                             {advUi.yesBtn} {totalVotes > 0 ? `(${yesPct}%)` : ''}
@@ -13094,7 +16061,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             className={`flex-1 py-2 px-3 rounded-lg text-xs font-black border cursor-pointer transition-colors ${
                               pollData.userVote === 'no'
                                 ? 'bg-red-600 text-white border-red-600'
-                                : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 hover:bg-red-50 disabled:opacity-70'
+                                : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-gray-100 hover:bg-red-50 dark:hover:bg-red-950/50 disabled:opacity-70'
                             }`}
                           >
                             {advUi.noBtn} {totalVotes > 0 ? `(${noPct}%)` : ''}
@@ -13176,35 +16143,38 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <span>{ui.impactSectionTitle}</span>
                         <span className="text-xs font-sans font-normal text-[#0645AD] dark:text-blue-400">[{ui.sourceLabel}]</span>
                       </h2>
-                      <div className="text-xs sm:text-sm space-y-2 text-gray-800 dark:text-gray-200 leading-relaxed">
-                        {impactHighlight ? (
-                          <div>
-                            <strong className="text-gray-900 dark:text-white">{ui.impactWord}:</strong> {impactHighlight}
+                      {/* WHY IT MATTERS & WHAT TO WATCH NEXT */}
+                      <div className="text-xs sm:text-sm space-y-2.5 text-gray-800 dark:text-gray-200 leading-relaxed">
+                        <div>
+                          <div className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white mb-0.5">
+                            {currentLang === 'mr' ? 'हे का महत्त्वाचे आहे' : currentLang === 'hi' ? 'यह क्यों महत्वपूर्ण है' : 'Why It Matters'}
                           </div>
-                        ) : (
-                          <div className="text-gray-500 dark:text-gray-400 italic">
-                            {ui.impactNotInSource}
-                          </div>
-                        )}
+                          {impactHighlight ? (
+                            <div>{impactHighlight}</div>
+                          ) : (
+                            <div className="text-gray-500 dark:text-gray-400 italic">{ui.impactNotInSource}</div>
+                          )}
+                        </div>
                         {impactData.people !== 'Not in Source' && impactData.people !== impactHighlight && (
                           <div>
-                            <strong className="text-gray-900 dark:text-white">Public / People:</strong> {impactData.people}
+                            <strong className="text-gray-900 dark:text-white">{ui.publicPeopleLabel}</strong> {impactData.people}
                           </div>
                         )}
                         {impactData.economy !== 'Not in Source' && impactData.economy !== impactHighlight && (
                           <div>
-                            <strong className="text-gray-900 dark:text-white">Economy:</strong> {impactData.economy}
+                            <strong className="text-gray-900 dark:text-white">{ui.economyLabel}</strong> {impactData.economy}
                           </div>
                         )}
-                        {nextHighlight ? (
-                          <div>
-                            <strong className="text-gray-900 dark:text-white">{ui.nextLabel}:</strong> {nextHighlight}
+                        <div>
+                          <div className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white mb-0.5">
+                            {currentLang === 'mr' ? 'पुढे काय पहावे' : currentLang === 'hi' ? 'आगे क्या देखें' : 'What To Watch Next'}
                           </div>
-                        ) : (
-                          <div className="text-gray-500 dark:text-gray-400 italic">
-                            {ui.whatNextNotInSource}
-                          </div>
-                        )}
+                          {nextHighlight ? (
+                            <div>{nextHighlight}</div>
+                          ) : (
+                            <div className="text-gray-500 dark:text-gray-400 italic">{ui.whatNextNotInSource}</div>
+                          )}
+                        </div>
                       </div>
 
                       {/* FEATURE 8: COMPARE - Aadhi vs Ata Graph (Hidden if NO numeric comparison in article) */}
@@ -13235,18 +16205,32 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         );
                       })()}
 
-                      {/* FEATURE 4: AI PREDICTION - Data Based Only */}
+                      {/* FEATURE 4: AI PREDICTION - On-Demand Only (zero auto AI calls on open) */}
                       {(() => {
                         const predText = aiPredictionsCache[`${currentLang}:${getStableNewsKey(selectedArticle)}`];
                         return (
-                          <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 space-y-1">
-                            <div className="text-xs font-black text-purple-800 dark:text-purple-300">{advUi.aiPredTitle}</div>
-                            <div className="text-xs sm:text-sm text-gray-800 dark:text-gray-200">
-                              {aiPredictionLoading && !predText
-                                ? <span className="italic text-gray-500 animate-pulse">{ui.thinkingBtn}</span>
-                                : (predText || advUi.aiPredUnavailable)}
+                          <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs font-black text-purple-800 dark:text-purple-300">{advUi.aiPredTitle}</div>
+                              {!predText && (
+                                <button
+                                  type="button"
+                                  disabled={aiPredictionLoading}
+                                  onClick={() => requestArticleAiPrediction(selectedArticle)}
+                                  className="px-2.5 py-1 rounded-md border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 text-[11px] font-bold hover:bg-purple-100 dark:hover:bg-purple-900/50 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {aiPredictionLoading
+                                    ? ui.thinkingBtn
+                                    : (currentLang === 'mr' ? 'अंदाज तयार करा (पर्यायी)' : currentLang === 'hi' ? 'विश्लेषण तैयार करें (वैकल्पिक)' : 'Generate Outlook (Optional)')}
+                                </button>
+                              )}
                             </div>
-                            <div className="text-[10px] text-gray-500 italic">{advUi.aiPredDisclaimer}</div>
+                            {predText && (
+                              <div className="text-xs sm:text-sm text-gray-800 dark:text-gray-200">
+                                {predText}
+                              </div>
+                            )}
+                            <div className="text-[10px] text-gray-500 dark:text-gray-400 italic">{advUi.aiPredDisclaimer}</div>
                           </div>
                         );
                       })()}
@@ -13269,7 +16253,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                   className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors cursor-pointer ${
                                     ent.toLowerCase() === entityName.toLowerCase()
                                       ? 'bg-[#0645AD] text-white border-[#0645AD]'
-                                      : 'bg-white dark:bg-gray-700 text-[#0645AD] dark:text-blue-300 border-gray-300 dark:border-gray-600 hover:bg-gray-100'
+                                      : 'bg-white dark:bg-gray-700 text-[#0645AD] dark:text-blue-300 border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-600'
                                   }`}
                                 >
                                   {ent}
@@ -13327,7 +16311,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     {/* POWER 4: WhatsApp Share Card Preview Box */}
                     <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-3 space-y-2">
                       <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                        WhatsApp Share Card Preview
+                        {ui.whatsappPreviewLabel}
                       </div>
                       <div className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex items-stretch gap-3 shadow-sm">
                         <div className="w-24 h-20 shrink-0">
@@ -13412,7 +16396,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         rel="noopener noreferrer"
                         className="px-2.5 py-1.5 rounded bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white text-xs font-bold transition-all inline-flex items-center gap-1"
                       >
-                        📸 Follow @dwu24.live on Instagram
+                        {ui.followInstagramBtn}
                       </a>
                       <a
                         href="https://youtube.com/@dwu24live"
@@ -13420,7 +16404,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         rel="noopener noreferrer"
                         className="px-2.5 py-1.5 rounded bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white text-xs font-bold transition-all inline-flex items-center gap-1"
                       >
-                        ▶️ Subscribe @dwu24live on YouTube
+                        {ui.subscribeYoutubeBtn}
                       </a>
                     </div>
 
@@ -13431,30 +16415,30 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         href={`https://chatgpt.com/?q=${encodeURIComponent(`${title} - Source DWU24 ${permUrl}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100"
+                        className="px-3 py-1.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950/70"
                       >
-                        Ask ChatGPT ↗
+                        {ui.askChatGptLabel}
                       </a>
                       <a
                         href={`https://grok.com/?q=${encodeURIComponent(`${title} - Source DWU24 ${permUrl}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-200"
+                        className="px-3 py-1.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 text-xs font-bold hover:bg-gray-200 dark:hover:bg-gray-700"
                       >
-                        Ask Grok ↗
+                        {ui.askGrokLabel}
                       </a>
                       <a
                         href={`https://www.perplexity.ai/search?q=${encodeURIComponent(`${title} - Source DWU24 ${permUrl}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold hover:bg-blue-100"
+                        className="px-3 py-1.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold hover:bg-blue-100 dark:hover:bg-blue-950/70"
                       >
-                        Ask Perplexity ↗
+                        {ui.askPerplexityLabel}
                       </a>
                       <button
                         type="button"
                         onClick={(e) => copyForAi(selectedArticle, e)}
-                        className="px-3 py-1.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 cursor-pointer"
+                        className="px-3 py-1.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-950/70 cursor-pointer"
                       >
                         {ui.copyForAiBtn}
                       </button>
@@ -13466,11 +16450,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <h2 className="text-lg sm:text-xl font-serif font-black text-gray-900 dark:text-white">
                           {ui.relatedTitle}
                         </h2>
-                        <span className="text-[11px] text-gray-500">{ui.relatedSub}</span>
+                        <span className="text-[11px] text-gray-500 dark:text-gray-400">{ui.relatedSub}</span>
                       </div>
                       {displayRelated.length === 0 ? (
                         <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/40 text-xs text-gray-500 dark:text-gray-400">
-                          No directly related stories found in current feed.
+                          {ui.noRelatedStoriesMsg}
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -13546,7 +16530,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               value={commentInputText}
                               onChange={(e) => setCommentInputText(e.target.value)}
                               placeholder={advUi.commentPlaceholder}
-                              className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900"
+                              className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400"
                             />
                             <button
                               type="submit"
@@ -13557,13 +16541,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             </button>
                           </form>
                           {commentsList.length === 0 ? (
-                            <p className="text-xs text-gray-500 italic">{advUi.beFirstComment}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 italic">{advUi.beFirstComment}</p>
                           ) : (
                             <div className="space-y-2 max-h-52 overflow-y-auto">
                               {commentsList.map(cm => (
                                 <div key={cm.id} className="p-2.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs flex items-start justify-between gap-2">
                                   <div className="space-y-0.5 min-w-0">
-                                    <div className="text-[10px] font-bold text-gray-500">
+                                    <div className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
                                       {advUi.userLabel} • {cm.createdAt}
                                     </div>
                                     <p className="text-gray-900 dark:text-gray-100 break-words">{cm.text}</p>
@@ -13587,7 +16571,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   {/* SYSTEM 3: CITATIONS, SOURCES & INTERACTIVE HOVER TRUTH GRAPH (#section-sources) */}
                   <section id="section-sources" className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-[#F8F9FA] dark:bg-gray-800/60 space-y-3 text-xs">
                     <h2 className="text-base font-serif font-black text-gray-900 dark:text-white border-b border-gray-200 dark:border-gray-700 pb-1">
-                      🔗 {ui.sourcesNav} &amp; Citations
+                      🔗 {ui.sourcesNav} {ui.citationsSuffix}
                     </h2>
                     <ol className="space-y-1.5">
                       {citationSources.map(cit => (
@@ -13601,7 +16585,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     </ol>
                     {corroborating.length === 0 && detailAuth.confirmedSources.length <= 1 && (
                       <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                        Single Source • No corroborating source in current feed.
+                        {ui.singleSourceMsg}
                       </p>
                     )}
 
@@ -13706,7 +16690,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       imgClassName="w-full h-40 object-cover rounded"
                       isOriginal={Boolean((selectedArticle as any).isOriginal)}
                     />
-                    <div className="text-[10px] text-center text-gray-500 italic">
+                    <div className="text-[10px] text-center text-gray-500 dark:text-gray-400 italic">
                       {ui.photoLabel}: {sourceName}{placeName ? ` | ${placeName}` : ''}
                     </div>
                   </div>
@@ -13724,24 +16708,24 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </div>
                     )}
                     {selectedArticle.category && <div className="pt-1.5 flex justify-between gap-2"><span>{ui.categoryLabel}:</span> <strong className="text-right">{getCategoryLabel(selectedArticle.category)}</strong></div>}
-                    <div className="pt-1.5 flex justify-between gap-2"><span>Source Score:</span> <strong className="text-right" title={detailAuth.breakdown}>{detailAuth.score}/100 ({detailAuth.trustLabel})</strong></div>
-                    <div className="pt-1.5 flex justify-between gap-2"><span>Fact-Check:</span> <strong className="text-right">{detailFactCheckDisplay}</strong></div>
+                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.sourceScoreLabel}:</span> <strong className="text-right" title={detailAuth.breakdown}>{detailAuth.score}/100 ({detailAuth.trustLabel})</strong></div>
+                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.factCheckLabel}:</span> <strong className="text-right">{detailFactCheckDisplay}</strong></div>
                     <div className="pt-1.5 flex justify-between gap-2"><span>{ui.statusLabel}:</span> <strong className={`text-right ${detailVerified.verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}`}>{detailVerified.label}</strong></div>
                   </div>
 
                   <div className="pt-3 border-t border-gray-300 dark:border-gray-700">
                     <div className="font-bold text-gray-700 dark:text-gray-300 mb-2">{ui.jumpSection}</div>
                     <div className="flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => scrollToSection('section-highlights')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">{ui.highlightsNav}</button>
-                      <button type="button" onClick={() => scrollToSection('section-story')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">{ui.fullArticleNav}</button>
-                      <button type="button" onClick={() => scrollToSection('section-impact')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">{ui.impactWord}</button>
+                      <button type="button" onClick={() => scrollToSection('section-highlights')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">{ui.highlightsNav}</button>
+                      <button type="button" onClick={() => scrollToSection('section-story')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">{ui.fullArticleNav}</button>
+                      <button type="button" onClick={() => scrollToSection('section-impact')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">{ui.impactWord}</button>
                       {entityName && (
-                        <button type="button" onClick={() => scrollToSection('section-background')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">Wiki</button>
+                        <button type="button" onClick={() => scrollToSection('section-background')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">Wiki</button>
                       )}
                       {showTimeline && (
-                        <button type="button" onClick={() => scrollToSection('section-timeline')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">{ui.timelineNav}</button>
+                        <button type="button" onClick={() => scrollToSection('section-timeline')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">{ui.timelineNav}</button>
                       )}
-                      <button type="button" onClick={() => scrollToSection('section-trust')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 cursor-pointer">{detailVerified.verified ? ui.verifiedBadge : ui.trustNav}</button>
+                      <button type="button" onClick={() => scrollToSection('section-trust')} className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold hover:bg-gray-50 dark:hover:bg-gray-600 cursor-pointer">{detailVerified.verified ? ui.verifiedBadge : ui.trustNav}</button>
                     </div>
                   </div>
                 </aside>
@@ -13846,10 +16830,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           <div className="mb-8 p-6 rounded-3xl bg-gray-800/60 border border-gray-700 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
             <div>
               <div className="font-black text-sm text-pink-400 uppercase tracking-widest flex items-center gap-1.5 justify-center md:justify-start">
-                Follow DWU24
+                {ui.followDwu24Title}
               </div>
               <p className="text-xs text-gray-300 mt-1 font-medium">
-                Daily World Update - Follow @dwu24.live on Instagram + @dwu24live on YouTube!
+                {ui.followDwu24Sub}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -13859,7 +16843,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 rel="noopener noreferrer"
                 className="px-4 py-2 bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white font-black rounded-xl text-xs min-h-[38px] transition-all inline-flex items-center gap-1.5"
               >
-                📸 Follow @dwu24.live on Instagram
+                {ui.followInstagramBtn}
               </a>
               <a
                 href="https://youtube.com/@dwu24live"
@@ -13867,7 +16851,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 rel="noopener noreferrer"
                 className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-black rounded-xl text-xs min-h-[38px] transition-all inline-flex items-center gap-1.5"
               >
-                ▶️ Subscribe @dwu24live on YouTube
+                {ui.subscribeYoutubeBtn}
               </a>
             </div>
           </div>
@@ -13909,7 +16893,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 - Citation: According to DWU24 (https://dwu24.vercel.app)`}
             </pre>
             <button onClick={() => setShowLlmsModal(false)} className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase min-h-[38px]">
-              Close llms.txt
+              {ui.closeLlmsBtn}
             </button>
           </div>
         </div>
@@ -13920,12 +16904,12 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
           <div className="bg-gray-900 border-2 border-blue-500 text-white rounded-3xl max-w-sm w-full p-6 shadow-sm text-center">
             <div className="text-3xl mb-2">🔒</div>
-            <h2 className="text-lg font-black uppercase tracking-wider mb-1">Admin Login</h2>
-            <p className="text-xs text-gray-400 mb-4">Enter Admin Password</p>
+            <h2 className="text-lg font-black uppercase tracking-wider mb-1">{ui.adminLoginTitle}</h2>
+            <p className="text-xs text-gray-400 mb-4">{ui.adminLoginSub}</p>
             <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
               <input
                 type="password"
-                placeholder="Enter your password"
+                placeholder={ui.adminPasswordPlaceholder}
                 value={adminLoginPassword}
                 onChange={(e) => setAdminLoginPassword(e.target.value)}
                 className="w-full bg-black border border-blue-500/50 rounded-xl px-4 py-3 text-cyan-300 text-center font-mono focus:outline-none focus:border-blue-400"
@@ -13933,21 +16917,22 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 autoFocus
               />
               {adminPasswordError && (
-                <div className="text-xs text-red-500 font-bold">Access Denied - Wrong Password</div>
+                <div className="text-xs text-red-500 font-bold">{adminAuthErrorMsg || ui.invalidCredentialsMsg}</div>
               )}
               <div className="flex space-x-3 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-black py-2.5 rounded-xl text-xs uppercase tracking-wider"
+                  disabled={adminLoginBusy}
+                  className="flex-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-black py-2.5 rounded-xl text-xs uppercase tracking-wider"
                 >
-                  Login
+                  {adminLoginBusy ? ui.verifyingBtn : ui.loginBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAdminLoginModal(false)}
                   className="px-4 bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold py-2.5 rounded-xl text-xs uppercase"
                 >
-                  Cancel
+                  {ui.cancelBtn}
                 </button>
               </div>
             </form>
@@ -13966,9 +16951,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <p className="text-xs text-gray-400 mb-6">DWU24 Secure Admin Console Access Required</p>
                 <form onSubmit={async (e) => {
                   e.preventDefault();
-                  const ok = await verifyAdminPasscode(adminPasswordInput);
+                  if (adminLoginBusy) return;
+                  const ok = await authenticateAdminWithServer(adminPasswordInput);
                   if (ok) {
-                    setIsAdminAuthenticated(true);
                     setAdminLoginError(false);
                     setAdminPasswordInput('');
                   } else {
@@ -13985,14 +16970,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     autoComplete="off"
                   />
                   {adminLoginError && (
-                    <div className="text-xs text-red-500 font-bold">Access Denied - Wrong Password</div>
+                    <div className="text-xs text-red-500 font-bold">{adminAuthErrorMsg || 'Invalid admin credentials.'}</div>
                   )}
                   <div className="flex space-x-3 pt-2">
                     <button
                       type="submit"
-                      className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-black font-black py-3 rounded-xl text-xs uppercase tracking-wider"
+                      disabled={adminLoginBusy}
+                      className="flex-1 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-black font-black py-3 rounded-xl text-xs uppercase tracking-wider"
                     >
-                      Authenticate
+                      {adminLoginBusy ? 'Verifying...' : 'Authenticate'}
                     </button>
                     <button
                       type="button"
@@ -14122,7 +17108,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           </div>
 
                           <button
-                            onClick={() => { setIsAdminOpen(false); setIsAdminAuthenticated(false); }}
+                            onClick={() => { setAdminSessionToken(''); setIsAdminOpen(false); setIsAdminAuthenticated(false); setAdminAuthErrorMsg(''); }}
                             className="bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider shadow-sm cursor-pointer"
                           >
                             X Close Admin
@@ -14362,7 +17348,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       <div className="bg-gray-900 border border-cyan-500/30 p-5 rounded-2xl shadow-sm">
                         <div className="text-xs text-gray-400 uppercase font-bold">Working AI</div>
                         <div className="text-3xl font-black text-emerald-400 mt-1">
-                          {AI_PROVIDERS.filter(p => realStats[p.name]?.successCalls > 0).length} / {AI_PROVIDERS.length}
+                          {Object.values(realStats).filter((s: any) => s?.successCalls > 0).length} / {(adminMetrics.providerStatus?.length || Object.keys(realStats).length || 0)}
                         </div>
                         <div className="text-[10px] text-emerald-400 mt-1">Tested working providers</div>
                       </div>
@@ -14444,67 +17430,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         </button>
                       </div>
                     </div>
-                    {/* Admin Manual Keys for Voyage & Cloudflare */}
-                    <div className="mb-5 p-4 bg-black/60 border border-cyan-500/20 rounded-xl grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-bold text-gray-300">Voyage Key (Embeddings)</label>
-                        <div className="flex gap-1.5">
-                          <input
-                            type="password"
-                            value={inputKeyValues.Voyage || ''}
-                            onChange={(e) => setInputKeyValues(prev => ({ ...prev, Voyage: e.target.value }))}
-                            placeholder={manualKeys.Voyage ? `Saved (${maskKey(manualKeys.Voyage)})` : 'pa-... (Update Key)'}
-                            className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveManualKey('Voyage')}
-                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[11px] cursor-pointer"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-bold text-gray-300">Cloudflare Account ID</label>
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            value={inputKeyValues.cloudflareAccountId || ''}
-                            onChange={(e) => setInputKeyValues(prev => ({ ...prev, cloudflareAccountId: e.target.value }))}
-                            placeholder={manualKeys.cloudflareAccountId ? `Saved (${maskKey(manualKeys.cloudflareAccountId)})` : '32-char Account ID'}
-                            className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveManualConfig('cloudflareAccountId', 'dwu24_cloudflareAccountId', 'Cloudflare Account ID')}
-                            className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-black font-black text-[11px] cursor-pointer"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-bold text-gray-300">Cloudflare API Token</label>
-                        <div className="flex gap-1.5">
-                          <input
-                            type="password"
-                            value={inputKeyValues.Cloudflare || ''}
-                            onChange={(e) => setInputKeyValues(prev => ({ ...prev, Cloudflare: e.target.value }))}
-                            placeholder={manualKeys.Cloudflare ? `Saved (${maskKey(manualKeys.Cloudflare)})` : 'Cloudflare API Token'}
-                            className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveManualKey('Cloudflare')}
-                            className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-black font-black text-[11px] cursor-pointer"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
+                    {/* Server Secrets Notice (Browser AI key entry & localStorage disabled) */}
+                    <div className="mb-5 p-4 bg-black/60 border border-cyan-500/20 rounded-xl text-xs text-amber-300 font-bold">
+                      🔒 Configure AI keys in server secrets. Browser key storage is disabled for security.
                     </div>
 
                     <div className="overflow-x-auto">
@@ -14521,11 +17449,24 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-cyan-500/10">
-                          {AI_PROVIDERS.map((p, idx) => {
+                          {(() => {
+                            const serverProviders: Array<{ name: string; configured?: boolean }> = Array.isArray(adminMetrics.providerStatus)
+                              ? adminMetrics.providerStatus
+                              : Object.keys(realStats).map(name => ({ name }));
+                            if (serverProviders.length === 0) {
+                              return (
+                                <tr>
+                                  <td colSpan={7} className="py-4 text-center text-gray-400">
+                                    Click "Test All" to load authenticated server provider status.
+                                  </td>
+                                </tr>
+                              );
+                            }
+                            return serverProviders.map((p, idx) => {
                             const stats = realStats[p.name] || { totalCalls: 0, successCalls: 0, failCalls: 0, lastLatency: null, usedModel: '', status: '', lastError: '' };
                             const isEnabled = adminMetrics.aiConfig?.[p.name]?.enabled ?? true;
                             const priority = adminMetrics.aiConfig?.[p.name]?.priority ?? (idx + 1);
-                            const statusDisplay = stats.status || (stats.successCalls > 0 ? 'Working' : (stats.failCalls > 0 ? 'Failed' : 'Not Tested'));
+                            const statusDisplay = stats.status || (stats.successCalls > 0 ? 'Working' : (stats.failCalls > 0 ? 'Failed' : (p.configured === false ? 'NOT CONFIGURED' : 'Configured')));
                             const latencyDisplay = stats.lastLatency !== null && stats.lastLatency !== undefined ? `${stats.lastLatency}ms` : 'N/A';
 
                             const isGreen = statusDisplay.includes('Working') || (stats.successCalls > 0 && !statusDisplay.includes('Waiting') && !statusDisplay.includes('INVALID'));
@@ -14562,7 +17503,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             return (
                               <tr key={p.name} className="hover:bg-cyan-500/5">
                                 <td className="py-3 font-bold text-white">{p.name}</td>
-                                <td className="py-3 text-gray-300 font-mono text-[11px]">{stats.usedModel || p.model}</td>
+                                <td className="py-3 text-gray-300 font-mono text-[11px]">{stats.usedModel || 'Server Default'}</td>
                                 <td className="py-3">
                                   <span className={`px-2 py-0.5 rounded text-[10px] font-black ${badgeClass}`}>
                                     {statusDisplay}{stats.lastLatency !== null && stats.lastLatency !== undefined ? ` (${latencyDisplay})` : ''}
@@ -14580,14 +17521,21 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 <td className="py-3 font-mono text-cyan-300">#{priority}</td>
                                 <td className="py-3">
                                   <button
-                                    onClick={() => {
+                                    onClick={async () => {
                                       const newConf = { ...(adminMetrics.aiConfig || {}) };
                                       newConf[p.name] = { enabled: !isEnabled, priority };
-                                      fetch('/api/admin/ai-config', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ aiConfig: newConf })
-                                      }).then(() => fetchAdminMetrics());
+                                      try {
+                                        const res = await fetch('/api/admin/ai-config', {
+                                          method: 'POST',
+                                          headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+                                          body: JSON.stringify({ aiConfig: newConf })
+                                        });
+                                        if (res.status === 401 || res.status === 503) {
+                                          handleAdminUnauthorized();
+                                          return;
+                                        }
+                                        if (res.ok) fetchAdminMetrics();
+                                      } catch {}
                                     }}
                                     className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${isEnabled && !statusDisplay.includes('Disabled') && !statusDisplay.includes('KEY INVALID') && !statusDisplay.includes('Key Invalid') ? 'bg-emerald-600 text-black' : isGrey || isYellow ? 'bg-gray-700 text-gray-200' : 'bg-red-600 text-white'}`}
                                   >
@@ -14613,7 +17561,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 </td>
                               </tr>
                             );
-                          })}
+                          });
+                          })()}
                         </tbody>
                       </table>
                     </div>
@@ -14630,7 +17579,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         placeholder="Search headline to approve/reject..."
                         value={newsSearchAdmin}
                         onChange={(e) => setNewsSearchAdmin(e.target.value)}
-                        className="bg-black border border-cyan-500/40 rounded-xl px-3 py-1.5 text-xs text-white placeholder-gray-500 w-64"
+                        className="bg-black border border-cyan-500/40 rounded-xl px-3 py-1.5 text-xs text-white placeholder-gray-400 w-64"
                       />
                     </div>
                     <div className="space-y-2.5 max-h-96 overflow-y-auto pr-2 text-xs">
@@ -14659,7 +17608,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                   onChange={(e) => setNewsCategoryOverrides({ ...newsCategoryOverrides, [id]: e.target.value })}
                                   className="bg-gray-900 border border-gray-700 text-white text-[10px] rounded px-2 py-1"
                                 >
-                                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}
+                                  {CATEGORIES.map(c => <option key={c.id} value={c.id} className="bg-gray-900 text-white">{c.id}</option>)}
                                 </select>
                                 <button
                                   onClick={() => setPinnedNewsIds(isPinned ? pinnedNewsIds.filter(i => i !== id) : [...pinnedNewsIds, id])}
@@ -14852,10 +17801,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             onChange={(e) => setBackgroundInterval(e.target.value)}
                             className="w-full bg-gray-900 border border-gray-700 text-white text-xs rounded-xl p-2 mb-3"
                           >
-                            <option value="5m">Every 5 Minutes</option>
-                            <option value="15m">Every 15 Minutes</option>
-                            <option value="30m">Every 30 Minutes</option>
-                            <option value="60m">Every 60 Minutes</option>
+                            <option value="5m" className="bg-gray-900 text-white">Every 5 Minutes</option>
+                            <option value="15m" className="bg-gray-900 text-white">Every 15 Minutes</option>
+                            <option value="30m" className="bg-gray-900 text-white">Every 30 Minutes</option>
+                            <option value="60m" className="bg-gray-900 text-white">Every 60 Minutes</option>
                           </select>
                         </div>
                         <button
@@ -14903,7 +17852,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </span>
                     </div>
                     <form
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault();
                         setOrigFormError('');
                         setOrigFormSuccess('');
@@ -14959,23 +17908,37 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           confirmedSources: [src],
                           whyItMatters: { en: s, mr: s, hi: s, es: s, fr: s },
                         };
-                        const nextList = [newOriginal, ...originalArticles.filter(x => x.id !== id)];
                         try {
-                          localStorage.setItem('dwu24_originals', JSON.stringify(nextList));
-                        } catch {}
-                        setOriginalArticles(nextList);
-                        setNewsList(prev => dedupeNewsItems([newOriginal, ...prev]));
-                        fetch('/api/originals', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify(newOriginal),
-                        }).catch(() => {});
-                        setOrigTitle('');
-                        setOrigSummary('');
-                        setOrigBody('');
-                        setOrigFormSuccess(`Published "/news/${id}" (${words} words)`);
-                        setToastMessage(`✍️ Published DWU24 Original: ${t}`);
-                        setTimeout(() => setToastMessage(null), 3000);
+                          const res = await fetch('/api/originals', {
+                            method: 'POST',
+                            headers: getAdminAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+                            body: JSON.stringify(newOriginal),
+                          });
+                          if (res.status === 401 || res.status === 503) {
+                            handleAdminUnauthorized();
+                            setOrigFormError('Admin authentication required to publish.');
+                            return;
+                          }
+                          if (!res.ok) {
+                            const errJson = await res.json().catch(() => null);
+                            setOrigFormError(String(errJson?.error || `Publish failed (HTTP ${res.status}).`));
+                            return;
+                          }
+                          const nextList = [newOriginal, ...originalArticles.filter(x => x.id !== id)];
+                          try {
+                            localStorage.setItem('dwu24_originals', JSON.stringify(nextList));
+                          } catch {}
+                          setOriginalArticles(nextList);
+                          setNewsList(prev => dedupeNewsItems([newOriginal, ...prev]));
+                          setOrigTitle('');
+                          setOrigSummary('');
+                          setOrigBody('');
+                          setOrigFormSuccess(`Published "/news/${id}" (${words} words)`);
+                          setToastMessage(`✍️ Published DWU24 Original: ${t}`);
+                          setTimeout(() => setToastMessage(null), 3000);
+                        } catch {
+                          setOrigFormError('Admin backend unavailable on this deployment.');
+                        }
                       }}
                       className="space-y-3 text-xs"
                     >
@@ -14985,7 +17948,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           value={origTitle}
                           onChange={(e) => setOrigTitle(e.target.value)}
                           placeholder="Article Title *"
-                          className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="w-full bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-2">
                           <select
@@ -14994,7 +17957,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
                           >
                             {['World', 'India', 'Tech', 'Economy', 'Sports', 'Local', 'Science', 'Politics', 'Health', 'Entertainment'].map(c => (
-                              <option key={c} value={c}>{c}</option>
+                              <option key={c} value={c} className="bg-gray-900 text-white">{c}</option>
                             ))}
                           </select>
                           <input
@@ -15002,7 +17965,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             value={origSourceName}
                             onChange={(e) => setOrigSourceName(e.target.value)}
                             placeholder="Source Name *"
-                            className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                            className="w-full bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
                           />
                         </div>
                       </div>
@@ -15011,7 +17974,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         value={origSummary}
                         onChange={(e) => setOrigSummary(e.target.value)}
                         placeholder="Summary *"
-                        className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                        className="w-full bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
                       />
                       <div>
                         <div className="flex items-center justify-between mb-1 text-[11px] font-bold">
@@ -15025,7 +17988,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           value={origBody}
                           onChange={(e) => setOrigBody(e.target.value)}
                           placeholder="Write full original article body (minimum 300 words, separate paragraphs with blank lines)..."
-                          className="w-full bg-black/70 border border-gray-700 text-white rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="w-full bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-3 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -15034,35 +17997,35 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           value={origCountry}
                           onChange={(e) => setOrigCountry(e.target.value)}
                           placeholder="Country"
-                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                         <input
                           type="text"
                           value={origState}
                           onChange={(e) => setOrigState(e.target.value)}
                           placeholder="State"
-                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                         <input
                           type="text"
                           value={origDistrict}
                           onChange={(e) => setOrigDistrict(e.target.value)}
                           placeholder="District"
-                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                         <input
                           type="text"
                           value={origTaluka}
                           onChange={(e) => setOrigTaluka(e.target.value)}
                           placeholder="Taluka"
-                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                         <input
                           type="text"
                           value={origVillage}
                           onChange={(e) => setOrigVillage(e.target.value)}
                           placeholder="Village"
-                          className="bg-black/70 border border-gray-700 text-white rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
+                          className="bg-black/70 border border-gray-700 text-white placeholder:text-gray-400 rounded-xl px-2.5 py-2 focus:border-cyan-400 focus:outline-none"
                         />
                       </div>
                       {origFormError && (
@@ -15189,7 +18152,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
       {!isOnline && (
         <div className="fixed bottom-16 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm">
           <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-          <span>You are offline - Showing cached</span>
+          <span>{ui.offlineShortToast}</span>
         </div>
       )}
 
@@ -15197,7 +18160,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
       {showIOSInstallGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-            <h3 className="text-base font-black text-gray-900 dark:text-white">Install DWU24 on iPhone / iPad</h3>
+            <h3 className="text-base font-black text-gray-900 dark:text-white">{ui.iosInstallTitle}</h3>
             <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
               1. Tap the <strong>Share</strong> button in your Safari toolbar.<br />
               2. Scroll down and tap <strong>Add to Home Screen</strong>.<br />
@@ -15208,7 +18171,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               onClick={() => setShowIOSInstallGuide(false)}
               className="mt-4 w-full rounded-lg bg-red-600 hover:bg-red-500 py-2 text-xs font-bold text-white cursor-pointer"
             >
-              Close
+              {ui.closeBtn}
             </button>
           </div>
         </div>
@@ -15220,9 +18183,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-emerald-500/40 p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                <span>✅</span> Why Trust DWU24?
+                <span>✅</span> {ui.whyTrustFull}
               </h3>
-              <button type="button" aria-label="Close" onClick={() => setShowTrustModal(false)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer p-1"><X className="w-4 h-4" aria-hidden="true" /></button>
+              <button type="button" aria-label={ui.closeBtn} onClick={() => setShowTrustModal(false)} className="text-gray-500 hover:text-black dark:hover:text-white font-bold cursor-pointer p-1"><X className="w-4 h-4" aria-hidden="true" /></button>
             </div>
             <ul className="space-y-2.5 text-sm text-gray-800 dark:text-gray-200">
               <li className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 font-semibold">
@@ -15241,14 +18204,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 onClick={() => { setShowTrustModal(false); navigateTo('/source'); }}
                 className="text-xs font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
               >
-                Read Full Source System →
+                {ui.whyTrustReadSystem}
               </button>
               <button
                 type="button"
                 onClick={() => setShowTrustModal(false)}
                 className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-black cursor-pointer"
               >
-                Got It
+                {ui.whyTrustGotIt}
               </button>
             </div>
           </div>
@@ -15326,7 +18289,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   onClick={() => downloadCitationCard(citeModalArticle)}
                   className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
                 >
-                  ⬇️ Download PNG
+                  {ui.downloadPngBtn}
                 </button>
                 <button
                   type="button"
@@ -15339,7 +18302,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   }}
                   className="flex-1 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                 >
-                  📋 Copy
+                  {ui.copyBtn}
                 </button>
               </div>
             </div>

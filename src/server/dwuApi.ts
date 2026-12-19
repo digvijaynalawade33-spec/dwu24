@@ -4,6 +4,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import crypto from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 
@@ -1030,6 +1031,7 @@ async function callGemini(key: string, prompt: string, fastMode = false): Promis
           contents: prompt,
           config: {
             abortSignal: controller.signal,
+            maxOutputTokens: 1024,
             ...(fastMode ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           },
         });
@@ -1108,6 +1110,7 @@ async function callGroq(key: string, prompt: string): Promise<{ text: string; mo
         },
         body: JSON.stringify({
           model,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       }, 10000);
@@ -1138,6 +1141,7 @@ async function callSarvam(key: string, prompt: string): Promise<{ text: string; 
     },
     body: JSON.stringify({
       model: 'sarvam-105b',
+      max_tokens: 1024,
       messages: [{ role: 'user', content: prompt }]
     })
   }, 10000);
@@ -1201,6 +1205,7 @@ async function callNvidia(key: string, prompt: string): Promise<{ text: string; 
         },
         body: JSON.stringify({
           model,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       }, 10000);
@@ -1276,6 +1281,7 @@ async function callMistral(key: string, prompt: string): Promise<{ text: string;
         },
         body: JSON.stringify({
           model,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       }, Math.min(8000, remainingMs));
@@ -1355,6 +1361,7 @@ async function callOpenRouter(key: string, prompt: string): Promise<{ text: stri
         },
         body: JSON.stringify({
           model,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       }, 10000);
@@ -1419,6 +1426,7 @@ async function callCohere(key: string, prompt: string): Promise<{ text: string; 
         },
         body: JSON.stringify({
           model,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       }, 10000);
@@ -1558,6 +1566,7 @@ async function callCloudflare(key: string, prompt: string, manualKeys?: Record<s
       'Authorization': `Bearer ${key}`
     },
     body: JSON.stringify({
+      max_tokens: 1024,
       messages: [{ role: 'user', content: prompt }]
     })
   }, 10000);
@@ -1663,6 +1672,7 @@ async function callCoArena(key: string, prompt: string, manualKeys?: Record<stri
           },
           body: JSON.stringify({
             model,
+            max_tokens: 1024,
             messages: [{ role: 'user', content: prompt }]
           })
         }, 6000);
@@ -1772,6 +1782,154 @@ function sendJson(res: any, status: number, data: any) {
   res.end(JSON.stringify(data));
 }
 
+// -------------------------------------------------------------
+// SERVER-SIDE ADMIN AUTHENTICATION (HMAC-SHA256 + Rate Limit)
+// -------------------------------------------------------------
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours max
+const ADMIN_LOGIN_MAX_FAILS = 5;
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const adminLoginFailures = new Map<string, { count: number; resetAt: number }>();
+
+export function isAdminAuthConfigured(): boolean {
+  const pw = process.env.ADMIN_PASSWORD;
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  return Boolean(typeof pw === 'string' && pw.length > 0 && typeof secret === 'string' && secret.length > 0);
+}
+
+export function setAdminNoStoreHeaders(res: any) {
+  if (!res) return;
+  if (typeof res.setHeader === 'function') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  if (typeof res.removeHeader === 'function') {
+    res.removeHeader('Access-Control-Allow-Origin');
+  }
+}
+
+function timingSafeEqualString(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function signAdminSessionToken(): { token: string; expiresAt: number } {
+  const secret = String(process.env.ADMIN_SESSION_SECRET || '');
+  const iat = Date.now();
+  const expiresAt = iat + ADMIN_SESSION_TTL_MS;
+  const payloadB64 = Buffer.from(JSON.stringify({ role: 'admin', iat, exp: expiresAt }), 'utf8').toString('base64url');
+  const sigB64 = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+  return { token: `${payloadB64}.${sigB64}`, expiresAt };
+}
+
+export function verifyAdminSessionToken(token: string): boolean {
+  if (!isAdminAuthConfigured() || !token || typeof token !== 'string') return false;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0 || dotIdx === token.length - 1) return false;
+  const payloadB64 = token.slice(0, dotIdx);
+  const sigB64 = token.slice(dotIdx + 1);
+  if (!payloadB64 || !sigB64 || sigB64.includes('.')) return false;
+
+  try {
+    const secret = String(process.env.ADMIN_SESSION_SECRET || '');
+    const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest();
+    const providedSig = Buffer.from(sigB64, 'base64url');
+    if (providedSig.length !== expectedSig.length) return false;
+    if (!crypto.timingSafeEqual(providedSig, expectedSig)) return false;
+
+    const payloadJson = Buffer.from(payloadB64, 'base64url').toString('utf8');
+    const payload = JSON.parse(payloadJson);
+    const now = Date.now();
+    if (
+      !payload ||
+      payload.role !== 'admin' ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < now ||
+      payload.exp - payload.iat > ADMIN_SESSION_TTL_MS
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractBearerToken(req: any): string {
+  const raw = req?.headers?.authorization || req?.headers?.Authorization;
+  if (typeof raw !== 'string') return '';
+  const match = raw.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+export function requireAdminAuth(req: any, res: any): boolean {
+  setAdminNoStoreHeaders(res);
+  if (!isAdminAuthConfigured()) {
+    sendJson(res, 503, { success: false, error: 'Admin authentication is not configured.' });
+    return false;
+  }
+  const token = extractBearerToken(req);
+  if (!verifyAdminSessionToken(token)) {
+    sendJson(res, 401, { success: false, error: 'Invalid or expired admin session.' });
+    return false;
+  }
+  return true;
+}
+
+function withAdminAuth(handler: (req: any, res: any) => any) {
+  return (req: any, res: any) => {
+    if (!requireAdminAuth(req, res)) return;
+    return handler(req, res);
+  };
+}
+
+function getAdminClientIp(req: any): string {
+  const xff = req?.headers?.['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  return String(req?.ip || req?.socket?.remoteAddress || 'unknown');
+}
+
+export async function handleAdminLogin(req: any, res: any) {
+  setAdminNoStoreHeaders(res);
+  if (!isAdminAuthConfigured()) {
+    return sendJson(res, 503, { success: false, error: 'Admin authentication is not configured.' });
+  }
+
+  const now = Date.now();
+  if (adminLoginFailures.size > 500) {
+    for (const [k, v] of adminLoginFailures.entries()) {
+      if (v.resetAt <= now) adminLoginFailures.delete(k);
+    }
+  }
+
+  const ip = getAdminClientIp(req);
+  const rec = adminLoginFailures.get(ip);
+  if (rec && rec.resetAt > now && rec.count >= ADMIN_LOGIN_MAX_FAILS) {
+    return sendJson(res, 429, {
+      success: false,
+      error: 'Too many failed login attempts. Please wait 15 minutes.',
+    });
+  }
+
+  const body = await parseJsonBody(req);
+  const submitted = typeof body?.password === 'string' ? body.password : '';
+  const expected = String(process.env.ADMIN_PASSWORD || '');
+
+  if (!submitted || !timingSafeEqualString(submitted, expected)) {
+    const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+    const nextResetAt = rec && rec.resetAt > now ? rec.resetAt : now + ADMIN_LOGIN_WINDOW_MS;
+    adminLoginFailures.set(ip, { count: nextCount, resetAt: nextResetAt });
+    return sendJson(res, 401, { success: false, error: 'Invalid admin credentials.' });
+  }
+
+  adminLoginFailures.delete(ip);
+  const { token, expiresAt } = signAdminSessionToken();
+  return sendJson(res, 200, { success: true, token, expiresAt });
+}
+
 // Real AI Work Telemetry & Source Tracking (No Fake Metrics)
 const aiWorkLogsServer: Array<{ time: string; provider: string; model: string; task: string; latency: number | null; status: string; error?: string }> = [];
 const rssFetchAudit: Array<{ source: string; url: string; count: number; fetchedAt: string; status: string }> = [];
@@ -1803,6 +1961,7 @@ async function callGrok(key: string, prompt: string): Promise<{ text: string; mo
     },
     body: JSON.stringify({
       model,
+      max_tokens: 1024,
       messages: [{ role: 'user', content: prompt }]
     })
   }, 10000);
@@ -1909,7 +2068,9 @@ async function runSingleChainAI(
     return null;
   };
 
+  const chainDeadline = Date.now() + 25000;
   for (const p of providersInChain) {
+    if (Date.now() >= chainDeadline) break;
     const key = resolveKey(p.name, manualKeys);
     if (!key) continue;
     if (p.name === 'Mistral' && Date.now() < mistralRateLimitUntil) {
@@ -1995,13 +2156,64 @@ async function lookupWikiFactCached(entity: string): Promise<string> {
   return '';
 }
 
+const AI_RATE_LIMIT_MAX = 20;
+const AI_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const aiRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function enforceAiRateLimit(req: any, res: any): boolean {
+  const now = Date.now();
+  if (aiRateLimitMap.size > 500) {
+    for (const [k, v] of aiRateLimitMap.entries()) {
+      if (v.resetAt <= now) aiRateLimitMap.delete(k);
+    }
+  }
+  const ip = getAdminClientIp(req);
+  const rec = aiRateLimitMap.get(ip);
+  if (!rec || rec.resetAt <= now) {
+    aiRateLimitMap.set(ip, { count: 1, resetAt: now + AI_RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (rec.count >= AI_RATE_LIMIT_MAX) {
+    if (typeof res?.setHeader === 'function') {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((rec.resetAt - now) / 1000))));
+    }
+    sendJson(res, 429, { success: false, error: 'Too many AI requests. Please wait a few minutes and try again.' });
+    return false;
+  }
+  rec.count += 1;
+  return true;
+}
+
+const SERVER_AI_PROVIDERS = [
+  'Gemini', 'Groq', 'Mistral', 'Sarvam', 'NVIDIA', 'Cloudflare',
+  'OpenRouter', 'Cohere', 'Voyage', 'GitHub', 'CoArena', 'Grok', 'Bedrock'
+];
+
+function hasAnyConfiguredAiKey(): boolean {
+  if (!isCloudEnvironment()) return true;
+  return SERVER_AI_PROVIDERS.some(name => Boolean(resolveKey(name)));
+}
+
 export async function handleAiChat(req: any, res: any) {
+  if (!enforceAiRateLimit(req, res)) return;
   try {
     const body = await parseJsonBody(req);
-    let prompt = String(body?.prompt || 'Hello');
-    const manualKeys = body?.manualKeys || {};
-    const taskName = String(body?.taskName || 'DWU24/7 AI Chat');
-    const wikiEntity = String(body?.wikiEntity || '').trim();
+    if (!body || typeof body.prompt !== 'string') {
+      return sendJson(res, 400, { success: false, error: 'Valid prompt text is required.' });
+    }
+    let prompt = body.prompt.trim();
+    if (!prompt) {
+      return sendJson(res, 400, { success: false, error: 'Prompt cannot be empty.' });
+    }
+    if (prompt.length > 4000) {
+      return sendJson(res, 400, { success: false, error: 'Prompt exceeds maximum allowed length (4000 characters).' });
+    }
+    const taskName = typeof body?.taskName === 'string' ? body.taskName.slice(0, 60) : 'DWU24/7 AI Chat';
+    const wikiEntity = typeof body?.wikiEntity === 'string' ? body.wikiEntity.trim().slice(0, 120) : '';
+
+    if (!hasAnyConfiguredAiKey()) {
+      return sendJson(res, 503, { success: false, error: 'AI service is not configured.' });
+    }
 
     if (wikiEntity) {
       const wikiSnippet = await lookupWikiFactCached(wikiEntity);
@@ -2010,10 +2222,13 @@ export async function handleAiChat(req: any, res: any) {
       }
     }
 
-    const out = await runSingleChainAI(prompt, manualKeys, false, taskName);
-    return sendJson(res, out.success ? 200 : 500, out);
-  } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message || 'Chat error' });
+    const out = await runSingleChainAI(prompt, {}, false, taskName);
+    if (out.success) {
+      return sendJson(res, 200, { success: true, text: out.text, latency: out.latency });
+    }
+    return sendJson(res, 502, { success: false, error: 'AI service is temporarily unavailable.' });
+  } catch {
+    return sendJson(res, 500, { success: false, error: 'AI service is temporarily unavailable.' });
   }
 }
 
@@ -2428,39 +2643,140 @@ async function enrichMissingOgImages(items: any[], limit = 18): Promise<void> {
 // ROUTE 3: GET /api/rss - Fetch All RSS, batch 8, 7s timeout + 30s retry, cache 2 min
 // -------------------------------------------------------------
 let rssSyncInFlight: Promise<RssCacheData> | null = null;
+const RSS_MAX_CONCURRENT_PER_HOST = 2;
+const RSS_DEFAULT_429_COOLDOWN_MS = 10 * 60 * 1000;
+const RSS_LAST_GOOD_TTL_MS = 6 * 60 * 60 * 1000;
+const RSS_MAX_LAST_GOOD_ENTRIES = 200;
+
+const rssFeedCooldownUntil = new Map<string, number>();
+const rssLastGoodFeedCache = new Map<string, { items: any[]; fetchedAt: number }>();
+const rssHostInFlight = new Map<string, number>();
+const rssHostWaiters = new Map<string, Array<() => void>>();
+
+function getRssHostKey(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return 'unknown-host';
+  }
+}
+
+function parseRssRetryAfterMs(headerVal: string | null | undefined): number {
+  const raw = String(headerVal || '').trim();
+  if (!raw) return RSS_DEFAULT_429_COOLDOWN_MS;
+  const sec = Number(raw);
+  if (Number.isFinite(sec) && sec > 0) {
+    return Math.min(60 * 60 * 1000, Math.max(60 * 1000, Math.round(sec * 1000)));
+  }
+  const dt = Date.parse(raw);
+  if (Number.isFinite(dt)) {
+    const diff = dt - Date.now();
+    if (diff > 0) return Math.min(60 * 60 * 1000, Math.max(60 * 1000, diff));
+  }
+  return RSS_DEFAULT_429_COOLDOWN_MS;
+}
+
+function acquireRssHostSlot(host: string): Promise<void> {
+  const active = rssHostInFlight.get(host) || 0;
+  if (active < RSS_MAX_CONCURRENT_PER_HOST) {
+    rssHostInFlight.set(host, active + 1);
+    return Promise.resolve();
+  }
+  return new Promise(resolve => {
+    const list = rssHostWaiters.get(host) || [];
+    list.push(resolve);
+    rssHostWaiters.set(host, list);
+  });
+}
+
+function releaseRssHostSlot(host: string): void {
+  const list = rssHostWaiters.get(host);
+  if (list && list.length > 0) {
+    const next = list.shift()!;
+    if (list.length === 0) rssHostWaiters.delete(host);
+    next();
+    return;
+  }
+  const active = (rssHostInFlight.get(host) || 1) - 1;
+  if (active <= 0) rssHostInFlight.delete(host);
+  else rssHostInFlight.set(host, active);
+}
+
+function getRssLastGood(url: string, now = Date.now()): any[] {
+  const entry = rssLastGoodFeedCache.get(url);
+  if (!entry || !Array.isArray(entry.items) || entry.items.length === 0) return [];
+  if (now - entry.fetchedAt > RSS_LAST_GOOD_TTL_MS) {
+    rssLastGoodFeedCache.delete(url);
+    return [];
+  }
+  return entry.items;
+}
+
+function setRssLastGood(url: string, items: any[], now = Date.now()): void {
+  if (!Array.isArray(items) || items.length === 0) return;
+  if (!rssLastGoodFeedCache.has(url) && rssLastGoodFeedCache.size >= RSS_MAX_LAST_GOOD_ENTRIES) {
+    const oldestKey = rssLastGoodFeedCache.keys().next().value;
+    if (oldestKey) rssLastGoodFeedCache.delete(oldestKey);
+  }
+  rssLastGoodFeedCache.set(url, { items, fetchedAt: now });
+}
 
 async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
+  const now = Date.now();
+  const cooldownAt = rssFeedCooldownUntil.get(rssUrl) || 0;
+  if (cooldownAt > now) {
+    return getRssLastGood(rssUrl, now);
+  }
+
+  const host = getRssHostKey(rssUrl);
+  await acquireRssHostSlot(host);
   const headers = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     'Accept': 'application/rss+xml, application/xml, text/xml, */*'
   };
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
-    try {
-      const resp = await fetch(rssUrl, { headers, signal: controller.signal });
-      if (!resp.ok) {
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const resp = await fetch(rssUrl, { headers, signal: controller.signal });
+        if (resp.status === 429) {
+          clearTimeout(timer);
+          const cooldownMs = parseRssRetryAfterMs(resp.headers?.get?.('retry-after'));
+          rssFeedCooldownUntil.set(rssUrl, Date.now() + cooldownMs);
+          console.warn(`[DWU24 RSS] Publisher rate-limited (${host}); cooling down.`);
+          return getRssLastGood(rssUrl);
+        }
+        if (!resp.ok) {
+          clearTimeout(timer);
+          if (resp.status >= 500 && attempt === 0) {
+            await new Promise(r => setTimeout(r, 300));
+            continue;
+          }
+          return getRssLastGood(rssUrl);
+        }
+        const text = await resp.text();
         clearTimeout(timer);
-        if (resp.status >= 500 && attempt === 0) {
+        const parsed = parseXmlFeed(text, rssUrl);
+        if (parsed.length > 0) {
+          setRssLastGood(rssUrl, parsed);
+          return parsed;
+        }
+        return getRssLastGood(rssUrl);
+      } catch {
+        clearTimeout(timer);
+        if (attempt === 0) {
           await new Promise(r => setTimeout(r, 300));
           continue;
         }
-        return [];
+        return getRssLastGood(rssUrl);
       }
-      const text = await resp.text();
-      clearTimeout(timer);
-      return parseXmlFeed(text, rssUrl);
-    } catch {
-      clearTimeout(timer);
-      if (attempt === 0) {
-        await new Promise(r => setTimeout(r, 300));
-        continue;
-      }
-      return [];
     }
+    return getRssLastGood(rssUrl);
+  } finally {
+    releaseRssHostSlot(host);
   }
-  return [];
 }
 
 async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheData> {
@@ -2726,20 +3042,33 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
 }
 
 function itemMatchesLocationTerm(item: any, term: string): boolean {
-  const cleanTerm = String(term || '').trim().toLowerCase();
+  const cleanTerm = String(term || '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (!cleanTerm || cleanTerm === 'all world' || cleanTerm === 'all') return true;
-  const hay = `${item?.title?.en || ''} ${item?.summary?.en || ''} ${item?.fullStory?.en || ''} ${item?.country || ''} ${item?.source || ''}`.toLowerCase();
+  const hay = [
+    item?.title?.en,
+    item?.summary?.en,
+    item?.fullStory?.en,
+    item?.country,
+    item?.state,
+    item?.district,
+    item?.taluka,
+    item?.village,
+    item?.city,
+    item?.location,
+    item?.source,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
   if (cleanTerm === 'usa') return item?.country?.toLowerCase() === 'usa' || /\b(usa|u\.s\.|united states|america|washington|new york|california|texas)\b/i.test(hay);
   if (cleanTerm === 'uk') return item?.country?.toLowerCase() === 'uk' || /\b(uk|u\.k\.|united kingdom|britain|british|london|england|scotland)\b/i.test(hay);
   if (cleanTerm === 'uae') return item?.country?.toLowerCase() === 'uae' || /\b(uae|dubai|abu dhabi|sharjah|emirates)\b/i.test(hay);
   if (cleanTerm === 'india') return item?.country?.toLowerCase() === 'india' || /\b(india|indian|delhi|mumbai|maharashtra|kolhapur|pune|bengaluru|modi)\b/i.test(hay);
   if (cleanTerm === 'delhi') return /\b(delhi|new delhi)\b/i.test(hay);
-  // Use word boundary for short/ambiguous place names like Man, Wai, Jat
-  if (cleanTerm.length <= 4) {
-    const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`\\b${escaped}\\b`, 'i').test(hay);
-  }
-  return hay.includes(cleanTerm);
+  // Word/phrase boundary matching prevents substring false positives (e.g. Man, Wai, Jat, Manchar)
+  const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`(?:^|[^a-z0-9\\u0900-\\u097F])${escaped}(?:$|[^a-z0-9\\u0900-\\u097F])`, 'i').test(hay);
 }
 
 async function fetchPlaceGoogleRssCached(place: string, lang = 'en'): Promise<any[]> {
@@ -2752,22 +3081,40 @@ async function fetchPlaceGoogleRssCached(place: string, lang = 'en'): Promise<an
     return cached.items;
   }
 
+  const gl = 'IN';
+  const ceid = `${gl}:${lang}`;
+  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(cleanPlace)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
+  const cooldownAt = rssFeedCooldownUntil.get(rssUrl) || 0;
+  if (cooldownAt > now) {
+    return (cached && now - cached.fetchedAt <= RSS_LAST_GOOD_TTL_MS) ? cached.items : getRssLastGood(rssUrl, now);
+  }
+
+  const host = getRssHostKey(rssUrl);
+  await acquireRssHostSlot(host);
   try {
     await throttleGoogleFetch();
-    const gl = 'IN';
-    const ceid = `${gl}:${lang}`;
-    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(cleanPlace)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
     const resp = await fetchWithTimeout(rssUrl, {
       headers: { 'User-Agent': 'Mozilla/5.0 DWU24GeoBot/2.0' }
     }, 6000);
+    if (resp.status === 429) {
+      const cooldownMs = parseRssRetryAfterMs(resp.headers?.get?.('retry-after'));
+      rssFeedCooldownUntil.set(rssUrl, Date.now() + cooldownMs);
+      console.warn(`[DWU24 Geo RSS] Publisher rate-limited (${host}); cooling down.`);
+      return (cached && now - cached.fetchedAt <= RSS_LAST_GOOD_TTL_MS) ? cached.items : getRssLastGood(rssUrl);
+    }
     if (resp.ok) {
       const text = await resp.text();
       const parsed = parseXmlFeed(text, rssUrl).map((item: any) => ({ ...item, isLocal: true }));
-      localNewsCache[cacheKey] = { items: parsed, fetchedAt: now };
-      return parsed;
+      if (parsed.length > 0) {
+        localNewsCache[cacheKey] = { items: parsed, fetchedAt: now };
+        setRssLastGood(rssUrl, parsed, now);
+        return parsed;
+      }
     }
-  } catch {}
-  return cached?.items || [];
+  } catch {} finally {
+    releaseRssHostSlot(host);
+  }
+  return (cached && now - cached.fetchedAt <= RSS_LAST_GOOD_TTL_MS) ? cached.items : getRssLastGood(rssUrl);
 }
 
 export async function handleRssFeeds(req: any, res: any) {
@@ -2844,8 +3191,14 @@ export async function handleRssFeeds(req: any, res: any) {
     let matchedNews: any[] = [];
     let matchedPlace = requested?.place || 'All World';
     let matchedLevel: string = requested?.level || 'world';
+    const isSpecificPlace = Boolean(requested && requested.level !== 'country');
 
-    for (const lvl of levels) {
+    // Exact requested place first; for sub-country place searches only allow district/state fallback (never generic India/World padding)
+    const allowedLevels = isSpecificPlace
+      ? levels.filter(l => l.level !== 'country')
+      : levels;
+
+    for (const lvl of allowedLevels) {
       const hits = pool.filter(it => itemMatchesLocationTerm(it, lvl.place));
       if (hits.length > 0) {
         matchedNews = hits;
@@ -2855,15 +3208,11 @@ export async function handleRssFeeds(req: any, res: any) {
       }
     }
 
-    if (matchedNews.length === 0) {
-      matchedNews = pool.slice(0, 30);
-      matchedPlace = 'All World';
-      matchedLevel = 'world';
-    }
-
-    const fallbackNote = (requested && matchedPlace.toLowerCase() !== requested.place.toLowerCase())
-      ? `No News for ${requested.place} Yet - Showing ${matchedPlace} News`
-      : '';
+    const fallbackNote = matchedNews.length === 0
+      ? (isSpecificPlace ? 'No news for this place right now. Not in Source.' : `No news for ${requested?.place || 'this selection'} right now. Not in Source.`)
+      : (requested && matchedPlace.toLowerCase() !== requested.place.toLowerCase())
+        ? `No news for ${requested.place} right now. Showing ${matchedLevel} (${matchedPlace}) news.`
+        : '';
 
     const latestPub = matchedNews?.[0]?.pubDate || data.news?.[0]?.pubDate;
     if (latestPub && !isNaN(latestPub)) {
@@ -3749,8 +4098,8 @@ export function handleHealth(req: any, res: any) {
     lastFetchIso: new Date(engineStatus.lastRun).toISOString(),
     lastFetchTs: engineStatus.lastRun,
     newsCount: rssCache?.news?.length || engineStatus.itemsProcessed,
-    aiWorking: lastWorkingAiProvider || 'Standby (Ready on Demand)',
-    aiLastWork,
+    aiWorking: lastWorkingAiProvider ? 'DWU24 AI Engine (Active)' : 'DWU24 AI Engine (Standby)',
+    aiLastWork: aiLastWork ? { timeTs: aiLastWork.timeTs, task: aiLastWork.task } : null,
     lastAiLatencyMs,
     lastRssDurationMs,
     translateFailed: lastTranslateFailed,
@@ -3770,7 +4119,7 @@ export function handleEngineStatus(req: any, res: any) {
   return sendJson(res, 200, {
     success: true,
     engine: engineStatus,
-    summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((Date.now() - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - Date.now())/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, 12 AI Providers)`
+    summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((Date.now() - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - Date.now())/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, DWU24 AI Engine)`
   });
 }
 
@@ -3826,19 +4175,31 @@ export async function handleLocalRssFeeds(req: any, res: any) {
     const matchedPlace = place;
 
     for (const p of placesToTry) {
-      await throttleGoogleFetch();
       const gl = /^(usa|u\.s\.|united states|uk|britain|europe|world)$/i.test(p) ? 'US' : 'IN';
       const ceid = `${gl}:${lang}`;
       const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(p)}&hl=${lang}&gl=${gl}&ceid=${ceid}`;
+      const cooldownAt = rssFeedCooldownUntil.get(rssUrl) || 0;
+      if (cooldownAt > Date.now()) {
+        isRateLimited = true;
+        const lastGood = getRssLastGood(rssUrl);
+        if (lastGood.length > 0) items.push(...lastGood);
+        break;
+      }
 
+      const host = getRssHostKey(rssUrl);
+      await acquireRssHostSlot(host);
       try {
+        await throttleGoogleFetch();
         const resp = await fetchWithTimeout(rssUrl, {
           headers: { 'User-Agent': 'Mozilla/5.0 DWU24LocalBot/2.0' }
         }, 6000);
 
         if (resp.status === 429) {
           isRateLimited = true;
-          addAlert(`Google News Rate Limited (429) for place: ${place}`, 'warning');
+          const cooldownMs = parseRssRetryAfterMs(resp.headers?.get?.('retry-after'));
+          rssFeedCooldownUntil.set(rssUrl, Date.now() + cooldownMs);
+          console.warn(`[DWU24 Local RSS] Publisher rate-limited (${host}); cooling down.`);
+          addAlert(`Feed rate-limited; cooling down for place: ${place}`, 'warning');
           break;
         }
 
@@ -3846,26 +4207,31 @@ export async function handleLocalRssFeeds(req: any, res: any) {
           const text = await resp.text();
           const parsed = parseXmlFeed(text, rssUrl);
           if (parsed && parsed.length > 0) {
+            setRssLastGood(rssUrl, parsed);
             items.push(...parsed);
           }
         }
-      } catch (err: any) {
-        if (err.message?.includes('429')) isRateLimited = true;
+      } catch {
+      } finally {
+        releaseRssHostSlot(host);
       }
 
       if (items.length >= 3) break;
     }
 
-    // If rate limited or failed, fallback to cache if available
-    if (items.length === 0 && cached && cached.items.length > 0) {
+    // If rate limited or failed, fallback to last-good cache if available (<= 6h)
+    if (items.length === 0 && cached && cached.items.length > 0 && (now - cached.fetchedAt <= RSS_LAST_GOOD_TTL_MS)) {
       items = cached.items;
-      addAlert(`Google News Rate Limited - Serving cached news for ${place}`, 'info');
+      addAlert(`Serving recent cached news for ${place}`, 'info');
     }
 
     const uniqueMap = new Map();
     const seenLocalIds = new Set<string>();
     for (const item of items) {
       if (!isValidNewsHeadline(item?.title?.en) || isCommercialSpamItem(item?.title?.en, item?.summary?.en, item?.link, item?.source)) {
+        continue;
+      }
+      if (!itemMatchesLocationTerm(item, place)) {
         continue;
       }
       const key = item.title?.en || item.id;
@@ -3888,7 +4254,7 @@ export async function handleLocalRssFeeds(req: any, res: any) {
     globalSearchStats[place]++;
     lastLocalFetchTime = Date.now();
 
-    const noMatchMsg = deduplicated.length === 0 ? 'No verified news found for this search.' : '';
+    const noMatchMsg = deduplicated.length === 0 ? 'No news for this place right now. Not in Source.' : '';
 
     return sendJson(res, 200, {
       success: true,
@@ -3979,6 +4345,271 @@ export async function handleTrackMagnet(req: any, res: any) {
   }
 }
 
+type DailyPollOptionDef = {
+  id: string;
+  label: { en: string; mr: string; hi: string; es: string; fr: string };
+};
+
+type DailyPollDef = {
+  key: string;
+  question: { en: string; mr: string; hi: string; es: string; fr: string };
+  options: DailyPollOptionDef[];
+};
+
+const DAILY_POLL_BANK: DailyPollDef[] = [
+  {
+    key: 'ai-classroom',
+    question: {
+      en: 'Should AI literacy and digital safety be a mandatory subject in schools?',
+      mr: 'शाळांमध्ये AI साक्षरता आणि डिजिटल सुरक्षा हा विषय अनिवार्य असावा का?',
+      hi: 'क्या स्कूलों में AI साक्षरता और डिजिटल सुरक्षा को अनिवार्य विषय बनाया जाना चाहिए?',
+      es: '¿Debería ser obligatoria la alfabetización en IA y seguridad digital en las escuelas?',
+      fr: 'La maîtrise de l’IA et la sécurité numérique doivent-elles être obligatoires à l’école ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Yes, for all students', mr: 'होय, सर्व विद्यार्थ्यांसाठी', hi: 'हाँ, सभी छात्रों के लिए', es: 'Sí, para todos', fr: 'Oui, pour tous' } },
+      { id: 'b', label: { en: 'Only for high school', mr: 'फक्त माध्यमिक वर्गांसाठी', hi: 'केवल उच्च कक्षाओं के लिए', es: 'Solo secundaria', fr: 'Uniquement au lycée' } },
+      { id: 'c', label: { en: 'Keep it optional', mr: 'ऐच्छिक ठेवावा', hi: 'इसे वैकल्पिक रखें', es: 'Dejarlo opcional', fr: 'Garder optionnel' } },
+    ],
+  },
+  {
+    key: 'clean-energy',
+    question: {
+      en: 'Which clean energy source should receive the highest public investment first?',
+      mr: 'कोणत्या स्वच्छ ऊर्जा स्रोतावर सर्वाधिक सार्वजनिक गुंतवणूक व्हावी?',
+      hi: 'किस स्वच्छ ऊर्जा स्रोत में सबसे अधिक सार्वजनिक निवेश किया जाना चाहिए?',
+      es: '¿Qué energía limpia debería recibir mayor inversión pública primero?',
+      fr: 'Quelle énergie propre doit recevoir le plus d’investissements publics en priorité ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Solar & rooftop microgrids', mr: 'सौर ऊर्जा आणि रूफटॉप ग्रीड', hi: 'सौर ऊर्जा और रूफटॉप ग्रिड', es: 'Solar y microrredes', fr: 'Solaire et microréseaux' } },
+      { id: 'b', label: { en: 'Grid battery storage', mr: 'बॅटरी ऊर्जा साठवणूक', hi: 'बैटरी ऊर्जा भंडारण', es: 'Almacenamiento en baterías', fr: 'Stockage par batteries' } },
+      { id: 'c', label: { en: 'Wind & hydro power', mr: 'पवन आणि जलविद्युत', hi: 'पवन और जलविद्युत', es: 'Eólica e hidroeléctrica', fr: 'Éolien et hydraulique' } },
+      { id: 'd', label: { en: 'Nuclear energy', mr: 'अणुऊर्जा', hi: 'परमाणु ऊर्जा', es: 'Energía nuclear', fr: 'Énergie nucléaire' } },
+    ],
+  },
+  {
+    key: 'digital-privacy',
+    question: {
+      en: 'What matters most to you when choosing a news or messaging platform?',
+      mr: 'बातम्या किंवा मेसेजिंग प्लॅटफॉर्म निवडताना तुम्हाला सर्वात महत्त्वाचे काय वाटते?',
+      hi: 'समाचार या मैसेजिंग प्लेटफॉर्म चुनते समय आपके लिए सबसे महत्वपूर्ण क्या है?',
+      es: '¿Qué es lo más importante al elegir una plataforma de noticias o mensajería?',
+      fr: 'Qu’est-ce qui compte le plus lors du choix d’une plateforme d’actualités ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Verified sources & accuracy', mr: 'सत्यापित स्रोत आणि अचूकता', hi: 'सत्यापित स्रोत और सटीकता', es: 'Fuentes verificadas', fr: 'Sources vérifiées' } },
+      { id: 'b', label: { en: 'Strong user privacy', mr: 'मजबूत वापरकर्ता गोपनीयता', hi: 'मजबूत उपयोगकर्ता गोपनीयता', es: 'Privacidad sólida', fr: 'Confidentialité forte' } },
+      { id: 'c', label: { en: 'Fast local & regional updates', mr: 'जलद स्थानिक व प्रादेशिक बातम्या', hi: 'तेज स्थानीय और क्षेत्रीय अपडेट', es: 'Actualizaciones locales rápidas', fr: 'Infos locales rapides' } },
+    ],
+  },
+  {
+    key: 'space-priority',
+    question: {
+      en: 'What should be the top focus of global space missions over the next decade?',
+      mr: 'पुढील दशकात जागतिक अंतराळ मोहिमांचे मुख्य लक्ष्य काय असावे?',
+      hi: 'अगले दशक में वैश्विक अंतरिक्ष अभियानों का मुख्य फोकस क्या होना चाहिए?',
+      es: '¿Cuál debería ser el enfoque principal de las misiones espaciales?',
+      fr: 'Quelle doit être la priorité des missions spatiales dans la décennie à venir ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Climate & Earth monitoring satellites', mr: 'हवामान व पृथ्वी निरीक्षण उपग्रह', hi: 'जलवायु व पृथ्वी निगरानी उपग्रह', es: 'Satélites climáticos', fr: 'Satellites climatiques' } },
+      { id: 'b', label: { en: 'Lunar research bases', mr: 'चंद्रावरील संशोधन मोहिमा', hi: 'चंद्र अनुसंधान आधार', es: 'Bases lunares', fr: 'Bases lunaires' } },
+      { id: 'c', label: { en: 'Space debris cleanup', mr: 'अंतराळातील कचरा स्वच्छता', hi: 'अंतरिक्ष मलबे की सफाई', es: 'Limpieza espacial', fr: 'Nettoyage spatial' } },
+    ],
+  },
+  {
+    key: 'public-transport',
+    question: {
+      en: 'Which upgrade improves daily city life the most?',
+      mr: 'शहरातील दैनंदिन जीवन सुधारण्यासाठी कोणता बदल सर्वात प्रभावी आहे?',
+      hi: 'शहरी दैनिक जीवन को बेहतर बनाने में कौन सा सुधार सबसे अधिक मददगार है?',
+      es: '¿Qué mejora impacta más positivamente en la vida urbana diaria?',
+      fr: 'Quelle amélioration facilite le plus la vie quotidienne en ville ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Metro & electric buses', mr: 'मेट्रो आणि इलेक्ट्रिक बस', hi: 'मेट्रो और इलेक्ट्रिक बसें', es: 'Metro y buses eléctricos', fr: 'Métro et bus électriques' } },
+      { id: 'b', label: { en: 'Safer pedestrian & cycle lanes', mr: 'सुरक्षित पादचारी व सायकल मार्ग', hi: 'सुरक्षित पैदल व साइकिल पथ', es: 'Carriles peatonales', fr: 'Voies piétonnes sûres' } },
+      { id: 'c', label: { en: 'Better traffic & drainage systems', mr: 'सुधारित वाहतूक व ड्रेनेज व्यवस्था', hi: 'बेहतर ट्रैफिक व जल निकासी', es: 'Mejor tráfico y drenaje', fr: 'Meilleur trafic urbain' } },
+    ],
+  },
+  {
+    key: 'health-focus',
+    question: {
+      en: 'Which public health area needs greater community attention today?',
+      mr: 'आज कोणत्या सार्वजनिक आरोग्य क्षेत्राकडे अधिक लक्ष देण्याची गरज आहे?',
+      hi: 'आज किस सार्वजनिक स्वास्थ्य क्षेत्र पर अधिक ध्यान देने की आवश्यकता है?',
+      es: '¿Qué área de salud pública necesita mayor atención comunitaria hoy?',
+      fr: 'Quel domaine de santé publique demande le plus d’attention aujourd’hui ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Preventive checkups & nutrition', mr: 'प्रतिबंधात्मक तपासणी व पोषण', hi: 'निवारक जांच और पोषण', es: 'Prevención y nutrición', fr: 'Prévention et nutrition' } },
+      { id: 'b', label: { en: 'Mental health support', mr: 'मानसिक आरोग्य सहाय्य', hi: 'मानसिक स्वास्थ्य सहायता', es: 'Salud mental', fr: 'Santé mentale' } },
+      { id: 'c', label: { en: 'Affordable rural clinics', mr: 'परवडणारी ग्रामीण आरोग्य केंद्रे', hi: 'किफायती ग्रामीण क्लिनिक', es: 'Clínicas rurales', fr: 'Cliniques rurales' } },
+    ],
+  },
+  {
+    key: 'sports-grassroots',
+    question: {
+      en: 'How can countries best encourage youth participation in sports?',
+      mr: 'युवकांचा खेळांमधील सहभाग वाढवण्यासाठी सर्वोत्तम मार्ग कोणता?',
+      hi: 'देश युवाओं की खेलों में भागीदारी सबसे बेहतर कैसे बढ़ा सकते हैं?',
+      es: '¿Cómo fomentar mejor la participación juvenil en el deporte?',
+      fr: 'Comment encourager au mieux la pratique sportive chez les jeunes ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Free local grounds & coaching', mr: 'मोफत मैदाने व प्रशिक्षण', hi: 'मुफ्त स्थानीय मैदान व कोचिंग', es: 'Campos y entrenamiento gratis', fr: 'Terrains et coaching gratuits' } },
+      { id: 'b', label: { en: 'Daily sports hours in schools', mr: 'शाळांमध्ये दररोज खेळाचा तास', hi: 'स्कूलों में रोज खेल का समय', es: 'Deporte escolar diario', fr: 'Sport quotidien à l’école' } },
+      { id: 'c', label: { en: 'Scholarships for athletes', mr: 'खेळाडूंसाठी शिष्यवृत्ती', hi: 'खिलाड़ियों के लिए छात्रवृत्ति', es: 'Becas deportivas', fr: 'Bourses sportives' } },
+    ],
+  },
+  {
+    key: 'work-balance',
+    question: {
+      en: 'Which work model do you think works best for long-term productivity?',
+      mr: 'दीर्घकालीन कार्यक्षमतेसाठी कोणती कार्यपद्धती सर्वोत्तम वाटते?',
+      hi: 'दीर्घकालिक उत्पादकता के लिए कौन सा कार्य मॉडल सबसे बेहतर है?',
+      es: '¿Qué modelo laboral funciona mejor para la productividad a largo plazo?',
+      fr: 'Quel modèle de travail fonctionne le mieux sur le long terme ?',
+    },
+    options: [
+      { id: 'a', label: { en: 'Hybrid (office + remote)', mr: 'हायब्रिड (कार्यालय + घरून)', hi: 'हाइब्रिड (ऑफिस + रिमोट)', es: 'Híbrido', fr: 'Hybride' } },
+      { id: 'b', label: { en: 'Full-time in office', mr: 'पूर्णवेळ कार्यालयात', hi: 'पूर्णकालिक ऑफिस', es: 'Presencial', fr: 'Présentiel' } },
+      { id: 'c', label: { en: 'Fully remote', mr: 'पूर्णपणे रिमोट', hi: 'पूर्णतः रिमोट', es: 'Totalmente remoto', fr: 'Télétravail complet' } },
+    ],
+  },
+];
+
+type PollStoreEntry = {
+  counts: Record<string, number>;
+  voterHashes: Set<string>;
+  totalVotes: number;
+  createdAt: number;
+};
+
+const pollStoreMap = new Map<string, PollStoreEntry>();
+const POLL_IP_SALT = process.env.POLL_IP_SALT || process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(16).toString('hex');
+const POLL_RATE_LIMIT_MAX = 20;
+const POLL_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const pollRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function hashPollVoterIp(req: any): string {
+  const rawIp = getAdminClientIp(req);
+  return crypto.createHash('sha256').update(`${POLL_IP_SALT}|${rawIp}`, 'utf8').digest('hex').slice(0, 24);
+}
+
+function enforcePollRateLimit(req: any, res: any): boolean {
+  const now = Date.now();
+  if (pollRateLimitMap.size > 500) {
+    for (const [k, v] of pollRateLimitMap.entries()) {
+      if (v.resetAt <= now) pollRateLimitMap.delete(k);
+    }
+  }
+  const voterKey = hashPollVoterIp(req);
+  const rec = pollRateLimitMap.get(voterKey);
+  if (!rec || rec.resetAt <= now) {
+    pollRateLimitMap.set(voterKey, { count: 1, resetAt: now + POLL_RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (rec.count >= POLL_RATE_LIMIT_MAX) {
+    if (typeof res?.setHeader === 'function') {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((rec.resetAt - now) / 1000))));
+    }
+    sendJson(res, 429, { success: false, error: 'Too many poll requests. Please wait a few minutes.' });
+    return false;
+  }
+  rec.count += 1;
+  return true;
+}
+
+function getTodayPollContext() {
+  const utcDay = new Date().toISOString().slice(0, 10);
+  const dayIndex = Math.floor(Date.now() / 86400000) % DAILY_POLL_BANK.length;
+  const def = DAILY_POLL_BANK[dayIndex] || DAILY_POLL_BANK[0];
+  const pollId = `poll-${utcDay}-${def.key}`;
+  if (pollStoreMap.size > 14) {
+    const entries = Array.from(pollStoreMap.entries()).sort((a, b) => a[1].createdAt - b[1].createdAt);
+    while (entries.length > 14) {
+      const oldest = entries.shift();
+      if (oldest && oldest[0] !== pollId) pollStoreMap.delete(oldest[0]);
+    }
+  }
+  let state = pollStoreMap.get(pollId);
+  if (!state) {
+    const counts: Record<string, number> = {};
+    for (const opt of def.options) counts[opt.id] = 0;
+    state = { counts, voterHashes: new Set<string>(), totalVotes: 0, createdAt: Date.now() };
+    pollStoreMap.set(pollId, state);
+  }
+  return { utcDay, pollId, def, state };
+}
+
+function buildPollResponsePayload(ctx: ReturnType<typeof getTodayPollContext>, voterHash: string) {
+  const { utcDay, pollId, def, state } = ctx;
+  const totalVotes = state.totalVotes;
+  return {
+    success: true,
+    pollId,
+    date: utcDay,
+    question: def.question,
+    options: def.options.map(opt => {
+      const votes = Number(state.counts[opt.id] || 0);
+      const percentage = totalVotes > 0 ? Math.round((votes / totalVotes) * 1000) / 10 : 0;
+      return {
+        id: opt.id,
+        label: opt.label,
+        votes,
+        percentage,
+      };
+    }),
+    totalVotes,
+    alreadyVoted: state.voterHashes.has(voterHash),
+    storageMode: 'in-memory',
+  };
+}
+
+export async function handlePollToday(req: any, res: any) {
+  setAdminNoStoreHeaders(res);
+  const ctx = getTodayPollContext();
+  const voterHash = hashPollVoterIp(req);
+  return sendJson(res, 200, buildPollResponsePayload(ctx, voterHash));
+}
+
+export async function handlePollVote(req: any, res: any) {
+  setAdminNoStoreHeaders(res);
+  if (!enforcePollRateLimit(req, res)) return;
+  try {
+    const body = await parseJsonBody(req);
+    const requestedPollId = String(body?.pollId || '').trim();
+    const optionId = String(body?.optionId || '').trim();
+    const ctx = getTodayPollContext();
+    if (!requestedPollId || requestedPollId !== ctx.pollId) {
+      return sendJson(res, 400, { success: false, error: 'Invalid or expired pollId.' });
+    }
+    const validOption = ctx.def.options.some(opt => opt.id === optionId);
+    if (!validOption) {
+      return sendJson(res, 400, { success: false, error: 'Invalid poll option.' });
+    }
+    const voterHash = hashPollVoterIp(req);
+    if (ctx.state.voterHashes.has(voterHash)) {
+      return sendJson(res, 200, {
+        ...buildPollResponsePayload(ctx, voterHash),
+        alreadyVoted: true,
+      });
+    }
+    ctx.state.voterHashes.add(voterHash);
+    ctx.state.counts[optionId] = (ctx.state.counts[optionId] || 0) + 1;
+    ctx.state.totalVotes += 1;
+    return sendJson(res, 200, {
+      ...buildPollResponsePayload(ctx, voterHash),
+      alreadyVoted: false,
+      votedOptionId: optionId,
+    });
+  } catch (err: any) {
+    return sendJson(res, 400, { success: false, error: 'Invalid poll vote request.' });
+  }
+}
+
 export async function handleAdminMetrics(req: any, res: any) {
   const sortedClicks = Object.values(topNewsClicks).sort((a, b) => b.clicks - a.clicks);
   const sortedCountries = Object.entries(topCountriesVisits).sort((a, b) => b[1] - a[1]);
@@ -3997,6 +4628,13 @@ export async function handleAdminMetrics(req: any, res: any) {
     activeRssCount: ALL_67_RSS_FEEDS.length + customRssFeeds.length,
     customRssFeeds,
     engine: engineStatus,
+    providerStatus: [
+      ...SERVER_AI_PROVIDERS.map(name => ({
+        name,
+        configured: Boolean(resolveKey(name))
+      })),
+      { name: 'Ollama', configured: !isCloudEnvironment() }
+    ],
     magnetMetrics: getMagnetMetricsSnapshot()
   });
 }
@@ -4362,16 +5000,24 @@ const articleExpandCache: Record<string, { fetchedAt: number; paragraphs: string
 const ARTICLE_EXPAND_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
 export async function handleArticleExpand(req: any, res: any) {
+  if (!enforceAiRateLimit(req, res)) return;
   try {
     const body = await parseJsonBody(req);
-    const id = body?.id || '';
-    const title = body?.title || '';
-    const text = body?.text || body?.summary || '';
-    const source = body?.source || 'Verified Source';
-    const manualKeys = body?.manualKeys || {};
+    const id = typeof body?.id === 'string' ? body.id.slice(0, 140) : '';
+    const rawTitle = body?.title;
+    const rawText = body?.text ?? body?.summary;
+    if ((rawTitle !== undefined && typeof rawTitle !== 'string') || (rawText !== undefined && typeof rawText !== 'string')) {
+      return sendJson(res, 400, { success: false, error: 'Article title and text must be strings.' });
+    }
+    const title = String(rawTitle || '').trim();
+    const text = String(rawText || '').trim();
+    const source = typeof body?.source === 'string' ? body.source.trim().slice(0, 120) : 'Verified Source';
 
     if (!text && !title) {
-      return sendJson(res, 400, { success: false, error: 'Text or title required' });
+      return sendJson(res, 400, { success: false, error: 'Text or title required.' });
+    }
+    if (title.length + text.length > 8000) {
+      return sendJson(res, 400, { success: false, error: 'Article content exceeds maximum length (8000 characters).' });
     }
 
     const cacheKey = id ? String(id) : `${title.slice(0, 30)}_${text.slice(0, 30)}`;
@@ -4412,13 +5058,13 @@ STRICT RULES:
 [SOURCE]: ${source}`;
 
     try {
-      const geminiKey = resolveKey('Gemini', manualKeys);
+      const geminiKey = resolveKey('Gemini');
       let aiResultText = '';
       if (geminiKey) {
         const aiRes = await callGemini(geminiKey, prompt);
         aiResultText = aiRes.text;
       } else {
-        const groqKey = resolveKey('Groq', manualKeys);
+        const groqKey = resolveKey('Groq');
         if (groqKey) {
           const aiRes = await callGroq(groqKey, prompt);
           aiResultText = aiRes.text;
@@ -4435,8 +5081,8 @@ STRICT RULES:
           return sendJson(res, 200, { success: true, paragraphs, cached: false });
         }
       }
-    } catch (e: any) {
-      console.warn('[Article Expand AI fallback]:', e.message);
+    } catch {
+      // Fallback safely without exposing upstream error details
     }
 
     // Fallback: Real text paragraphs without crashing
@@ -4446,11 +5092,11 @@ STRICT RULES:
     ].filter(Boolean);
     articleExpandCache[cacheKey] = { fetchedAt: now, paragraphs: fallbackParagraphs };
     return sendJson(res, 200, { success: true, paragraphs: fallbackParagraphs, cached: false });
-  } catch (err: any) {
-    return sendJson(res, 200, {
+  } catch {
+    return sendJson(res, 500, {
       success: false,
-      paragraphs: [req.body?.text || 'More details in Original Source.'],
-      error: err.message
+      paragraphs: ['More details in Original Source.'],
+      error: 'Article service is temporarily unavailable.'
     });
   }
 }
@@ -4459,6 +5105,7 @@ STRICT RULES:
 // ROUTE 14: POST /api/translate - Quota-Saving Cached AI Translation
 // -------------------------------------------------------------
 const TRANSLATE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const TRANSLATION_MEMORY_CACHE_MAX = 1500;
 const translationMemoryCache: Record<string, { fetchedAt: number; data: any }> = {};
 const LANG_NAMES: Record<string, string> = {
   mr: 'Marathi',
@@ -4467,6 +5114,29 @@ const LANG_NAMES: Record<string, string> = {
   fr: 'French',
   en: 'English',
 };
+
+function normalizeTranslateText(str: string): string {
+  return String(str || '').replace(/\s+/g, ' ').trim();
+}
+
+function setBoundedTranslationCache(key: string, data: any, now: number) {
+  const keys = Object.keys(translationMemoryCache);
+  if (keys.length >= TRANSLATION_MEMORY_CACHE_MAX) {
+    for (const k of keys) {
+      if (now - translationMemoryCache[k].fetchedAt >= TRANSLATE_CACHE_TTL) {
+        delete translationMemoryCache[k];
+      }
+    }
+    const remaining = Object.keys(translationMemoryCache);
+    if (remaining.length >= TRANSLATION_MEMORY_CACHE_MAX) {
+      const toEvict = remaining.length - TRANSLATION_MEMORY_CACHE_MAX + 150;
+      for (let i = 0; i < toEvict && i < remaining.length; i++) {
+        delete translationMemoryCache[remaining[i]];
+      }
+    }
+  }
+  translationMemoryCache[key] = { fetchedAt: now, data };
+}
 
 function simpleHash(str: string): string {
   let hash = 0;
@@ -4478,7 +5148,7 @@ function simpleHash(str: string): string {
 
 function extractJsonPayload(raw: string): any {
   if (!raw || typeof raw !== 'string') return null;
-  let cleaned = raw.trim()
+  const cleaned = raw.trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -4498,52 +5168,74 @@ function extractJsonPayload(raw: string): any {
 }
 
 export async function handleTranslate(req: any, res: any) {
+  if (!enforceAiRateLimit(req, res)) return;
   try {
     const body = await parseJsonBody(req);
-    const targetLang = String(body?.targetLang || 'en').toLowerCase();
-    const mode = body?.mode || 'batch';
-    const manualKeys = body?.manualKeys || {};
+    const targetLang = typeof body?.targetLang === 'string' ? body.targetLang.toLowerCase() : 'en';
+    const mode = body?.mode === 'article' ? 'article' : 'batch';
 
     if (targetLang === 'en' || !LANG_NAMES[targetLang]) {
       return sendJson(res, 200, { success: true, unavailable: false, cached: true });
     }
 
     const langName = LANG_NAMES[targetLang];
+    const langStyleRule = targetLang === 'mr'
+      ? 'Use natural, simple, clear Marathi news phrasing. Do NOT mix Hindi words or grammar into Marathi.'
+      : targetLang === 'hi'
+        ? 'Use natural, simple, clear Hindi news phrasing. Keep wording direct and easy to read.'
+        : `Translate naturally into clear ${langName} news phrasing.`;
     const now = Date.now();
 
     if (mode === 'article') {
-      const title = String(body?.title || '').trim();
-      const subHeadline = String(body?.subHeadline || '').trim();
-      const paragraphs: string[] = Array.isArray(body?.paragraphs) ? body.paragraphs.map((p: any) => String(p || '').trim()).filter(Boolean) : [];
+      if (typeof body?.title !== 'string' || !body.title.trim()) {
+        return sendJson(res, 400, { success: false, unavailable: true, error: 'Valid article title is required.' });
+      }
+      const title = normalizeTranslateText(body.title);
+      const subHeadline = typeof body?.subHeadline === 'string' ? normalizeTranslateText(body.subHeadline) : '';
+      const paragraphs: string[] = Array.isArray(body?.paragraphs)
+        ? body.paragraphs
+            .map((p: any) => (typeof p === 'string' ? normalizeTranslateText(p).slice(0, 2000) : ''))
+            .filter(Boolean)
+        : [];
       const highlights = body?.highlights || {};
       const timeline: { date: string; event: string }[] = Array.isArray(body?.timeline) ? body.timeline : [];
 
-      const cacheKey = `${targetLang}:art:${simpleHash(title + '|' + (paragraphs[0] || '').slice(0, 80) + '|' + paragraphs.length)}`;
+      const totalArticleChars = title.length + subHeadline.length + paragraphs.reduce((acc, p) => acc + p.length, 0);
+      if (title.length > 2000 || subHeadline.length > 2000 || totalArticleChars > 8000) {
+        return sendJson(res, 400, { success: false, unavailable: true, error: 'Translation input exceeds maximum allowed length.' });
+      }
+
+      const cacheKey = `${targetLang}:art:${simpleHash(title + '|' + (paragraphs[0] || '').slice(0, 120) + '|' + paragraphs.length)}`;
       const cached = translationMemoryCache[cacheKey];
       if (cached && now - cached.fetchedAt < TRANSLATE_CACHE_TTL) {
         return sendJson(res, 200, { success: true, cached: true, unavailable: false, article: cached.data });
+      }
+
+      if (!hasAnyConfiguredAiKey()) {
+        return sendJson(res, 503, { success: false, unavailable: true, error: 'Translation service is temporarily unavailable.' });
       }
 
       const payload = {
         title,
         subHeadline,
         paragraphs: paragraphs.slice(0, 12),
-        what: String(highlights?.what || ''),
-        impact: String(highlights?.impact || ''),
-        next: String(highlights?.next || ''),
-        timeline: timeline.slice(0, 6).map(t => ({ date: String(t.date || ''), event: String(t.event || '') }))
+        what: String(highlights?.what || '').slice(0, 1000),
+        impact: String(highlights?.impact || '').slice(0, 1000),
+        next: String(highlights?.next || '').slice(0, 1000),
+        timeline: timeline.slice(0, 6).map(t => ({ date: String(t?.date || '').slice(0, 80), event: String(t?.event || '').slice(0, 400) }))
       };
 
       const prompt = `Translate this verified news article accurately into ${langName}.
 RULES:
-1. Keep proper nouns, person names, countries, and organization acronyms (such as Iran, USCIS, H-1B, Trump, Modi, BBC, NASA, ISRO) accurate and clear.
-2. Translate ALL text fields naturally into ${langName}. Preserve the exact array length for "paragraphs" and "timeline".
-3. Do NOT invent or remove facts. If an input string is empty "", keep it "".
-4. Return ONLY valid JSON matching the exact input structure (keys: "title", "subHeadline", "paragraphs", "what", "impact", "next", "timeline"). No markdown fences or extra commentary.
+1. ${langStyleRule}
+2. Preserve numbers, dates, scores, times, quotes, URLs, handles (@dwu24.live), DWU24, publisher names, proper nouns, person names, countries, places, and organizations (e.g. Iran, USCIS, H-1B, Trump, Modi, BBC, NASA, ISRO) accurately.
+3. Translate ALL text fields naturally into ${langName}. Preserve exact array length for "paragraphs" and "timeline".
+4. Do NOT invent, add, or remove facts. If an input string is empty "", keep it "".
+5. Return ONLY valid JSON matching keys: "title", "subHeadline", "paragraphs", "what", "impact", "next", "timeline". No markdown fences or extra text.
 
 ${JSON.stringify(payload)}`;
 
-      const aiRes = await runSingleChainAI(prompt, manualKeys, true, `Translate Article (${langName})`);
+      const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Article (${langName})`);
       if (aiRes.success && aiRes.text) {
         const parsed = extractJsonPayload(aiRes.text);
         if (parsed && typeof parsed === 'object' && typeof parsed.title === 'string' && parsed.title.trim()) {
@@ -4563,35 +5255,61 @@ ${JSON.stringify(payload)}`;
                 }))
               : payload.timeline
           };
-          translationMemoryCache[cacheKey] = { fetchedAt: now, data: translatedArticle };
+          setBoundedTranslationCache(cacheKey, translatedArticle, now);
           lastTranslateFailed = false;
           resolveBackendBug('translate_err');
           return sendJson(res, 200, {
             success: true,
             cached: false,
             unavailable: false,
-            provider: aiRes.provider,
             article: translatedArticle
           });
         }
       }
 
       lastTranslateFailed = true;
-      recordBackendBug('translate_err', `Article Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Check AI Key');
+      recordBackendBug('translate_err', `Article Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Retry Later');
       return sendJson(res, 200, { success: false, unavailable: true });
     }
 
-    // Batch mode for headlines + short descriptions
-    const items: { key: string; title: string; summary: string }[] = Array.isArray(body?.items) ? body.items : [];
+    // Batch mode: supports items ([{ key, title, summary }]) or texts ([string])
+    const rawItems: { key: string; title: string; summary: string }[] = Array.isArray(body?.items)
+      ? body.items
+      : Array.isArray(body?.texts)
+        ? body.texts.map((txt: any, idx: number) => ({ key: String(idx), title: String(txt || ''), summary: '' }))
+        : [];
+
+    if (rawItems.length === 0) {
+      return sendJson(res, 400, { success: false, unavailable: true, error: 'Valid translation items array is required.' });
+    }
+    if (rawItems.length > 30) {
+      return sendJson(res, 400, { success: false, unavailable: true, error: 'Batch translation exceeds maximum 30 items limit.' });
+    }
+
+    let totalBatchChars = 0;
+    for (const it of rawItems) {
+      const t = normalizeTranslateText(it?.title || '');
+      const s = normalizeTranslateText(it?.summary || '');
+      if (t.length > 2000 || s.length > 2000) {
+        return sendJson(res, 400, { success: false, unavailable: true, error: 'Single text exceeds maximum 2000 characters limit.' });
+      }
+      totalBatchChars += t.length + s.length;
+    }
+    if (totalBatchChars > 12000) {
+      return sendJson(res, 400, { success: false, unavailable: true, error: 'Batch translation exceeds maximum allowed length (12000 characters).' });
+    }
+
     const resultMap: Record<string, { title: string; summary: string }> = {};
+    const orderedKeys: string[] = [];
     const uncached: { idx: number; key: string; cacheKey: string; title: string; summary: string }[] = [];
 
-    items.forEach((it, idx) => {
-      const k = String(it?.key || idx);
-      const t = String(it?.title || '').trim();
-      const s = String(it?.summary || '').trim();
+    rawItems.forEach((it, idx) => {
+      const k = String(it?.key ?? idx);
+      orderedKeys.push(k);
+      const t = normalizeTranslateText(it?.title || '');
+      const s = normalizeTranslateText(it?.summary || '');
       if (!t) return;
-      const cKey = `${targetLang}:card:${simpleHash(t + '|' + s.slice(0, 120))}`;
+      const cKey = `${targetLang}:card:${simpleHash(t + '|' + s.slice(0, 160))}`;
       const hit = translationMemoryCache[cKey];
       if (hit && now - hit.fetchedAt < TRANSLATE_CACHE_TTL) {
         resultMap[k] = hit.data;
@@ -4601,16 +5319,32 @@ ${JSON.stringify(payload)}`;
     });
 
     if (uncached.length === 0) {
-      return sendJson(res, 200, { success: true, cached: true, unavailable: false, translations: resultMap });
+      return sendJson(res, 200, {
+        success: true,
+        cached: true,
+        unavailable: false,
+        translations: resultMap,
+        translatedTexts: orderedKeys.map(k => resultMap[k]?.title || '')
+      });
     }
 
-    const toTranslate = uncached.slice(0, 10);
+    if (!hasAnyConfiguredAiKey()) {
+      return sendJson(res, 503, { success: false, unavailable: true, error: 'Translation service is temporarily unavailable.', translations: resultMap });
+    }
+
+    const toTranslate = uncached.slice(0, 30);
     const inputArr = toTranslate.map((u, i) => ({ i, t: u.title, s: u.summary }));
-    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}. Keep proper nouns, person names, countries, and organizations (Iran, USCIS, Trump, BBC, NASA, ISRO) accurate and recognizable. Return ONLY a valid JSON array matching [{"i": 0, "t": "translated headline", "s": "translated summary"}]. No markdown or extra text.
+    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
+RULES:
+1. ${langStyleRule}
+2. Keep each headline ("t") short and crisp like a real news headline.
+3. Preserve numbers, dates, scores, quotes, URLs, handles, DWU24, publisher names, proper nouns, person names, countries, places, and organizations accurately.
+4. Do NOT add or invent facts. Keep empty "s" as "".
+5. Return ONLY a valid JSON array in the exact same order: [{"i": 0, "t": "...", "s": "..."}]. No markdown or extra text.
 
 ${JSON.stringify(inputArr)}`;
 
-    const aiRes = await runSingleChainAI(prompt, manualKeys, true, `Translate Batch (${langName})`);
+    const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Batch (${langName})`);
     if (aiRes.success && aiRes.text) {
       const parsed = extractJsonPayload(aiRes.text);
       if (Array.isArray(parsed)) {
@@ -4621,7 +5355,7 @@ ${JSON.stringify(inputArr)}`;
           const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : targetItem.title;
           const sOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : targetItem.summary;
           const record = { title: tOut, summary: sOut };
-          translationMemoryCache[targetItem.cacheKey] = { fetchedAt: now, data: record };
+          setBoundedTranslationCache(targetItem.cacheKey, record, now);
           resultMap[targetItem.key] = record;
         }
         if (Object.keys(resultMap).length > 0) {
@@ -4631,23 +5365,24 @@ ${JSON.stringify(inputArr)}`;
             success: true,
             cached: false,
             unavailable: false,
-            provider: aiRes.provider,
-            translations: resultMap
+            translations: resultMap,
+            translatedTexts: orderedKeys.map(k => resultMap[k]?.title || '')
           });
         }
       }
     }
 
     lastTranslateFailed = true;
-    recordBackendBug('translate_err', `Batch Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Check AI Key');
+    recordBackendBug('translate_err', `Batch Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Retry Later');
     return sendJson(res, 200, {
       success: Object.keys(resultMap).length > 0,
       unavailable: true,
-      translations: resultMap
+      translations: resultMap,
+      translatedTexts: orderedKeys.map(k => resultMap[k]?.title || '')
     });
-  } catch (err: any) {
+  } catch {
     lastTranslateFailed = true;
-    return sendJson(res, 200, { success: false, unavailable: true, error: err.message });
+    return sendJson(res, 500, { success: false, unavailable: true, error: 'Translation service is temporarily unavailable.' });
   }
 }
 
@@ -5335,46 +6070,61 @@ function getOriginFromReq(req: any): string {
   return `${proto}://${host}`;
 }
 
-export function handleRobotsTxt(req: any, res: any) {
-  const origin = getOriginFromReq(req);
+const CANONICAL_ORIGIN = 'https://dwu24.vercel.app';
+
+export function handleRobotsTxt(_req: any, res: any) {
   const txt = [
     'User-agent: Googlebot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: Bingbot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: GPTBot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: ClaudeBot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: PerplexityBot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: GrokBot',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
     'User-agent: *',
     'Allow: /',
     'Allow: /api/public/*',
     'Allow: /ai-sitemap.xml',
+    'Disallow: /admin',
+    'Disallow: /api/admin/',
     '',
-    `Sitemap: ${origin}/sitemap.xml`,
-    `# AI Sitemap (JSON Feed for AI Crawlers): ${origin}/ai-sitemap.xml`,
+    `Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`,
+    `# AI Sitemap (JSON Feed for AI Crawlers): ${CANONICAL_ORIGIN}/ai-sitemap.xml`,
     ''
   ].join('\n');
 
@@ -5392,54 +6142,75 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-export async function handleSitemapXml(req: any, res: any) {
+function toRealIsoDate(value: any): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const ts = typeof value === 'number' ? value : Date.parse(String(value));
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  return new Date(ts).toISOString();
+}
+
+export async function handleSitemapXml(_req: any, res: any) {
   ensureMagnetDay();
   googleCrawlsToday++;
   try {
     const now = Date.now();
-    const origin = getOriginFromReq(req);
+    const origin = CANONICAL_ORIGIN;
     if (sitemapCache && now - sitemapCache.fetchedAt < SITEMAP_CACHE_TTL) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Last-Modified', sitemapCache.lastModified);
+      if (sitemapCache.lastModified) {
+        res.setHeader('Last-Modified', sitemapCache.lastModified);
+      }
       return res.end(sitemapCache.xml);
     }
 
     const pool = await getRealNewsPoolFast();
     const topics = buildAutoTopics(pool).slice(0, 50);
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const latestPubTs = pool[0]?.pubDate && !isNaN(pool[0].pubDate) ? pool[0].pubDate : now;
-    const latestLastModHeader = new Date(latestPubTs).toUTCString();
+
+    let latestPubTs = 0;
+    for (const item of pool) {
+      const ts = typeof item?.pubDate === 'number' ? item.pubDate : Date.parse(String(item?.pubDate || ''));
+      if (Number.isFinite(ts) && ts > latestPubTs) latestPubTs = ts;
+    }
+    const latestPubIso = latestPubTs > 0 ? new Date(latestPubTs).toISOString() : null;
+    const latestLastModHeader = latestPubTs > 0 ? new Date(latestPubTs).toUTCString() : '';
 
     const urls: string[] = [];
-    const addUrl = (loc: string, lastmod: string, changefreq: string, priority: string) => {
+    const seenLocs = new Set<string>();
+    const addUrl = (loc: string, lastmod: string | null | undefined, changefreq: string, priority: string) => {
+      if (seenLocs.has(loc)) return;
+      seenLocs.add(loc);
+      const lastmodTag = lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : '';
       urls.push(
-        `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${escapeXml(lastmod)}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+        `  <url>\n    <loc>${escapeXml(loc)}</loc>${lastmodTag}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
       );
     };
 
-    addUrl(`${origin}/`, new Date(latestPubTs).toISOString(), 'always', '1.0');
-    addUrl(`${origin}/source`, new Date(latestPubTs).toISOString(), 'weekly', '0.95');
-    addUrl(`${origin}/fact-check`, new Date(latestPubTs).toISOString(), 'hourly', '0.95');
-    addUrl(`${origin}/creators`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
-    addUrl(`${origin}/about`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
-    addUrl(`${origin}/contact`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
-    addUrl(`${origin}/privacy`, new Date(latestPubTs).toISOString(), 'monthly', '0.85');
-    addUrl(`${origin}/epaper`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
-    addUrl(`${origin}/api`, new Date(latestPubTs).toISOString(), 'daily', '0.8');
-    addUrl(`${origin}/research`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
-    addUrl(`${origin}/research/${todayStr}`, new Date(latestPubTs).toISOString(), 'daily', '0.9');
-    addUrl(`${origin}/ai-sitemap.xml`, new Date(latestPubTs).toISOString(), 'always', '0.9');
+    addUrl(`${origin}/`, latestPubIso, 'hourly', '1.0');
+    addUrl(`${origin}/about`, null, 'monthly', '0.85');
+    addUrl(`${origin}/contact`, null, 'monthly', '0.85');
+    addUrl(`${origin}/privacy`, null, 'monthly', '0.85');
+    addUrl(`${origin}/source`, null, 'weekly', '0.9');
+    addUrl(`${origin}/fact-check`, latestPubIso, 'hourly', '0.9');
+    addUrl(`${origin}/creators`, null, 'weekly', '0.8');
+    addUrl(`${origin}/epaper`, latestPubIso, 'daily', '0.85');
+    addUrl(`${origin}/research`, latestPubIso, 'daily', '0.85');
 
     for (const t of topics) {
-      addUrl(`${origin}/topic/${encodeURIComponent(t.slug)}`, t.latestDate, 'hourly', '0.85');
+      const topicDate = toRealIsoDate(t?.latestDate);
+      addUrl(`${origin}/topic/${encodeURIComponent(t.slug)}`, topicDate, 'hourly', '0.8');
     }
 
-    for (const item of pool.slice(0, 120)) {
-      const idVal = String(item?.id || '');
+    const sortedItems = [
+      ...pool.filter((item: any) => item?.isOriginal),
+      ...pool.filter((item: any) => !item?.isOriginal),
+    ];
+
+    for (const item of sortedItems.slice(0, 150)) {
+      const idVal = String(item?.id || '').trim();
       if (!idVal) continue;
-      const lastmod = item?.pubDate && !isNaN(item.pubDate) ? new Date(item.pubDate).toISOString() : new Date().toISOString();
-      addUrl(`${origin}/news/${encodeURIComponent(idVal)}`, lastmod, 'always', '0.8');
+      const realLastmod = toRealIsoDate(item?.updatedDate || item?.pubDate);
+      addUrl(`${origin}/news/${encodeURIComponent(idVal)}`, realLastmod, 'daily', item?.isOriginal ? '0.9' : '0.8');
     }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
@@ -5447,7 +6218,9 @@ export async function handleSitemapXml(req: any, res: any) {
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Last-Modified', latestLastModHeader);
+    if (latestLastModHeader) {
+      res.setHeader('Last-Modified', latestLastModHeader);
+    }
     return res.end(xml);
   } catch (err: any) {
     res.statusCode = 500;
@@ -5528,29 +6301,64 @@ export async function handleNewsCrawlerMeta(req: any, res: any, newsId: string):
   const pool = await getRealNewsPoolFast();
   const cleanId = decodeURIComponent(String(newsId || '').trim());
   const found = pool.find((n: any) => String(n?.id || '') === cleanId);
-  if (!found) return false;
+  if (!found) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    res.end(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Article Not Found | DWU24</title>
+  <meta name="robots" content="noindex" />
+</head>
+<body>
+  <main>
+    <h1>Article Not Found</h1>
+    <p>This article is not currently available in DWU24 verified sources.</p>
+    <p><a href="https://dwu24.vercel.app/">Return to DWU24</a></p>
+  </main>
+</body>
+</html>`);
+    return true;
+  }
 
-  const title = String(found?.title?.en || found?.title || 'DWU24 Live News');
-  const desc = String(found?.summary?.en || found?.summary || title).replace(/\s+/g, ' ').trim().slice(0, 155);
-  const pubTs = found?.pubDate && !isNaN(found.pubDate) ? found.pubDate : Date.now();
-  const pubIso = new Date(pubTs).toISOString();
-  const lastMod = new Date(pubTs).toUTCString();
-  const canonicalUrl = `https://dwu24.com/news/${encodeURIComponent(cleanId)}`;
+  const title = String(found?.title?.en || found?.title || 'DWU24 Live News')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rawDesc = String(found?.summary?.en || found?.summary || title)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const desc = rawDesc.slice(0, 155);
+  const rawPubMs = found?.pubDate ? new Date(found.pubDate).getTime() : NaN;
+  const hasRealPub = Number.isFinite(rawPubMs) && rawPubMs > 0;
+  const pubIso = hasRealPub ? new Date(rawPubMs).toISOString() : undefined;
+  const rawModMs = found?.updatedDate ? new Date(found.updatedDate).getTime() : NaN;
+  const hasRealMod = Number.isFinite(rawModMs) && rawModMs > 0 && (!hasRealPub || rawModMs !== rawPubMs);
+  const modIso = hasRealMod ? new Date(rawModMs).toISOString() : pubIso;
+  const lastMod = hasRealPub ? new Date(rawPubMs).toUTCString() : undefined;
+  const canonicalUrl = `https://dwu24.vercel.app/news/${encodeURIComponent(cleanId)}`;
   const rawImg = found?.image && typeof found.image === 'string' && !found.image.includes('unsplash.com') ? found.image : '';
-  const sourceName = String(found?.source || 'Verified Source');
+  const sourceName = String(found?.source || 'Verified Source').trim();
+  const rawSourceUrl = String(found?.link || found?.url || '').trim();
+  const validSourceUrl = /^https?:\/\//i.test(rawSourceUrl) && rawSourceUrl !== '#' ? rawSourceUrl : undefined;
+  const isOriginal = Boolean(found?.isOriginal);
 
-  const jsonLd = {
+  const jsonLd: Record<string, any> = {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
     headline: title,
     description: desc,
-    image: rawImg || undefined,
-    datePublished: pubIso,
-    dateModified: pubIso,
-    mainEntityOfPage: canonicalUrl,
+    ...(rawImg ? { image: rawImg } : {}),
+    ...(pubIso ? { datePublished: pubIso } : {}),
+    ...(modIso ? { dateModified: modIso } : {}),
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
     url: canonicalUrl,
-    author: { '@type': 'Organization', name: `DWU24 Team (${sourceName})` },
-    publisher: { '@type': 'Organization', name: 'DAILY WORLD UPDATE 24', url: 'https://dwu24.com' }
+    ...(validSourceUrl ? { isBasedOn: validSourceUrl } : {}),
+    author: { '@type': 'Organization', name: isOriginal ? 'DWU24 Original Desk' : sourceName },
+    publisher: { '@type': 'Organization', name: 'DWU24 — Daily World Update 24', url: 'https://dwu24.vercel.app' }
   };
 
   const html = `<!doctype html>
@@ -5570,20 +6378,21 @@ export async function handleNewsCrawlerMeta(req: any, res: any, newsId: string):
   <meta name="twitter:title" content="${escapeXml(title)}" />
   <meta name="twitter:description" content="${escapeXml(desc)}" />
   ${rawImg ? `<meta name="twitter:image" content="${escapeXml(rawImg)}" />` : ''}
-  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>
 </head>
 <body>
   <article>
     <h1>${escapeXml(title)}</h1>
     <p>${escapeXml(desc)}</p>
-    <p>Source: ${escapeXml(sourceName)} | Published: ${escapeXml(pubIso)}</p>
+    <p>Source: ${escapeXml(sourceName)}${pubIso ? ` | Published: ${escapeXml(pubIso)}` : ' | Date Unknown'}</p>
+    ${validSourceUrl ? `<p><a href="${escapeXml(validSourceUrl)}" rel="noopener noreferrer">Original Source</a></p>` : ''}
   </article>
 </body>
 </html>`;
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Last-Modified', lastMod);
+  if (lastMod) res.setHeader('Last-Modified', lastMod);
   res.end(html);
   return true;
 }
@@ -5824,8 +6633,11 @@ export function mountDwuApi(targetApp: any) {
     if (req.method === 'POST' && reqPath === '/api/ai/chat') {
       return handleAiChat(req, res);
     }
+    if (req.method === 'POST' && reqPath === '/api/admin/login') {
+      return handleAdminLogin(req, res);
+    }
     if (req.method === 'POST' && reqPath === '/api/ai/test-all') {
-      return handleAiTestAll(req, res);
+      return withAdminAuth(handleAiTestAll)(req, res);
     }
     if (req.method === 'GET' && reqPath === '/api/locations') {
       return handleGetLocations(req, res);
@@ -5863,29 +6675,38 @@ export function mountDwuApi(targetApp: any) {
     if (req.method === 'POST' && reqPath === '/api/magnet/track') {
       return handleTrackMagnet(req, res);
     }
+    if (req.method === 'GET' && reqPath === '/api/poll/today') {
+      return handlePollToday(req, res);
+    }
+    if (req.method === 'POST' && reqPath === '/api/poll/vote') {
+      return handlePollVote(req, res);
+    }
     if (req.method === 'GET' && reqPath === '/api/admin/metrics') {
-      return handleAdminMetrics(req, res);
+      return withAdminAuth(handleAdminMetrics)(req, res);
     }
     if (req.method === 'GET' && reqPath === '/api/admin/bugs') {
-      return handleGetBugs(req, res);
+      return withAdminAuth(handleGetBugs)(req, res);
     }
     if (req.method === 'POST' && reqPath === '/api/admin/bugs/fix') {
-      return handleFixBugs(req, res);
+      return withAdminAuth(handleFixBugs)(req, res);
     }
     if (req.method === 'POST' && reqPath === '/api/admin/auto-fix') {
-      return handleAutoFixAll(req, res);
+      return withAdminAuth(handleAutoFixAll)(req, res);
     }
     if (req.method === 'POST' && reqPath === '/api/admin/ai-config') {
-      return handleUpdateAiConfig(req, res);
+      return withAdminAuth(handleUpdateAiConfig)(req, res);
     }
     if (req.method === 'POST' && reqPath === '/api/admin/rss-add') {
-      return handleAddCustomRss(req, res);
+      return withAdminAuth(handleAddCustomRss)(req, res);
     }
     if (req.method === 'POST' && reqPath === '/api/engine/clear-cache') {
-      return handleClearCache(req, res);
+      return withAdminAuth(handleClearCache)(req, res);
     }
     if (req.method === 'GET' && reqPath === '/api/engine/backup') {
-      return handleBackupNews(req, res);
+      return withAdminAuth(handleBackupNews)(req, res);
+    }
+    if (reqPath.startsWith('/api/')) {
+      return sendJson(res, 404, { success: false, error: 'Not found' });
     }
     if (typeof next === 'function') {
       next();
@@ -5909,7 +6730,8 @@ export function mountDwuApi(targetApp: any) {
     app.get('/api/public/research', handlePublicResearch);
     app.get('/api/public/fact-check', handlePublicFactCheck);
     app.post('/api/ai/chat', handleAiChat);
-    app.post('/api/ai/test-all', handleAiTestAll);
+    app.post('/api/admin/login', handleAdminLogin);
+    app.post('/api/ai/test-all', withAdminAuth(handleAiTestAll));
     app.get('/api/locations', handleGetLocations);
     app.get('/api/rss', handleRssFeeds);
     app.get('/api/rss/local', handleLocalRssFeeds);
@@ -5922,14 +6744,16 @@ export function mountDwuApi(targetApp: any) {
     app.get('/api/engine/local-stats', handleLocalStats);
     app.post('/api/click', handleTrackClick);
     app.post('/api/magnet/track', handleTrackMagnet);
-    app.get('/api/admin/metrics', handleAdminMetrics);
-    app.get('/api/admin/bugs', handleGetBugs);
-    app.post('/api/admin/bugs/fix', handleFixBugs);
-    app.post('/api/admin/auto-fix', handleAutoFixAll);
-    app.post('/api/admin/ai-config', handleUpdateAiConfig);
-    app.post('/api/admin/rss-add', handleAddCustomRss);
-    app.post('/api/engine/clear-cache', handleClearCache);
-    app.get('/api/engine/backup', handleBackupNews);
+    app.get('/api/poll/today', handlePollToday);
+    app.post('/api/poll/vote', handlePollVote);
+    app.get('/api/admin/metrics', withAdminAuth(handleAdminMetrics));
+    app.get('/api/admin/bugs', withAdminAuth(handleGetBugs));
+    app.post('/api/admin/bugs/fix', withAdminAuth(handleFixBugs));
+    app.post('/api/admin/auto-fix', withAdminAuth(handleAutoFixAll));
+    app.post('/api/admin/ai-config', withAdminAuth(handleUpdateAiConfig));
+    app.post('/api/admin/rss-add', withAdminAuth(handleAddCustomRss));
+    app.post('/api/engine/clear-cache', withAdminAuth(handleClearCache));
+    app.get('/api/engine/backup', withAdminAuth(handleBackupNews));
   } else if (typeof app.use === 'function') {
     app.use(apiMiddleware);
   }

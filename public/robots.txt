@@ -2,36 +2,50 @@ User-agent: Googlebot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: Bingbot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: GPTBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: ClaudeBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: PerplexityBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: GrokBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 User-agent: *
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin/
 
 Sitemap: https://dwu24.vercel.app/sitemap.xml
 Sitemap: https://dwu24.vercel.app/ai-sitemap.xml

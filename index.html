@@ -26,6 +26,29 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="shortcut icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" />
+    </noscript>
+    <script>
+      try {
+        var t = localStorage.getItem('dwu24-theme');
+        var d = t === 'dark' || (t !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', d);
+        document.documentElement.style.colorScheme = d ? 'dark' : 'light';
+        var l = localStorage.getItem('dwu24_lang');
+        if (l && ['en','mr','hi','es','fr','de','ja','ru','ta','te','bn','gu'].indexOf(l) !== -1) {
+          document.documentElement.lang = l;
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
