@@ -14,10 +14,16 @@
     { "source": "/sitemap.xml", "destination": "/api/feeds?type=sitemap" },
     { "source": "/ai-sitemap.xml", "destination": "/api/feeds?type=ai-sitemap" },
     { "source": "/llms.txt", "destination": "/api/feeds?type=llms" },
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/about/", "destination": "/about.html" },
+    { "source": "/contact", "destination": "/contact.html" },
+    { "source": "/contact/", "destination": "/contact.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/privacy/", "destination": "/privacy.html" },
     { "source": "/api/admin/(.*)", "destination": "/api/admin?path=$1" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     {
-      "source": "/((?!api/|assets/|robots\\.txt|rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
+      "source": "/((?!api/|assets/|about(?:$|/)|contact(?:$|/)|privacy(?:$|/)|about\\.html|contact\\.html|privacy\\.html|robots\\.txt|rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
       "destination": "/index.html"
     }
   ],

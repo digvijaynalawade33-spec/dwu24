@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy | DWU24</title>
+  <meta name="description" content="DWU24 Privacy Policy covering Google Analytics, cookies, local storage, polls, comments, AI translation, third-party links and future advertising." />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://dwu24.vercel.app/privacy" />
+  <meta property="og:title" content="Privacy Policy | DWU24" />
+  <meta property="og:description" content="DWU24 Privacy Policy covering Google Analytics, cookies, local storage, polls, comments, AI translation, third-party links and future advertising." />
+  <meta property="og:url" content="https://dwu24.vercel.app/privacy" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8f9fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f4f8;
+      --text: #14181f;
+      --muted: #4b5563;
+      --border: #d9e0e8;
+      --accent: #b91c1c;
+      --link: #0b4a9f;
+      --link-hover: #073575;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f16;
+        --surface: #121824;
+        --surface-alt: #182132;
+        --text: #edf1f7;
+        --muted: #a6b2c2;
+        --border: #263244;
+        --accent: #f87171;
+        --link: #7cb4ff;
+        --link-hover: #a8cdff;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sans {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    a {
+      color: var(--link);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    a:hover, a:focus-visible {
+      color: var(--link-hover);
+    }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 0.65rem 1rem;
+      z-index: 10;
+    }
+    .skip-link:focus {
+      left: 0.75rem;
+      top: 0.75rem;
+    }
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.55rem;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand-mark {
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+    .brand-sub {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem 1.2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .site-nav a {
+      color: var(--text);
+      text-decoration: none;
+      padding-bottom: 0.15rem;
+      border-bottom: 2px solid transparent;
+    }
+    .site-nav a:hover, .site-nav a:focus-visible {
+      border-bottom-color: var(--accent);
+    }
+    .site-nav a[aria-current="page"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2rem 1.5rem;
+    }
+    @media (min-width: 640px) {
+      article {
+        padding: 2.5rem 2.75rem;
+      }
+    }
+    .eyebrow {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.45rem;
+    }
+    h1 {
+      font-size: clamp(1.9rem, 4vw, 2.5rem);
+      line-height: 1.2;
+      margin: 0 0 0.65rem;
+      letter-spacing: -0.015em;
+    }
+    .lead {
+      font-size: 1.1rem;
+      color: var(--muted);
+      margin: 0 0 1.1rem;
+    }
+    .meta-line {
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    section {
+      margin-top: 1.65rem;
+    }
+    h2 {
+      font-size: 1.22rem;
+      line-height: 1.3;
+      margin: 0 0 0.55rem;
+      border-left: 3px solid var(--accent);
+      padding-left: 0.7rem;
+    }
+    p {
+      margin: 0 0 0.8rem;
+    }
+    ul {
+      margin: 0.35rem 0 0.9rem;
+      padding-left: 1.35rem;
+    }
+    li {
+      margin-bottom: 0.38rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 0.08rem 0.35rem;
+      border-radius: 4px;
+    }
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 1.5rem 1.25rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .footer-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://dwu24.vercel.app/privacy#webpage",
+    "url": "https://dwu24.vercel.app/privacy",
+    "name": "Privacy Policy | DWU24",
+    "description": "DWU24 Privacy Policy covering Google Analytics, cookies, local storage, polls, comments, AI translation, third-party links and future advertising.",
+    "dateModified": "2026-12-20",
+    "publisher": {
+      "@type": "Organization",
+      "name": "DWU24",
+      "alternateName": "Daily World Update 24",
+      "url": "https://dwu24.vercel.app"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link sans" href="#main-content">Skip to main content</a>
+  <header class="site-header sans">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">DWU24</span>
+        <span class="brand-sub">Daily World Update 24</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy" aria-current="page">Privacy Policy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <article>
+      <p class="eyebrow sans">Privacy &amp; Data Practices</p>
+      <h1 class="sans">Privacy Policy</h1>
+      <p class="lead">This Privacy Policy explains how DWU24 (Daily World Update 24) handles browser storage, analytics, interactive features, translation requests, and contact messages.</p>
+      <p class="meta-line sans">Effective date: 20 December 2026 &middot; Last updated: 20 December 2026</p>
+
+      <section aria-labelledby="who-we-are">
+        <h2 id="who-we-are" class="sans">1. Who We Are</h2>
+        <p>DWU24 (Daily World Update 24, accessible at <a href="https://dwu24.vercel.app">https://dwu24.vercel.app</a>) is an independent live news curation platform founded by <strong>Digvijay Nalawade</strong> in Sangli, Maharashtra, India, launched on 13 December 2026.</p>
+      </section>
+
+      <section aria-labelledby="no-account">
+        <h2 id="no-account" class="sans">2. No Account Required</h2>
+        <p>You do not need to create a public user account, sign up, or subscribe to a newsletter to read news on DWU24. However, standard technical and usage information may still be processed automatically by analytics, hosting infrastructure, and site features as explained below.</p>
+      </section>
+
+      <section aria-labelledby="auto-collected">
+        <h2 id="auto-collected" class="sans">3. Information Collected Automatically</h2>
+        <p>When you visit DWU24, standard web technologies may automatically collect limited technical and usage data:</p>
+        <ul>
+          <li><strong>Google Analytics:</strong> DWU24 uses Google Analytics to understand overall traffic, pages visited, referral sources, approximate geographic region, and device/browser categories. Google Analytics may set cookies or read identifiers according to Google&rsquo;s privacy policies.</li>
+          <li><strong>Hosting and server logs:</strong> Our hosting infrastructure may record standard request metadata such as IP address, browser user agent, requested URL, timestamp, and HTTP status code to operate, secure, and rate-limit the service.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="browser-storage">
+        <h2 id="browser-storage" class="sans">4. Browser Storage</h2>
+        <p>DWU24 stores preferences and local reading data directly in your browser using <code>localStorage</code> so the site works smoothly without reader accounts. Examples include:</p>
+        <ul>
+          <li>Language preference (<code>dwu24_lang</code>) and light/dark theme preference (<code>dwu24-theme</code>)</li>
+          <li>Selected feed filter and manually chosen city/region (<code>dwu24_feed</code>)</li>
+          <li>Saved stories (<code>dwu24_saved_ids</code>, <code>dwu24_saved_articles</code>)</li>
+          <li>Offline news cache (<code>dwu24_offline_cache</code>) and cached translated text</li>
+          <li>GK Challenge progress (<code>dwu24_gk_progress</code>), reading streak (<code>dwu24_village_streak</code>), and local contact drafts (<code>dwu24_contact</code>)</li>
+          <li>An administrator session token stored in <code>sessionStorage</code> only when an authorized administrator signs in to the admin console</li>
+        </ul>
+        <p>You can view or clear this stored data at any time through your browser&rsquo;s site data, privacy, or history settings.</p>
+      </section>
+
+      <section aria-labelledby="polls-comments-saved">
+        <h2 id="polls-comments-saved" class="sans">5. Polls, Comments and Saved Stories</h2>
+        <p>Based on how DWU24 currently operates:</p>
+        <ul>
+          <li><strong>Saved stories:</strong> Bookmarked headlines and saved article records stay strictly in your own browser&rsquo;s <code>localStorage</code> and are not uploaded to a personal account.</li>
+          <li><strong>Article-level polls:</strong> Votes cast inside an individual article&rsquo;s poll are stored locally in your browser&rsquo;s <code>localStorage</code> (<code>dwu24_poll_*</code>).</li>
+          <li><strong>Daily poll:</strong> When you vote in the daily poll, the poll ID and your chosen option are sent to DWU24&rsquo;s <code>/api/poll/vote</code> endpoint to update aggregate vote counts, and your selection is remembered locally in <code>dwu24_poll_votes</code>. No name, email, or reader account is required.</li>
+          <li><strong>Comments:</strong> Comments entered on article pages are stored only inside your own browser&rsquo;s <code>localStorage</code> (<code>dwu24_comments_*</code>). They are not submitted to a public database or displayed to other visitors.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="contact-messages">
+        <h2 id="contact-messages" class="sans">6. Contact Messages</h2>
+        <p>When you email <a href="mailto:digvijaynalawade33@gmail.com">digvijaynalawade33@gmail.com</a> or send a direct message via Instagram (<a href="https://www.instagram.com/dwu24.live" target="_blank" rel="noopener noreferrer">@dwu24.live</a>), DWU24 receives the email address, social handle, and message content you choose to share. That information is used solely to review and respond to your inquiry, correction, or source removal request. Local drafts typed into the in-app contact page stay in your browser&rsquo;s <code>localStorage</code> (<code>dwu24_contact</code>) and are not sent to a server.</p>
+      </section>
+
+      <section aria-labelledby="ai-translation">
+        <h2 id="ai-translation" class="sans">7. AI Translation and Summaries</h2>
+        <p>When you choose a language other than English, DWU24 sends the requested headline, summary, or article text through our server endpoint (<code>/api/translate</code>) to third-party AI processing providers to generate the translation. Please do not submit sensitive personal, financial, medical, or confidential information through translation or interactive inputs.</p>
+      </section>
+
+      <section aria-labelledby="third-party-links">
+        <h2 id="third-party-links" class="sans">8. Third-Party Content and Links</h2>
+        <p>DWU24 links directly to external news publishers, social networks, and other third-party websites. Once you leave DWU24, those sites operate under their own privacy policies and cookie practices. DWU24 is not responsible for the content or privacy practices of third-party websites.</p>
+      </section>
+
+      <section aria-labelledby="advertising">
+        <h2 id="advertising" class="sans">9. Advertising</h2>
+        <p>Display advertising (such as Google AdSense) is <strong>not currently live</strong> on DWU24. If advertising is introduced in the future, this Privacy Policy will be updated before or when ads begin to explain any advertising cookies, personalized ad disclosures, and opt-out controls.</p>
+      </section>
+
+      <section aria-labelledby="location">
+        <h2 id="location" class="sans">10. Location</h2>
+        <p>DWU24 does not request precise device GPS/geolocation permission from your browser. Readers can manually select a preferred city or region filter inside the app (saved locally in <code>dwu24_feed</code>). Approximate location (such as city or country) may still be inferred from your IP address by analytics or hosting infrastructure.</p>
+      </section>
+
+      <section aria-labelledby="how-used">
+        <h2 id="how-used" class="sans">11. How Information Is Used</h2>
+        <p>Information processed through DWU24 is used to deliver live news feeds, translate content into supported languages, remember your local reading preferences, run site polls, protect endpoints from abuse, measure overall site performance, and respond to direct inquiries. <strong>DWU24 does not sell personal data.</strong></p>
+      </section>
+
+      <section aria-labelledby="data-sharing">
+        <h2 id="data-sharing" class="sans">12. Data Sharing</h2>
+        <p>DWU24 shares limited technical or request data only with service providers needed to operate the platform (such as web hosting, analytics, and third-party translation providers) or when required by applicable law, legal process, or to protect the security and integrity of the site.</p>
+      </section>
+
+      <section aria-labelledby="retention-security">
+        <h2 id="retention-security" class="sans">13. Retention and Security</h2>
+        <p>Local browser storage stays on your device until you clear your browser data. Technical server logs, analytics metrics, and email correspondence are retained only as needed by the respective services or to handle your request. DWU24 uses HTTPS encryption in transit and takes reasonable steps to protect its endpoints, though no internet service can guarantee absolute security.</p>
+      </section>
+
+      <section aria-labelledby="user-choices">
+        <h2 id="user-choices" class="sans">14. User Choices and Rights</h2>
+        <p>You can manage your privacy on DWU24 by:</p>
+        <ul>
+          <li>Clearing cookies and <code>localStorage</code>/<code>sessionStorage</code> in your browser settings</li>
+          <li>Blocking cookies or analytics scripts using browser privacy controls or extensions</li>
+          <li>Reading DWU24 in English if you prefer not to trigger on-demand translation requests</li>
+          <li>Contacting us by email to request review or deletion of direct email correspondence you previously sent</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="children">
+        <h2 id="children" class="sans">15. Children</h2>
+        <p>DWU24 is a general-audience news platform and is not directed at children under 13. We do not knowingly collect personal information from children under 13. If you believe a child has shared personal information with us via email, please contact us so we can remove it.</p>
+      </section>
+
+      <section aria-labelledby="policy-changes">
+        <h2 id="policy-changes" class="sans">16. Policy Changes</h2>
+        <p>We may update this Privacy Policy as DWU24 evolves &mdash; for example, if new features or advertising are added. Any updates will be published on this page with a revised &ldquo;Last updated&rdquo; date at the top.</p>
+      </section>
+
+      <section aria-labelledby="privacy-contact">
+        <h2 id="privacy-contact" class="sans">17. Privacy Contact</h2>
+        <p>For privacy questions or requests, please contact:</p>
+        <ul>
+          <li><strong>Digvijay Nalawade, Founder &mdash; DWU24</strong></li>
+          <li>Sangli, Maharashtra, India</li>
+          <li>Email: <a href="mailto:digvijaynalawade33@gmail.com">digvijaynalawade33@gmail.com</a></li>
+          <li>Contact page: <a href="/contact">https://dwu24.vercel.app/contact</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer sans">
+    <div class="footer-inner">
+      <div>&copy; 2026 DWU24 (Daily World Update 24). Founded by Digvijay Nalawade.</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy Policy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

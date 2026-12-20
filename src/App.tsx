@@ -1738,6 +1738,16 @@ function getAggregatedCreditLabel(source?: string): string {
     : `Via ${clean} · Curated by DWU24`;
 }
 
+function getHonestCitationText(item: any, headline: string, sourceName: string, articleUrl: string): string {
+  if (isGenuineDwuOriginal(item)) {
+    return `According to DWU24: ${headline}. ${articleUrl}`;
+  }
+  const clean = decodeHtmlEntities(String(sourceName || item?.source || '')).trim();
+  const isGenericOrMissing = !clean || /^(?:news|verified source|verified wire|not in source|dwu24)$/i.test(clean);
+  const srcLabel = isGenericOrMissing ? 'original source' : clean;
+  return `According to ${srcLabel}, via DWU24: ${headline}. ${articleUrl}`;
+}
+
 function Dwu24BrandedCard({
   headline,
   category,
@@ -2114,12 +2124,14 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         </div>
       )}
 
-      {/* E-E-A-T Verified Fact-Check Badge & Real Truth Score + Confirmed by X sources */}
+      {/* E-E-A-T Honest Verification & Multi-Source Truth Score (2+ sources only) */}
       <div className="flex items-center flex-wrap gap-1.5 text-[10px]">
         <span className={`px-1.5 py-0.5 rounded font-black ${dwuVerifiedClass}`}>{dwuVerifiedLabel}</span>
-        <span title={truthBreakdown} className={`px-1.5 py-0.5 rounded font-black cursor-help ${truthBadgeClass}`}>
-          ✅ {truthScoreLabel}: {truthScore}/100 • {confirmedByLabel} {confirmedCount} {confirmedCount === 1 ? sourceWordLabel : sourcesWordLabel} ({trustLabel})
-        </span>
+        {confirmedCount >= 2 && (
+          <span title={truthBreakdown} className={`px-1.5 py-0.5 rounded font-black cursor-help ${truthBadgeClass}`}>
+            {truthScoreLabel} {truthScore}/100 · {confirmedCount} {sourcesWordLabel}
+          </span>
+        )}
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onShowTrustModal(); }}
@@ -3129,10 +3141,10 @@ function AppCore() {
         ? 'bg-amber-400 text-black'
         : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200';
 
-    const trustLabel = (count >= 3 || score >= 90)
+    const trustLabel = count >= 2 && (count >= 3 || score >= 90)
       ? (currentLang === 'mr' ? '✅ उच्च विश्वासार्हता' : currentLang === 'hi' ? '✅ उच्च भरोसा' : '✅ High Trust')
-      : count === 1
-        ? (currentLang === 'mr' ? 'एकच स्रोत' : currentLang === 'hi' ? 'एकल स्रोत' : 'Single Source')
+      : count <= 1
+        ? (currentLang === 'mr' ? 'एकच स्रोत – पडताळणी बाकी' : currentLang === 'hi' ? 'एकल स्रोत – सत्यापन बाकी' : 'Single Source – Unverified')
         : (currentLang === 'mr' ? '⚠️ स्रोत तपासा' : currentLang === 'hi' ? '⚠️ स्रोत जांचें' : '⚠️ Check Source');
     return { score, breakdown, badgeClass, trustLabel, confirmedSources };
   };
@@ -3169,6 +3181,20 @@ function AppCore() {
     return { status: 'Not Checked Yet', label: currentLang === 'mr' ? 'अद्याप तपासलेले नाही' : currentLang === 'hi' ? 'अभी जाँचा नहीं गया' : 'Not Checked Yet', evidence: '', checked: false };
   };
 
+  const getSingleSourceLabel = () =>
+    currentLang === 'mr'
+      ? 'एकच स्रोत – पडताळणी बाकी'
+      : currentLang === 'hi'
+        ? 'एकल स्रोत – सत्यापन बाकी'
+        : 'Single Source – Unverified';
+
+  const getSingleSourceDetailNote = () =>
+    currentLang === 'mr'
+      ? 'फक्त एकच स्रोत आढळला आहे. अद्याप स्वतंत्रपणे पडताळणी झालेली नाही.'
+      : currentLang === 'hi'
+        ? 'केवल एक स्रोत मिला है। अभी स्वतंत्र रूप से सत्यापित नहीं है।'
+        : 'Only one source found. Not independently verified yet.';
+
   const getHonestVerificationBadge = (
     item: any,
     auth: { score: number; confirmedSources: string[] },
@@ -3179,7 +3205,7 @@ function AppCore() {
     const confirmedCount = Array.isArray(auth?.confirmedSources) ? auth.confirmedSources.length : 0;
     const score = Number(auth?.score || 0);
     const verified =
-      item?.isOriginal === true ||
+      isGenuineDwuOriginal(item) ||
       (realFc.checked === true && realFc.status === 'True') ||
       (confirmedCount >= 2 && score >= 85);
     if (verified) {
@@ -3192,9 +3218,13 @@ function AppCore() {
     return {
       verified: false,
       label: confirmedCount >= 2
-        ? (currentLang === 'mr' ? 'संकलित • अद्याप तपासणी नाही' : currentLang === 'hi' ? 'संकलित • अभी जाँच नहीं' : 'Aggregated • Not Fact-Checked Yet')
-        : (currentLang === 'mr' ? 'एकच स्रोत • अद्याप तपासणी नाही' : currentLang === 'hi' ? 'एकल स्रोत • अभी जाँच नहीं' : 'Single Source • Not Fact-Checked Yet'),
-      badgeClass: 'bg-slate-600 text-white',
+        ? (currentLang === 'mr'
+            ? `${confirmedCount} स्रोत – पडताळणी बाकी`
+            : currentLang === 'hi'
+              ? `${confirmedCount} स्रोत – सत्यापन बाकी`
+              : `${confirmedCount} sources – Unverified`)
+        : getSingleSourceLabel(),
+      badgeClass: 'bg-slate-700 text-white dark:bg-slate-600 dark:text-white',
     };
   };
 
@@ -3356,10 +3386,11 @@ function AppCore() {
     return unique.slice(0, 5).map((claimText, i) => {
       const idx = i + 1;
       const claimId = `DWU24-CLAIM-${safeNewsId}-${idx}`;
+      const multiConfirmed = auth.confirmedSources.length >= 2 && auth.score >= 85;
       const status: 'Verified' | 'Under Review' | 'Corrected' =
         fc.status === 'False'
           ? 'Corrected'
-          : (claimText === 'Not in Source' || srcUrl === 'Not in Source' || auth.score < 70)
+          : (claimText === 'Not in Source' || srcUrl === 'Not in Source' || (!isGenuineDwuOriginal(item) && fc.status !== 'True' && !multiConfirmed))
             ? 'Under Review'
             : 'Verified';
       return {
@@ -5018,17 +5049,25 @@ function AppCore() {
       ctx.font = 'bold 18px sans-serif';
       ctx.fillText('VERIFIED SOURCE CITATION CARD', 196, 70);
 
-      // Truth score pill
-      ctx.fillStyle = '#16a34a';
-      ctx.fillRect(720, 42, 232, 40);
+      // Trust pill (numeric Truth Score only for 2+ distinct sources)
+      const hasMultiSources = auth.confirmedSources.length >= 2;
+      ctx.fillStyle = hasMultiSources ? '#16a34a' : '#475569';
+      ctx.fillRect(688, 42, 264, 40);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillText(`Truth Score: ${auth.score}/100`, 740, 68);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(
+        hasMultiSources ? `Truth Score ${auth.score}/100 · ${auth.confirmedSources.length} sources` : 'Single Source – Unverified',
+        702,
+        68
+      );
 
       // According to DWU24
       ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(`According to DWU24 (${srcText})`, 48, 132);
+      ctx.font = 'bold 21px sans-serif';
+      const citeHeader = isGenuineDwuOriginal(item)
+        ? 'According to DWU24'
+        : `According to ${srcText || 'original source'}, via DWU24`;
+      ctx.fillText(citeHeader.slice(0, 62), 48, 132);
 
       // Headline wrapped (leave space on right for QR code)
       ctx.fillStyle = '#ffffff';
@@ -10209,9 +10248,9 @@ STRICT RULES:
                   <button type="button" onClick={() => navigateTo('/fact-check')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.factCheckNav}</button>
                   <button type="button" onClick={() => navigateTo('/creators')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">🎬 {ui.creatorsFooter}</button>
                   <button type="button" onClick={() => navigateTo('/source')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.sourceNav}</button>
-                  <button type="button" onClick={() => navigateTo('/about')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.aboutUsFooter}</button>
-                  <button type="button" onClick={() => navigateTo('/contact')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.contactUsFooter}</button>
-                  <button type="button" onClick={() => navigateTo('/privacy')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.privacyFooter}</button>
+                  <a href="/about" className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate block">{ui.aboutUsFooter}</a>
+                  <a href="/contact" className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate block">{ui.contactUsFooter}</a>
+                  <a href="/privacy" className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate block">{ui.privacyFooter}</a>
                 </div>
                 <div className="pt-2 border-t border-gray-800 flex flex-wrap items-center gap-2">
                   <a
@@ -11704,7 +11743,7 @@ const { news, verifiedOnly } = await res.json();`}</pre>
                   <div className={`p-4 rounded-lg border ${isDarkMode ? 'bg-gray-800/60 border-gray-700' : 'bg-gray-50 border-gray-200'}`}>
                     <h2 className="font-black text-sm mb-2">2. Multi-Source Confirm (&gt;80% Match)</h2>
                     <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
-                      Headlines reported across multiple feeds with &gt;80% similarity list every confirming publisher (e.g. BBC • TOI • NDTV). Single-outlet stories clearly show <em>Single Source - Check Original</em>.
+                      Headlines reported across multiple feeds with &gt;80% similarity list every confirming publisher (e.g. BBC • TOI • NDTV) and show a calculated Truth Score. Single-outlet stories clearly show <em>Single Source – Unverified</em> with no numeric score.
                     </p>
                   </div>
                 </div>
@@ -11926,7 +11965,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-[11px] font-bold text-purple-600 dark:text-purple-400">
                             <span>{getCategoryLabel(item.category || 'World')} • {item.source || 'Verified Source'}</span>
-                            <span>Truth Score: {cAuth.score}/100</span>
+                            <span>{cAuth.confirmedSources.length >= 2 ? `Truth Score ${cAuth.score}/100 · ${cAuth.confirmedSources.length} sources` : getSingleSourceLabel()}</span>
                           </div>
                           <h2 className="text-base font-black leading-snug text-gray-900 dark:text-white">{cTitle}</h2>
                           <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2">{cSummary}</p>
@@ -13258,9 +13297,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                 return (
                                   <>
                                     <span className={`px-2 py-0.5 rounded font-black ${hVerified.badgeClass}`}>{hVerified.label}</span>
-                                    <span title={hAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${hAuth.badgeClass}`}>
-                                      ✅ {ui.truthScoreLabel}: {hAuth.score}/100 • {ui.confirmedByLabel} {hAuth.confirmedSources.length} {hAuth.confirmedSources.length === 1 ? ui.sourceWord : ui.sourcesWord} ({hAuth.trustLabel})
-                                    </span>
+                                    {hAuth.confirmedSources.length >= 2 && (
+                                      <span title={hAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${hAuth.badgeClass}`}>
+                                        {ui.truthScoreLabel} {hAuth.score}/100 · {hAuth.confirmedSources.length} {ui.sourcesWord}
+                                      </span>
+                                    )}
                                   </>
                                 );
                               })()}
@@ -15649,12 +15690,25 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <section className="p-3.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span title={detailAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${detailAuth.badgeClass}`}>
-                          ✅ {ui.truthScoreLabel}: {detailAuth.score}/100 • {detailAuth.trustLabel}
-                        </span>
-                        <span className="text-[11px] text-gray-600 dark:text-gray-400 font-medium">
-                          ({detailAuth.breakdown})
-                        </span>
+                        {detailAuth.confirmedSources.length >= 2 ? (
+                          <>
+                            <span title={detailAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${detailAuth.badgeClass}`}>
+                              {ui.truthScoreLabel} {detailAuth.score}/100 · {detailAuth.confirmedSources.length} {ui.sourcesWord} ({detailAuth.trustLabel})
+                            </span>
+                            <span className="text-[11px] text-gray-600 dark:text-gray-400 font-medium">
+                              ({detailAuth.breakdown})
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className={`px-2 py-0.5 rounded font-black ${detailVerified.badgeClass}`}>
+                              {detailVerified.label}
+                            </span>
+                            <span className="text-[11px] text-gray-600 dark:text-gray-400 font-medium">
+                              {getSingleSourceDetailNote()}
+                            </span>
+                          </>
+                        )}
                       </div>
                       <div className="flex items-center gap-3">
                         <button
@@ -15853,7 +15907,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <strong>1. {ui.whatLabel}:</strong> {whatHighlight || summary || 'Not in Source'}
                       </li>
                       <li>
-                        <strong>2. {ui.confirmedByLabel}</strong> {detailAuth.confirmedSources.length} {detailAuth.confirmedSources.length === 1 ? ui.sourceWord : ui.sourcesWord} ({detailAuth.confirmedSources.join(', ')}) — {ui.truthScoreLabel}: {detailAuth.score}/100
+                        <strong>2. {ui.confirmedByLabel}</strong>{' '}
+                        {detailAuth.confirmedSources.length >= 2
+                          ? `${detailAuth.confirmedSources.length} ${ui.sourcesWord} (${detailAuth.confirmedSources.join(', ')}) — ${ui.truthScoreLabel} ${detailAuth.score}/100`
+                          : `${getSingleSourceLabel()} (${detailAuth.confirmedSources.join(', ')}) — ${getSingleSourceDetailNote()}`}
                       </li>
                       <li>
                         <strong>3. {ui.impactWord}:</strong> {impactHighlight || 'Not in Source'}
@@ -15863,6 +15920,143 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </li>
                     </ul>
                   </section>
+
+                  {/* GROK AUDIT FIX 3: DWU24 DESK NOTE (Strictly grounded in existing source facts) */}
+                  {(() => {
+                    const isOrigStory = isGenuineDwuOriginal(selectedArticle);
+                    const isSingleSrc = detailAuth.confirmedSources.length <= 1 && !isOrigStory;
+                    const deskHeading = isOrigStory
+                      ? (currentLang === 'mr' ? 'DWU24 डेस्क नोट' : currentLang === 'hi' ? 'DWU24 डेस्क नोट' : 'DWU24 Desk Note')
+                      : (currentLang === 'mr'
+                          ? 'DWU24 डेस्क नोट (स्रोत अहवालावर आधारित)'
+                          : currentLang === 'hi'
+                            ? 'DWU24 डेस्क नोट (स्रोत रिपोर्ट पर आधारित)'
+                            : 'DWU24 Desk Note (based on source report)');
+
+                    const deskLines: string[] = [];
+                    if (impactHighlight && impactHighlight !== 'Not in Source') {
+                      const cleanImpact = impactHighlight.replace(/\s+/g, ' ').trim();
+                      if (cleanImpact && cleanImpact !== summary.replace(/\s+/g, ' ').trim()) {
+                        deskLines.push(
+                          currentLang === 'mr'
+                            ? `महत्त्व: ${cleanImpact}`
+                            : currentLang === 'hi'
+                              ? `महत्व: ${cleanImpact}`
+                              : `Why it matters: ${cleanImpact}`
+                        );
+                      }
+                    }
+
+                    const specificPlace = placeName && !/^(world|global|all world|unknown|not in source)$/i.test(placeName.trim())
+                      ? placeName.trim()
+                      : '';
+                    const affectedNames = peopleList.slice(0, 3).map(p => p.name).filter(Boolean);
+                    if (affectedNames.length > 0 || specificPlace) {
+                      const focusParts = [
+                        affectedNames.length > 0 ? affectedNames.join(', ') : '',
+                        specificPlace,
+                      ].filter(Boolean);
+                      deskLines.push(
+                        currentLang === 'mr'
+                          ? `केंद्रस्थानी: ${focusParts.join(' • ')}`
+                          : currentLang === 'hi'
+                            ? `मुख्य संदर्भ: ${focusParts.join(' • ')}`
+                            : `In focus: ${focusParts.join(' • ')}`
+                      );
+                    }
+
+                    if (nextHighlight && nextHighlight !== 'Not in Source') {
+                      const cleanNext = nextHighlight.replace(/\s+/g, ' ').trim();
+                      if (cleanNext) {
+                        deskLines.push(
+                          currentLang === 'mr'
+                            ? `पुढे काय पाहावे: ${cleanNext}`
+                            : currentLang === 'hi'
+                              ? `आगे क्या देखें: ${cleanNext}`
+                              : `What to watch next: ${cleanNext}`
+                        );
+                      }
+                    }
+
+                    const thinFallback = isSingleSrc
+                      ? (currentLang === 'mr'
+                          ? 'DWU24 डेस्क नोट: ही एकच स्रोताची विकसनशील बातमी आहे. अधिक पुष्टीची प्रतीक्षा आहे.'
+                          : currentLang === 'hi'
+                            ? 'DWU24 डेस्क नोट: यह एकल स्रोत की विकसित होती खबर है। अधिक पुष्टि की प्रतीक्षा है।'
+                            : 'DWU24 Desk Note: This is a developing single-source story. More confirmation is awaited.')
+                      : (currentLang === 'mr'
+                          ? 'DWU24 डेस्क नोट: स्रोत अहवालात मर्यादित माहिती उपलब्ध आहे. अधिक तपशीलांची प्रतीक्षा आहे.'
+                          : currentLang === 'hi'
+                            ? 'DWU24 डेस्क नोट: स्रोत रिपोर्ट में सीमित जानकारी उपलब्ध है। अधिक विवरण की प्रतीक्षा है।'
+                            : 'DWU24 Desk Note: Limited details are available in the source report. More confirmation is awaited.');
+
+                    const finalDeskLines = deskLines.length >= 2
+                      ? deskLines.slice(0, 4)
+                      : deskLines.length === 1
+                        ? [deskLines[0], thinFallback]
+                        : [thinFallback];
+
+                    return (
+                      <section id="section-desk-note" className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 rounded-lg p-4 space-y-2">
+                        <h2 className="text-sm sm:text-base font-black text-indigo-950 dark:text-indigo-200">
+                          {deskHeading}
+                        </h2>
+                        <ul className="space-y-1.5 text-xs sm:text-sm text-gray-800 dark:text-gray-200 leading-relaxed">
+                          {finalDeskLines.map((ln, idx) => (
+                            <li key={`desk-note-${idx}`} className="break-words">
+                              {ln}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })()}
+
+                  {/* GROK AUDIT FIX 3: CITE THIS CARD */}
+                  {(() => {
+                    const isOrigStory = isGenuineDwuOriginal(selectedArticle);
+                    const isSingleSrc = detailAuth.confirmedSources.length <= 1 && !isOrigStory;
+                    const canonicalArticleUrl = buildArticlePermalink(selectedArticle);
+                    const citeText = getHonestCitationText(selectedArticle, title, sourceName, canonicalArticleUrl);
+                    const citeHeading = currentLang === 'mr' ? 'संदर्भ द्या' : currentLang === 'hi' ? 'संदर्भ दें' : 'Cite this';
+                    const copyCiteLabel = currentLang === 'mr' ? 'संदर्भ कॉपी करा' : currentLang === 'hi' ? 'संदर्भ कॉपी करें' : 'Copy Citation';
+
+                    return (
+                      <section id="section-cite-this" className="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-2.5 overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
+                            {citeHeading}
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              trackMagnetEvent('share');
+                              navigator.clipboard?.writeText(citeText).then(() => {
+                                setToastMessage(currentLang === 'mr' ? 'संदर्भ कॉपी झाला' : currentLang === 'hi' ? 'संदर्भ कॉपी हुआ' : 'Citation copied');
+                                setTimeout(() => setToastMessage(null), 2200);
+                              }).catch(() => {});
+                            }}
+                            className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shrink-0"
+                          >
+                            {copyCiteLabel}
+                          </button>
+                        </div>
+                        <p className="p-2.5 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-xs text-gray-800 dark:text-gray-200 leading-relaxed break-words select-all">
+                          {citeText}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600 dark:text-gray-400 font-medium">
+                          <span>{ui.sourceLabel}: <strong className="text-gray-800 dark:text-gray-200">{sourceName}</strong></span>
+                          {hasValidPubDate && <span>• {ui.publishedLabel}: {realPubDateDisplay}</span>}
+                          <span>• {isOrigStory ? 'DWU24 Original Desk' : 'Curated by DWU24'}</span>
+                          {isSingleSrc && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-700 text-white font-bold text-[10px]">
+                              {getSingleSourceLabel()}
+                            </span>
+                          )}
+                        </div>
+                      </section>
+                    );
+                  })()}
 
                   {/* DWU24 CLAIM LEDGER (3-5 source-grounded claims per article, same-tab navigation) */}
                   {(() => {
@@ -16669,8 +16863,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </div>
                       <div className="p-3 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 space-y-2.5">
                         <div className="flex flex-col sm:flex-row items-center gap-3">
-                          <div className="px-3 py-2 rounded-lg bg-red-600 text-white font-black text-center shrink-0 shadow-xs">
-                            <div>DWU24 {ui.truthScoreLabel}: {detailAuth.score}/100</div>
+                          <div className={`px-3 py-2 rounded-lg text-white font-black text-center shrink-0 shadow-xs ${detailAuth.confirmedSources.length >= 2 ? 'bg-red-600' : 'bg-slate-700'}`}>
+                            <div>{detailAuth.confirmedSources.length >= 2 ? `DWU24 ${ui.truthScoreLabel} ${detailAuth.score}/100` : getSingleSourceLabel()}</div>
                             <div className="text-[10px] font-semibold opacity-90">{ui.confirmedByLabel} {detailAuth.confirmedSources.length} {detailAuth.confirmedSources.length === 1 ? ui.sourceWord : ui.sourcesWord}</div>
                           </div>
                           <div className="hidden sm:block text-gray-400 font-black">━━▶</div>
@@ -16704,8 +16898,8 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             <span>
                               <strong>{hoveredTruthSource}</strong> •{' '}
                               {detailAuth.confirmedSources.indexOf(hoveredTruthSource) === 0 ? ui.primarySourceLabel : ui.corroboratingSourceLabel} •{' '}
-                              {ui.typeWord}: {getSourceTrustType(hoveredTruthSource)} •{' '}
-                              {ui.truthScoreLabel}: {detailAuth.score}/100
+                              {ui.typeWord}: {getSourceTrustType(hoveredTruthSource)}
+                              {detailAuth.confirmedSources.length >= 2 ? ` • ${ui.truthScoreLabel} ${detailAuth.score}/100` : ''}
                             </span>
                           ) : (
                             <span className="text-gray-500 dark:text-gray-400">{ui.hoverNodeHint}</span>
@@ -16929,13 +17123,16 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
           </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-gray-800">
-            <div className="font-bold tracking-wider">
-              DAILY WORLD UPDATE 24 | {ui.tagline}
+            <div className="font-bold tracking-wider space-y-0.5">
+              <div>DAILY WORLD UPDATE 24 | {ui.tagline}</div>
+              <div className="text-[11px] font-medium text-gray-400">
+                {currentLang === 'mr' ? 'DWU24 AI इंजिनद्वारे समर्थित' : currentLang === 'hi' ? 'DWU24 AI इंजन द्वारा संचालित' : 'Powered by DWU24 AI Engine'}
+              </div>
             </div>
             <div className="flex items-center flex-wrap gap-5 text-gray-300 font-semibold">
-              <button type="button" onClick={() => navigateTo('/about')} className="cursor-pointer hover:text-red-500">{ui.aboutUsFooter}</button>
-              <button type="button" onClick={() => navigateTo('/contact')} className="cursor-pointer hover:text-red-500">{ui.contactUsFooter}</button>
-              <button type="button" onClick={() => navigateTo('/privacy')} className="cursor-pointer hover:text-red-500">{ui.privacyFooter}</button>
+              <a href="/about" className="hover:text-red-500">{ui.aboutUsFooter}</a>
+              <a href="/contact" className="hover:text-red-500">{ui.contactUsFooter}</a>
+              <a href="/privacy" className="hover:text-red-500">{ui.privacyFooter}</a>
               <button type="button" onClick={() => navigateTo('/source')} className="cursor-pointer hover:text-red-500">{ui.sourceSystemFooter}</button>
               <button type="button" onClick={() => navigateTo('/fact-check')} className="cursor-pointer hover:text-red-500">{ui.factCheckFooter}</button>
               <button type="button" onClick={() => navigateTo('/creators')} className="cursor-pointer hover:text-red-500">{ui.creatorsFooter}</button>
@@ -18299,7 +18496,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const qrTarget = (citeModalArticle?.link && citeModalArticle.link !== '#') ? citeModalArticle.link : cUrl;
         const qrMatrix = generateQrMatrix(qrTarget);
         const qrSize = qrMatrix.length || 21;
-        const citationPlain = `According to DWU24 (${cSource}, ${ui.truthScoreLabel} ${cAuth.score}/100): "${cTitle}" — ${cUrl}`;
+        const citationPlain = getHonestCitationText(citeModalArticle, cTitle, cSource, cUrl);
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto" onClick={() => setCiteModalArticle(null)}>
@@ -18318,14 +18515,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     <span className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-black tracking-wider">DWU24</span>
                     <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Daily World Update 24</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-black">
-                    {ui.truthScoreLabel}: {cAuth.score}/100
+                  <span className={`px-2 py-0.5 rounded text-white text-[11px] font-black ${cAuth.confirmedSources.length >= 2 ? 'bg-emerald-600' : 'bg-slate-600'}`}>
+                    {cAuth.confirmedSources.length >= 2 ? `${ui.truthScoreLabel} ${cAuth.score}/100 · ${cAuth.confirmedSources.length} ${ui.sourcesWord}` : getSingleSourceLabel()}
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="text-xs font-black text-amber-400">
-                      According to DWU24 • {ui.sourceWord}: {cSource}
+                      {isGenuineDwuOriginal(citeModalArticle) ? 'According to DWU24' : `According to ${cSource}, via DWU24`}
                     </div>
                     <div className="text-base sm:text-lg font-serif font-bold leading-snug text-white">
                       {cTitle}

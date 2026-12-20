@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>About DWU24 | Daily World Update 24</title>
+  <meta name="description" content="About DWU24, a global live news curation platform founded by Digvijay Nalawade in Sangli, Maharashtra, India, with clear source credit and verification labels." />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://dwu24.vercel.app/about" />
+  <meta property="og:title" content="About DWU24 | Daily World Update 24" />
+  <meta property="og:description" content="About DWU24, a global live news curation platform founded by Digvijay Nalawade in Sangli, Maharashtra, India, with clear source credit and verification labels." />
+  <meta property="og:url" content="https://dwu24.vercel.app/about" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8f9fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f4f8;
+      --text: #14181f;
+      --muted: #4b5563;
+      --border: #d9e0e8;
+      --accent: #b91c1c;
+      --accent-soft: #fef2f2;
+      --link: #0b4a9f;
+      --link-hover: #073575;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f16;
+        --surface: #121824;
+        --surface-alt: #182132;
+        --text: #edf1f7;
+        --muted: #a6b2c2;
+        --border: #263244;
+        --accent: #f87171;
+        --accent-soft: #2a1418;
+        --link: #7cb4ff;
+        --link-hover: #a8cdff;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sans {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    a {
+      color: var(--link);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    a:hover, a:focus-visible {
+      color: var(--link-hover);
+    }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 0.65rem 1rem;
+      z-index: 10;
+    }
+    .skip-link:focus {
+      left: 0.75rem;
+      top: 0.75rem;
+    }
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.55rem;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand-mark {
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+    .brand-sub {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem 1.2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .site-nav a {
+      color: var(--text);
+      text-decoration: none;
+      padding-bottom: 0.15rem;
+      border-bottom: 2px solid transparent;
+    }
+    .site-nav a:hover, .site-nav a:focus-visible {
+      border-bottom-color: var(--accent);
+    }
+    .site-nav a[aria-current="page"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2rem 1.5rem;
+    }
+    @media (min-width: 640px) {
+      article {
+        padding: 2.5rem 2.75rem;
+      }
+    }
+    .eyebrow {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.45rem;
+    }
+    h1 {
+      font-size: clamp(1.9rem, 4vw, 2.5rem);
+      line-height: 1.2;
+      margin: 0 0 0.65rem;
+      letter-spacing: -0.015em;
+    }
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      margin: 0 0 1.1rem;
+    }
+    .meta-line {
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .founder-card {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+      align-items: center;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin: 1.5rem 0 2rem;
+    }
+    @media (min-width: 640px) {
+      .founder-card {
+        grid-template-columns: 156px 1fr;
+        gap: 1.5rem;
+        padding: 1.5rem;
+      }
+    }
+    .founder-photo {
+      width: 156px;
+      height: 186px;
+      object-fit: cover;
+      object-position: top center;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d0d0d;
+      display: block;
+    }
+    .founder-quote {
+      margin: 0 0 0.8rem;
+      font-size: 1.05rem;
+      font-style: italic;
+      color: var(--text);
+    }
+    .founder-attr {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    section {
+      margin-top: 2rem;
+    }
+    h2 {
+      font-size: 1.32rem;
+      line-height: 1.3;
+      margin: 0 0 0.7rem;
+      padding-top: 0.25rem;
+      border-left: 3px solid var(--accent);
+      padding-left: 0.7rem;
+    }
+    p {
+      margin: 0 0 0.9rem;
+    }
+    ul {
+      margin: 0.4rem 0 1rem;
+      padding-left: 1.35rem;
+    }
+    li {
+      margin-bottom: 0.45rem;
+    }
+    .lang-list {
+      list-style: none;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.75rem 0 1rem;
+    }
+    .lang-list li {
+      margin: 0;
+      padding: 0.25rem 0.65rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface-alt);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .callout {
+      background: var(--accent-soft);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 0.95rem 1.1rem;
+      margin: 1rem 0;
+    }
+    .callout p {
+      margin: 0;
+    }
+    .fact-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin: 0.75rem 0 0;
+      padding: 0;
+    }
+    @media (min-width: 600px) {
+      .fact-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .fact-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .fact-label {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 0.2rem;
+    }
+    .fact-value {
+      font-size: 0.96rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 1.5rem 1.25rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .footer-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "NewsMediaOrganization",
+        "@id": "https://dwu24.vercel.app/#organization",
+        "name": "DWU24",
+        "alternateName": "Daily World Update 24",
+        "url": "https://dwu24.vercel.app",
+        "foundingDate": "2026-12-13",
+        "foundingLocation": {
+          "@type": "Place",
+          "name": "Sangli, Maharashtra, India"
+        },
+        "founder": {
+          "@type": "Person",
+          "name": "Digvijay Nalawade",
+          "jobTitle": "Founder",
+          "image": "https://dwu24.vercel.app/assets/aistudio/publicfounder-digvijay-nalawade.jpg_41f942ed.jpeg"
+        },
+        "email": "digvijaynalawade33@gmail.com",
+        "sameAs": [
+          "https://www.instagram.com/dwu24.live",
+          "https://www.youtube.com/@dwu24live"
+        ]
+      },
+      {
+        "@type": "AboutPage",
+        "@id": "https://dwu24.vercel.app/about#webpage",
+        "url": "https://dwu24.vercel.app/about",
+        "name": "About DWU24 | Daily World Update 24",
+        "description": "About DWU24, a global live news curation platform founded by Digvijay Nalawade in Sangli, Maharashtra, India, with clear source credit and verification labels.",
+        "dateModified": "2026-12-20",
+        "about": {
+          "@id": "https://dwu24.vercel.app/#organization"
+        },
+        "isPartOf": {
+          "@id": "https://dwu24.vercel.app/#organization"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link sans" href="#main-content">Skip to main content</a>
+  <header class="site-header sans">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">DWU24</span>
+        <span class="brand-sub">Daily World Update 24</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/about" aria-current="page">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy Policy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <article>
+      <p class="eyebrow sans">Trust &amp; Transparency</p>
+      <h1 class="sans">About DWU24</h1>
+      <p class="lead">DWU24 (Daily World Update 24) is an independent live news curation platform built to help readers follow global, national, and regional developments with honest source credit and clear verification labels.</p>
+      <p class="meta-line sans">Founded 13 December 2026 &middot; Sangli, Maharashtra, India &middot; Last updated: 20 December 2026</p>
+
+      <div class="founder-card">
+        <img
+          class="founder-photo"
+          src="/assets/aistudio/publicfounder-digvijay-nalawade.jpg_41f942ed.jpeg"
+          alt="Digvijay Nalawade, Founder of DWU24"
+          width="156"
+          height="186"
+        />
+        <div>
+          <blockquote class="founder-quote">&ldquo;Fast news should never hide where a report came from or pretend a single headline is fully verified. DWU24 exists to show readers the source, the context, and what still needs confirmation.&rdquo;</blockquote>
+          <p class="founder-attr sans">Digvijay Nalawade, Founder &mdash; Sangli, Maharashtra, India</p>
+        </div>
+      </div>
+
+      <section aria-labelledby="what-dwu24-does">
+        <h2 id="what-dwu24-does" class="sans">1. What DWU24 Does</h2>
+        <p>DWU24 brings together timely news updates from public RSS feeds and published news sources in one organized reading interface. Readers can browse breaking headlines, world affairs, national and regional stories, and category updates without creating an account.</p>
+        <p>Rather than replacing original newsrooms, DWU24 focuses on clear attribution, structured reading aids, multilingual access, and transparent labels that show whether a story comes from a single report or multiple independent sources.</p>
+      </section>
+
+      <section aria-labelledby="curated-vs-original">
+        <h2 id="curated-vs-original" class="sans">2. Curated News and Original Updates</h2>
+        <p>Most stories displayed on DWU24 are <strong>curated (aggregated)</strong> from external publishers. On aggregated stories, DWU24 credits the original publisher prominently using the format <strong>&ldquo;Via [Source Name] &middot; Curated by DWU24&rdquo;</strong> and links back to the source report whenever available.</p>
+        <p>When DWU24 publishes its own original editorial update without an external publisher URL, it is labeled separately as <strong>&ldquo;&copy; DWU24 Original&rdquo;</strong>. Aggregated reporting belongs to the original publisher, never to DWU24.</p>
+      </section>
+
+      <section aria-labelledby="how-we-verify">
+        <h2 id="how-we-verify" class="sans">3. How We Verify</h2>
+        <p>DWU24 follows strict honesty rules so readers can judge the strength of every story at a glance:</p>
+        <ul>
+          <li><strong>Single Source &ndash; Unverified:</strong> When a story comes from only one source, DWU24 displays the label <strong>Single Source &ndash; Unverified</strong> and hides any numeric score.</li>
+          <li><strong>Numeric Truth Score (2+ sources only):</strong> A numeric Truth Score is shown only when two or more distinct sources confirm the story.</li>
+          <li><strong>&ldquo;Not in Source&rdquo; standard:</strong> Structured summaries and Q&amp;A views avoid inventing missing details; when a fact is absent from the source report, it is treated as not present in source.</li>
+          <li><strong>Clear source credit:</strong> Aggregated items carry <strong>Via [Source] &middot; Curated by DWU24</strong> (or <em>Via Original Source &middot; Curated by DWU24</em> if a publisher name is missing).</li>
+          <li><strong>Published time vs. Feed checked time:</strong> Article timestamps show when a story was published (or state when unavailable), separate from when DWU24 last checked incoming feeds.</li>
+          <li><strong>DWU24 Desk Note:</strong> Article pages include a short DWU24 Desk Note summarizing context strictly from the available source facts and stating clearly when a story is based on a single developing report.</li>
+          <li><strong>Original ownership respected:</strong> All aggregated reporting, trademarks, and original journalism remain the property of their respective publishers.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="how-ai-is-used">
+        <h2 id="how-ai-is-used" class="sans">4. How AI Is Used</h2>
+        <p>DWU24 uses automated language tools to assist with translation into supported languages, short structured summaries, and reading aids such as key takeaways. Automated output can occasionally miss nuance or context from the original report.</p>
+        <p>We encourage readers to open the original publisher link for full reporting, especially on sensitive, legal, health, or financial topics. Automated tools do not replace original journalists or independent verification.</p>
+      </section>
+
+      <section aria-labelledby="languages-and-coverage">
+        <h2 id="languages-and-coverage" class="sans">5. Languages and Coverage</h2>
+        <p>DWU24 provides its reading interface and on-demand article translation across 12 languages currently supported in the site selector, with English as the default original view:</p>
+        <ul class="lang-list sans">
+          <li>English</li>
+          <li>Hindi</li>
+          <li>Marathi</li>
+          <li>Spanish</li>
+          <li>French</li>
+          <li>German</li>
+          <li>Japanese</li>
+          <li>Russian</li>
+          <li>Tamil</li>
+          <li>Telugu</li>
+          <li>Bengali</li>
+          <li>Gujarati</li>
+        </ul>
+        <p>Coverage spans global events, world news, India news, regional/local feeds, business, technology, science, sports, and general current affairs available through public news feeds.</p>
+      </section>
+
+      <section aria-labelledby="corrections-and-removal">
+        <h2 id="corrections-and-removal" class="sans">6. Corrections and Source Removal</h2>
+        <div class="callout">
+          <p><strong>Corrections:</strong> When a factual error, misattribution, or broken source link is reported and confirmed, DWU24 aims to correct or update the item within <strong>24 hours</strong>.</p>
+        </div>
+        <p><strong>Source Removal / Copyright Requests:</strong> Publishers, journalists, and authorized representatives may request removal of an article summary or RSS feed at any time. Requests receive immediate review, with confirmed takedowns completed within <strong>24&ndash;48 hours</strong>.</p>
+        <p>To submit a correction or source removal request, please visit the <a href="/contact">Contact DWU24 page</a>.</p>
+      </section>
+
+      <section aria-labelledby="founder-and-channels">
+        <h2 id="founder-and-channels" class="sans">7. Founder and Official Channels</h2>
+        <p>DWU24 is founded and independently operated by <strong>Digvijay Nalawade</strong> from Sangli, Maharashtra, India. Please verify that you are interacting with the official channels listed below:</p>
+        <div class="fact-grid sans">
+          <div class="fact-item">
+            <span class="fact-label">Founder</span>
+            <span class="fact-value">Digvijay Nalawade, Founder</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-label">Location</span>
+            <span class="fact-value">Sangli, Maharashtra, India</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-label">Launch Date</span>
+            <span class="fact-value">13 December 2026</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-label">Official Email</span>
+            <span class="fact-value"><a href="mailto:digvijaynalawade33@gmail.com">digvijaynalawade33@gmail.com</a></span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-label">Instagram</span>
+            <span class="fact-value"><a href="https://www.instagram.com/dwu24.live" target="_blank" rel="noopener noreferrer">instagram.com/dwu24.live</a></span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-label">YouTube</span>
+            <span class="fact-value"><a href="https://www.youtube.com/@dwu24live" target="_blank" rel="noopener noreferrer">youtube.com/@dwu24live</a></span>
+          </div>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer sans">
+    <div class="footer-inner">
+      <div>&copy; 2026 DWU24 (Daily World Update 24). Founded by Digvijay Nalawade.</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy Policy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

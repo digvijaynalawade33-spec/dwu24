@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact DWU24 | Corrections, Copyright and Feedback</title>
+  <meta name="description" content="Contact DWU24 Founder Digvijay Nalawade for corrections, copyright or source removal, feedback and general inquiries." />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://dwu24.vercel.app/contact" />
+  <meta property="og:title" content="Contact DWU24 | Corrections, Copyright and Feedback" />
+  <meta property="og:description" content="Contact DWU24 Founder Digvijay Nalawade for corrections, copyright or source removal, feedback and general inquiries." />
+  <meta property="og:url" content="https://dwu24.vercel.app/contact" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8f9fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f4f8;
+      --text: #14181f;
+      --muted: #4b5563;
+      --border: #d9e0e8;
+      --accent: #b91c1c;
+      --warn-bg: #fff8e6;
+      --warn-border: #d97706;
+      --link: #0b4a9f;
+      --link-hover: #073575;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f16;
+        --surface: #121824;
+        --surface-alt: #182132;
+        --text: #edf1f7;
+        --muted: #a6b2c2;
+        --border: #263244;
+        --accent: #f87171;
+        --warn-bg: #29200e;
+        --warn-border: #f59e0b;
+        --link: #7cb4ff;
+        --link-hover: #a8cdff;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sans {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    a {
+      color: var(--link);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    a:hover, a:focus-visible {
+      color: var(--link-hover);
+    }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 0.65rem 1rem;
+      z-index: 10;
+    }
+    .skip-link:focus {
+      left: 0.75rem;
+      top: 0.75rem;
+    }
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.55rem;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand-mark {
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+    .brand-sub {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem 1.2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .site-nav a {
+      color: var(--text);
+      text-decoration: none;
+      padding-bottom: 0.15rem;
+      border-bottom: 2px solid transparent;
+    }
+    .site-nav a:hover, .site-nav a:focus-visible {
+      border-bottom-color: var(--accent);
+    }
+    .site-nav a[aria-current="page"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2rem 1.5rem;
+    }
+    @media (min-width: 640px) {
+      article {
+        padding: 2.5rem 2.75rem;
+      }
+    }
+    .eyebrow {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.45rem;
+    }
+    h1 {
+      font-size: clamp(1.9rem, 4vw, 2.5rem);
+      line-height: 1.2;
+      margin: 0 0 0.65rem;
+      letter-spacing: -0.015em;
+    }
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      margin: 0 0 1.1rem;
+    }
+    .meta-line {
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .contact-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.8rem;
+      margin: 0 0 2rem;
+    }
+    @media (min-width: 600px) {
+      .contact-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .contact-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+    .contact-label {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 0.2rem;
+    }
+    .contact-value {
+      font-size: 0.96rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    section {
+      margin-top: 1.9rem;
+      padding-top: 1.4rem;
+      border-top: 1px solid var(--border);
+    }
+    h2 {
+      font-size: 1.3rem;
+      line-height: 1.3;
+      margin: 0 0 0.65rem;
+      border-left: 3px solid var(--accent);
+      padding-left: 0.7rem;
+    }
+    p {
+      margin: 0 0 0.85rem;
+    }
+    ul {
+      margin: 0.35rem 0 0.95rem;
+      padding-left: 1.35rem;
+    }
+    li {
+      margin-bottom: 0.4rem;
+    }
+    .mail-btn {
+      display: inline-block;
+      margin-top: 0.25rem;
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .mail-btn:hover, .mail-btn:focus-visible {
+      color: #ffffff;
+      opacity: 0.92;
+      text-decoration: underline;
+    }
+    .warning-box {
+      background: var(--warn-bg);
+      border-left: 3px solid var(--warn-border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      margin: 0.75rem 0 0.95rem;
+      font-size: 0.96rem;
+    }
+    .warning-box p {
+      margin: 0;
+    }
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 1.5rem 1.25rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .footer-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://dwu24.vercel.app/#organization",
+        "name": "DWU24",
+        "alternateName": "Daily World Update 24",
+        "url": "https://dwu24.vercel.app",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "email": "digvijaynalawade33@gmail.com",
+          "contactType": "editorial, corrections and copyright",
+          "areaServed": "Worldwide"
+        }
+      },
+      {
+        "@type": "ContactPage",
+        "@id": "https://dwu24.vercel.app/contact#webpage",
+        "url": "https://dwu24.vercel.app/contact",
+        "name": "Contact DWU24 | Corrections, Copyright and Feedback",
+        "description": "Contact DWU24 Founder Digvijay Nalawade for corrections, copyright or source removal, feedback and general inquiries.",
+        "dateModified": "2026-12-20",
+        "about": {
+          "@id": "https://dwu24.vercel.app/#organization"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link sans" href="#main-content">Skip to main content</a>
+  <header class="site-header sans">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">DWU24</span>
+        <span class="brand-sub">Daily World Update 24</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/about">About</a>
+        <a href="/contact" aria-current="page">Contact</a>
+        <a href="/privacy">Privacy Policy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <article>
+      <p class="eyebrow sans">Direct Contact</p>
+      <h1 class="sans">Contact DWU24</h1>
+      <p class="lead">Reach Digvijay Nalawade, Founder of DWU24, directly by email or official social channels for corrections, source removal requests, feedback, or general inquiries.</p>
+      <p class="meta-line sans">Last updated: 20 December 2026 &middot; DWU24 does not use an automated web contact form on this page.</p>
+
+      <div class="contact-grid sans">
+        <div class="contact-card">
+          <span class="contact-label">Contact Person</span>
+          <span class="contact-value">Digvijay Nalawade, Founder</span>
+        </div>
+        <div class="contact-card">
+          <span class="contact-label">Location</span>
+          <span class="contact-value">Sangli, Maharashtra, India</span>
+        </div>
+        <div class="contact-card">
+          <span class="contact-label">Email</span>
+          <span class="contact-value"><a href="mailto:digvijaynalawade33@gmail.com">digvijaynalawade33@gmail.com</a></span>
+        </div>
+        <div class="contact-card">
+          <span class="contact-label">Official Social Channels</span>
+          <span class="contact-value">
+            Instagram DM: <a href="https://www.instagram.com/dwu24.live" target="_blank" rel="noopener noreferrer">@dwu24.live</a><br />
+            YouTube: <a href="https://www.youtube.com/@dwu24live" target="_blank" rel="noopener noreferrer">@dwu24live</a>
+          </span>
+        </div>
+      </div>
+
+      <section aria-labelledby="corrections">
+        <h2 id="corrections" class="sans">1. Corrections</h2>
+        <p>If you spot a factual error, outdated claim, broken link, or wrong source credit on DWU24, please email us with:</p>
+        <ul>
+          <li>The exact DWU24 article URL</li>
+          <li>The claim or headline that appears incorrect</li>
+          <li>A supporting source link or official record confirming the correction</li>
+        </ul>
+        <p>Confirmed corrections are reviewed and updated within <strong>24 hours</strong>.</p>
+        <a class="mail-btn sans" href="mailto:digvijaynalawade33@gmail.com?subject=DWU24%20Correction%20Request">Email Correction Request</a>
+      </section>
+
+      <section aria-labelledby="source-removal">
+        <h2 id="source-removal" class="sans">2. Copyright / Source Removal</h2>
+        <p>Publishers and authorized representatives may request removal of any article summary, thumbnail link, or RSS feed. Please include:</p>
+        <ul>
+          <li>Your publisher or organization name</li>
+          <li>The specific DWU24 article URL and/or original feed URL</li>
+          <li>Proof of authority to act for the publisher or copyright holder</li>
+        </ul>
+        <p>Source removal requests receive <strong>immediate review</strong>, and confirmed takedowns are completed within <strong>24&ndash;48 hours</strong>.</p>
+        <a class="mail-btn sans" href="mailto:digvijaynalawade33@gmail.com?subject=DWU24%20Source%20Removal%20Request">Email Source Removal Request</a>
+      </section>
+
+      <section aria-labelledby="feedback">
+        <h2 id="feedback" class="sans">3. Feedback and News Tips</h2>
+        <p>Share suggestions, language translation issues, accessibility feedback, or public news source recommendations.</p>
+        <div class="warning-box">
+          <p><strong>Safety notice:</strong> Do <strong>not</strong> send passwords, OTPs, API keys, government ID numbers, bank details, or confidential/sensitive personal documents by email or social media message.</p>
+        </div>
+        <a class="mail-btn sans" href="mailto:digvijaynalawade33@gmail.com?subject=DWU24%20Feedback">Email Feedback</a>
+      </section>
+
+      <section aria-labelledby="general-inquiries">
+        <h2 id="general-inquiries" class="sans">4. General Inquiries</h2>
+        <p>For questions about DWU24, editorial standards, or collaboration inquiries, write directly to Digvijay Nalawade using the email link below or send a direct message on Instagram (<a href="https://www.instagram.com/dwu24.live" target="_blank" rel="noopener noreferrer">@dwu24.live</a>).</p>
+        <a class="mail-btn sans" href="mailto:digvijaynalawade33@gmail.com?subject=DWU24%20General%20Inquiry">Email General Inquiry</a>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer sans">
+    <div class="footer-inner">
+      <div>&copy; 2026 DWU24 (Daily World Update 24). Founded by Digvijay Nalawade.</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy Policy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
