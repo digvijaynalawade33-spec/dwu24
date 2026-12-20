@@ -1008,8 +1008,31 @@ async function startServer() {
     },
   ];
 
-  const categoryRssCache = new Map<string, { items: any[]; updatedAt: number; failed: boolean }>();
+  const CATEGORY_RSS_TTL_MS = 15 * 60 * 1000;
+  const CATEGORY_RSS_FETCH_SPACING_MS = 450;
+  const CATEGORY_RSS_MAX_BACKOFF_MS = 60 * 60 * 1000;
+  const categoryRssCache = new Map<
+    string,
+    { items: any[]; updatedAt: number; nextRetryAt: number; failCount: number; failed: boolean }
+  >();
   let categoryRssRefreshPromise: Promise<void> | null = null;
+
+  const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const parseRetryAfterMs = (headerVal: string | null): number => {
+    if (!headerVal) return 0;
+    const trimmed = headerVal.trim();
+    const secs = Number(trimmed);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(secs * 1000, CATEGORY_RSS_MAX_BACKOFF_MS);
+    }
+    const targetMs = Date.parse(trimmed);
+    if (Number.isFinite(targetMs)) {
+      const diff = targetMs - Date.now();
+      if (diff > 0) return Math.min(diff, CATEGORY_RSS_MAX_BACKOFF_MS);
+    }
+    return 0;
+  };
 
   const decodeXmlText = (raw: string) =>
     decodePublicEntities(
@@ -1062,36 +1085,82 @@ async function startServer() {
   const refreshCategoryRssFeeds = async () => {
     if (categoryRssRefreshPromise) return categoryRssRefreshPromise;
     categoryRssRefreshPromise = (async () => {
-      await Promise.all(
-        NEW_CATEGORY_RSS_FEEDS.map(async (feed) => {
-          try {
-            const r = await fetch(feed.url, {
-              headers: { 'User-Agent': 'DWU24-NewsBot/1.0 (+https://dwu24.vercel.app)' },
-              signal: AbortSignal.timeout(7000),
-            });
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            const xml = await r.text();
-            const parsed = parseGoogleRssItems(xml, feed.category);
-            if (parsed.length > 0) {
-              categoryRssCache.set(feed.category, {
-                items: parsed,
-                updatedAt: Date.now(),
-                failed: false,
-              });
-            } else if (!categoryRssCache.has(feed.category)) {
-              categoryRssCache.set(feed.category, { items: [], updatedAt: Date.now(), failed: true });
-            }
-          } catch (err: any) {
+      const now = Date.now();
+      const dueFeeds = NEW_CATEGORY_RSS_FEEDS.filter((feed) => {
+        const entry = categoryRssCache.get(feed.category);
+        return !entry || now >= entry.nextRetryAt;
+      });
+      if (dueFeeds.length === 0) return;
+
+      for (let i = 0; i < dueFeeds.length; i++) {
+        const feed = dueFeeds[i];
+        if (i > 0) await sleepMs(CATEGORY_RSS_FETCH_SPACING_MS);
+
+        try {
+          const r = await fetch(feed.url, {
+            headers: {
+              'User-Agent': 'DWU24-NewsBot/1.0 (+https://dwu24.vercel.app)',
+              Accept: 'application/rss+xml, application/xml, text/xml, */*',
+            },
+            signal: AbortSignal.timeout(7000),
+          });
+          if (r.status === 429) {
             const prev = categoryRssCache.get(feed.category);
-            if (prev) {
-              categoryRssCache.set(feed.category, { ...prev, failed: true });
-            } else {
-              categoryRssCache.set(feed.category, { items: [], updatedAt: Date.now(), failed: true });
-            }
-            console.error(`[DWU24 Category RSS] ${feed.category} fetch failed (${err?.message || 'error'}); using cached/Not in Source`);
+            const failCount = (prev?.failCount || 0) + 1;
+            const retryAfterMs = parseRetryAfterMs(r.headers.get('retry-after'));
+            const backoffMs =
+              retryAfterMs ||
+              Math.min(CATEGORY_RSS_TTL_MS * Math.pow(2, failCount - 1), CATEGORY_RSS_MAX_BACKOFF_MS);
+            categoryRssCache.set(feed.category, {
+              items: prev?.items || [],
+              updatedAt: prev?.updatedAt || Date.now(),
+              nextRetryAt: Date.now() + backoffMs,
+              failCount,
+              failed: true,
+            });
+            console.warn(
+              `[DWU24 Category RSS] ${feed.category} rate limited (HTTP 429); backing off ${Math.round(backoffMs / 60000)}m and using cached/Not in Source`
+            );
+            continue;
           }
-        })
-      );
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const xml = await r.text();
+          const parsed = parseGoogleRssItems(xml, feed.category);
+          const doneAt = Date.now();
+          if (parsed.length > 0) {
+            categoryRssCache.set(feed.category, {
+              items: parsed,
+              updatedAt: doneAt,
+              nextRetryAt: doneAt + CATEGORY_RSS_TTL_MS,
+              failCount: 0,
+              failed: false,
+            });
+          } else {
+            const prev = categoryRssCache.get(feed.category);
+            categoryRssCache.set(feed.category, {
+              items: prev?.items || [],
+              updatedAt: prev?.updatedAt || doneAt,
+              nextRetryAt: doneAt + 5 * 60 * 1000,
+              failCount: (prev?.failCount || 0) + 1,
+              failed: true,
+            });
+          }
+        } catch (err: any) {
+          const prev = categoryRssCache.get(feed.category);
+          const failCount = (prev?.failCount || 0) + 1;
+          const backoffMs = Math.min(5 * 60 * 1000 * Math.pow(2, failCount - 1), CATEGORY_RSS_MAX_BACKOFF_MS);
+          categoryRssCache.set(feed.category, {
+            items: prev?.items || [],
+            updatedAt: prev?.updatedAt || Date.now(),
+            nextRetryAt: Date.now() + backoffMs,
+            failCount,
+            failed: true,
+          });
+          console.warn(
+            `[DWU24 Category RSS] ${feed.category} fetch failed (${err?.message || 'error'}); backing off ${Math.round(backoffMs / 60000)}m and using cached/Not in Source`
+          );
+        }
+      }
     })().finally(() => {
       categoryRssRefreshPromise = null;
     });
@@ -1099,10 +1168,12 @@ async function startServer() {
   };
 
   const getCachedCategoryRssItems = async () => {
-    const isStale =
-      categoryRssCache.size === 0 ||
-      Array.from(categoryRssCache.values()).every((entry) => Date.now() - entry.updatedAt > 5 * 60 * 1000);
-    if (isStale) {
+    const now = Date.now();
+    const hasDueFeed = NEW_CATEGORY_RSS_FEEDS.some((feed) => {
+      const entry = categoryRssCache.get(feed.category);
+      return !entry || now >= entry.nextRetryAt;
+    });
+    if (hasDueFeed) {
       await Promise.race([
         refreshCategoryRssFeeds(),
         new Promise((resolve) => setTimeout(resolve, 3500)),

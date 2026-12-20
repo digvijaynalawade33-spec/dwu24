@@ -1,51 +1,97 @@
 User-agent: Googlebot
 Allow: /
+Allow: /about
+Allow: /contact
+Allow: /privacy
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
+
+User-agent: Google-Extended
+Allow: /
+Allow: /about
+Allow: /contact
+Allow: /privacy
+Allow: /news/
+Allow: /research
+Allow: /fact-check
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /ai-feed.json
+Allow: /rss.xml
+Allow: /sitemap.xml
+Allow: /ai-sitemap.xml
+Allow: /api/public/*
+Allow: /assets/
+Disallow: /admin
+Disallow: /api/admin
 
 User-agent: Bingbot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
 
 User-agent: GPTBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin
 
 User-agent: ClaudeBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin
 
 User-agent: PerplexityBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
 
 User-agent: GrokBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
 
-User-agent: *
+User-agent: CCBot
 Allow: /
 Allow: /api/public/*
 Allow: /ai-sitemap.xml
 Disallow: /admin
-Disallow: /api/admin/
+Disallow: /api/admin
+
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /contact
+Allow: /privacy
+Allow: /api/public/*
+Allow: /ai-sitemap.xml
+Disallow: /admin
+Disallow: /api/admin
 
 Sitemap: https://dwu24.vercel.app/sitemap.xml
 Sitemap: https://dwu24.vercel.app/ai-sitemap.xml

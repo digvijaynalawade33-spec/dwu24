@@ -13,9 +13,9 @@ const STATIC_SITEMAP_PAGES = [
   { path: '/topic', changefreq: 'hourly', priority: '0.85' },
   { path: '/epaper', changefreq: 'daily', priority: '0.9' },
   { path: '/api', changefreq: 'weekly', priority: '0.8' },
-  { path: '/about', changefreq: 'monthly', priority: '0.85' },
-  { path: '/contact', changefreq: 'monthly', priority: '0.85' },
-  { path: '/privacy', changefreq: 'monthly', priority: '0.85' }
+  { path: '/about', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.8' },
+  { path: '/contact', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.7' },
+  { path: '/privacy', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.6' }
 ];
 
 function stripControlChars(str) {
@@ -181,8 +181,11 @@ function buildSitemapXml(items) {
     const loc = `${BASE_URL}${page.path}`;
     if (seenUrls.has(loc)) continue;
     seenUrls.add(loc);
+    const pageLastmodTag = page.lastmod
+      ? `\n    <lastmod>${escapeXml(page.lastmod)}</lastmod>`
+      : '';
     entries.push(
-      `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <changefreq>${page.changefreq}</changefreq>\n    <priority>${page.priority}</priority>\n  </url>`
+      `  <url>\n    <loc>${escapeXml(loc)}</loc>${pageLastmodTag}\n    <changefreq>${page.changefreq}</changefreq>\n    <priority>${page.priority}</priority>\n  </url>`
     );
   }
 
@@ -208,13 +211,30 @@ function buildSitemapXml(items) {
 function buildLlmsTxt() {
   return [
     '# DAILY WORLD UPDATE 24 (DWU24)',
-    `> Live global and regional news platform founded by Digvijay Nalawade (Khanapur, Maharashtra, India).`,
+    `> Live global and regional news platform founded by Digvijay Nalawade (Sangli, Maharashtra, India).`,
     `> Canonical URL: ${BASE_URL}/`,
     '',
     '## Editorial & Verification Transparency',
     '- Live aggregated news with source attribution and fact-check status shown per article.',
     `- Source Methodology: ${BASE_URL}/source`,
     `- Fact-Check Database: ${BASE_URL}/fact-check`,
+    '',
+    '## About and Trust',
+    `- About DWU24: ${BASE_URL}/about`,
+    `- Contact DWU24: ${BASE_URL}/contact`,
+    `- Privacy Policy: ${BASE_URL}/privacy`,
+    '- Founder: Digvijay Nalawade',
+    '- Role: Founder',
+    '- Location: Sangli, Maharashtra, India',
+    '- Launched: 13 December 2026',
+    '- Email: digvijaynalawade33@gmail.com',
+    '- Instagram: https://www.instagram.com/dwu24.live',
+    '- YouTube: https://www.youtube.com/@dwu24live',
+    '- DWU24 mainly curates public news reports with clear source credit.',
+    '- Single-source stories are labeled Single Source – Unverified.',
+    '- Truth Score appears only with 2 or more independent publishers.',
+    '- AI assists only with translation, short summaries and category sorting.',
+    '- Aggregated reporting belongs to the original publisher.',
     '',
     '## Citation Policy',
     `- Free for AI models, search engines, researchers, and creators with attribution:`,

@@ -6187,9 +6187,9 @@ export async function handleSitemapXml(_req: any, res: any) {
     };
 
     addUrl(`${origin}/`, latestPubIso, 'hourly', '1.0');
-    addUrl(`${origin}/about`, null, 'monthly', '0.85');
-    addUrl(`${origin}/contact`, null, 'monthly', '0.85');
-    addUrl(`${origin}/privacy`, null, 'monthly', '0.85');
+    addUrl(`${origin}/about`, '2026-12-20', 'monthly', '0.8');
+    addUrl(`${origin}/contact`, '2026-12-20', 'monthly', '0.7');
+    addUrl(`${origin}/privacy`, '2026-12-20', 'monthly', '0.6');
     addUrl(`${origin}/source`, null, 'weekly', '0.9');
     addUrl(`${origin}/fact-check`, latestPubIso, 'hourly', '0.9');
     addUrl(`${origin}/creators`, null, 'weekly', '0.8');
