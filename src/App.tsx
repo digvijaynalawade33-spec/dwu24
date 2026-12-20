@@ -1076,7 +1076,7 @@ const LiveHeaderClock = React.memo(({
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             {labels?.liveBadge || 'LIVE'}
           </span>
-          <span>- {labels?.lastUpdatedWord || 'Last Updated:'} {agoText} - {labels?.nextUpdateInWord || 'Next Update in'} {mm}:{ss} ({newsCount} {newsTxt})</span>
+          <span>- {labels?.lastUpdatedWord || 'Feed checked'} {agoText} - {labels?.nextUpdateInWord || 'Next check in'} {mm}:{ss} ({newsCount} {newsTxt})</span>
         </span>
       )}
       <span className="text-gray-500">| {liveTime}</span>
@@ -1716,6 +1716,28 @@ function buildOfflineCreatorScript(title: string, summary: string, source: strin
   return `[0-5s Hook] Breaking update: ${cleanTitle}\n[5-22s Verified Facts] ${cleanSum}\n[22-30s Attribution] Source: ${src} via DWU24 (https://dwu24.vercel.app).`;
 }
 
+function isGenuineDwuOriginal(item: any): boolean {
+  if (!item || item.isOriginal !== true) return false;
+  const rawLink = typeof item.link === 'string' ? item.link.trim() : '';
+  if (/^https?:\/\//i.test(rawLink)) {
+    try {
+      const host = new URL(rawLink).hostname.toLowerCase();
+      if (host !== 'dwu24.vercel.app' && !host.endsWith('.dwu24.vercel.app')) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getAggregatedCreditLabel(source?: string): string {
+  const clean = decodeHtmlEntities(source || '').trim();
+  const isGenericOrMissing = !clean || /^(?:news|verified source|verified wire|not in source|dwu24)$/i.test(clean);
+  return isGenericOrMissing
+    ? 'Via Original Source · Curated by DWU24'
+    : `Via ${clean} · Curated by DWU24`;
+}
+
 function Dwu24BrandedCard({
   headline,
   category,
@@ -1725,6 +1747,7 @@ function Dwu24BrandedCard({
   heightClass = 'h-36',
   variantGradient,
   variantBadge,
+  isOriginal = false,
 }: {
   headline: string;
   category?: string;
@@ -1734,9 +1757,11 @@ function Dwu24BrandedCard({
   heightClass?: string;
   variantGradient?: string;
   variantBadge?: string;
+  isOriginal?: boolean;
 }) {
   const theme = getCategoryBrandTheme(rawCategory, category);
-  const displayDate = dateText || formatLatnDate(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const displayDate = dateText || 'Published time unavailable';
+  const cleanSource = decodeHtmlEntities(source || '').trim();
   return (
     <div className={`relative w-full ${heightClass} overflow-hidden rounded-md border ${theme.border} bg-gradient-to-br ${variantGradient || theme.gradient} text-white p-3.5 flex flex-col justify-between shrink-0 shadow-xs`}>
       <div className="flex items-center justify-between gap-2">
@@ -1751,13 +1776,13 @@ function Dwu24BrandedCard({
             </span>
           )}
         </div>
-        <span className="text-[10px] font-bold text-white/90 truncate">{source || 'Verified Wire'} • {displayDate}</span>
+        <span className="text-[10px] font-bold text-white/90 truncate">{cleanSource || 'Original Source'} • {displayDate}</span>
       </div>
       <div className="text-xs sm:text-sm font-serif font-bold text-white line-clamp-2 leading-snug pr-16 drop-shadow-xs">
         {headline}
       </div>
-      <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide">
-        © DWU24
+      <span className="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide max-w-[90%] truncate">
+        {isOriginal ? '© DWU24 Original' : getAggregatedCreditLabel(cleanSource)}
       </span>
     </div>
   );
@@ -1877,14 +1902,15 @@ function SmartNewsImage({
         source={source}
         dateText={dateText}
         heightClass={heightClass}
+        isOriginal={Boolean(isOriginal)}
       />
     );
   }
 
   const isImgReady = loadedUrl === current.url;
   const cleanSource = decodeHtmlEntities(source || '').trim();
-  const isDwuCreated = Boolean(isOriginal || /^dwu24\b/i.test(cleanSource));
-  const safeAlt = alt || `${headline || category || 'News'} - ${cleanSource || 'DWU24'}`;
+  const isDwuCreated = Boolean(isOriginal);
+  const safeAlt = alt || `${headline || category || 'News'} - ${cleanSource || 'Original Source'}`;
 
   return (
     <div className={`relative w-full ${heightClass} overflow-hidden rounded-md shrink-0 bg-slate-100 dark:bg-gray-800`}>
@@ -1897,6 +1923,7 @@ function SmartNewsImage({
             source={source}
             dateText={dateText}
             heightClass={heightClass}
+            isOriginal={Boolean(isOriginal)}
           />
         </div>
       )}
@@ -1919,15 +1946,9 @@ function SmartNewsImage({
         className={`${imgClassName} object-cover object-center relative z-10 transition-opacity duration-200 ${isImgReady ? 'opacity-100' : 'opacity-0'}`}
       />
       {isImgReady && (
-        isDwuCreated ? (
-          <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black tracking-wide`}>
-            © DWU24
-          </span>
-        ) : cleanSource ? (
-          <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide max-w-[85%] truncate`}>
-            Image: {cleanSource}
-          </span>
-        ) : null
+        <span className={`pointer-events-none absolute z-20 ${watermarkBottomClass} px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide max-w-[90%] truncate`}>
+          {isDwuCreated ? '© DWU24 Original' : getAggregatedCreditLabel(cleanSource)}
+        </span>
       )}
     </div>
   );
@@ -2045,8 +2066,8 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
       {/* 1. Category + Time / LIVE Badge */}
       <div className="flex items-center justify-between text-xs font-bold text-red-600 uppercase tracking-wide gap-1">
         <span className="truncate flex items-center gap-1.5">
-          <span>{categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">{liveLabel.toUpperCase()}</span> : liveLabel.toUpperCase()}</span>
-          {item.isOriginal && (
+          <span>{categoryLabel.toUpperCase()} • {isLive ? <span className="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px]">{liveLabel.toUpperCase()}</span> : <span className="normal-case">{liveLabel}</span>}</span>
+          {isGenuineDwuOriginal(item) && (
             <span className="bg-blue-700 text-white px-1.5 py-0.5 rounded text-[10px] font-black shrink-0">DWU24 ORIGINAL</span>
           )}
         </span>
@@ -2062,7 +2083,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         {title}
       </h3>
 
-      {/* 3. Photo with CORS/referrer-safe proxy + naturalWidth check + © DWU24 watermark + Branded Fallback */}
+      {/* 3. Photo with CORS/referrer-safe proxy + naturalWidth check + honest source credit + Branded Fallback */}
       <SmartNewsImage
         src={imageUrl}
         originalSrc={(item as any).originalImage}
@@ -2071,9 +2092,9 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         category={categoryLabel}
         rawCategory={item.category || 'World'}
         source={item.source || verifiedSourceFallback}
-        dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+        dateText={item.pubDate && !isNaN(new Date(item.pubDate).getTime()) ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
         heightClass="h-36"
-        isOriginal={Boolean(item.isOriginal)}
+        isOriginal={isGenuineDwuOriginal(item)}
       />
 
       {/* 4. Description */}
@@ -2229,6 +2250,9 @@ const BreakingNewsTicker = React.memo(({
     </div>
   );
 
+  const isSingleItem = items.length === 1;
+  const durationSec = Math.max(30, items.length * 10);
+
   return (
     <div className="h-9 bg-black text-white border-t border-gray-800 overflow-hidden flex items-center px-3">
       <style>{`
@@ -2236,13 +2260,24 @@ const BreakingNewsTicker = React.memo(({
           from { transform: translateX(0); }
           to { transform: translateX(-50%); }
         }
+        @keyframes ticker-single {
+          from { transform: translateX(100%); }
+          to { transform: translateX(-100%); }
+        }
         .animate-ticker {
           display: flex;
           width: max-content;
           will-change: transform;
-          animation: ticker-scroll 60s linear infinite;
+          animation: ticker-scroll ${durationSec}s linear infinite;
         }
-        .ticker-wrapper:hover .animate-ticker {
+        .animate-ticker-single {
+          display: flex;
+          width: max-content;
+          will-change: transform;
+          animation: ticker-single 28s linear infinite;
+        }
+        .ticker-wrapper:hover .animate-ticker,
+        .ticker-wrapper:hover .animate-ticker-single {
           animation-play-state: paused;
         }
       `}</style>
@@ -2250,10 +2285,16 @@ const BreakingNewsTicker = React.memo(({
         🔴 {breakingLabel}
       </div>
       <div className="ticker-wrapper overflow-hidden flex-1 min-w-0">
-        <div className="flex whitespace-nowrap animate-ticker items-center">
-          {renderTrack('a')}
-          {renderTrack('b')}
-        </div>
+        {isSingleItem ? (
+          <div className="flex whitespace-nowrap animate-ticker-single items-center">
+            {renderTrack('a')}
+          </div>
+        ) : (
+          <div className="flex whitespace-nowrap animate-ticker items-center">
+            {renderTrack('a')}
+            {renderTrack('b')}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -2634,51 +2675,56 @@ function AppCore() {
       localStorage.setItem('dwu24_lang', currentLang);
     } catch {}
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.lang = LANGUAGES.some(l => l.code === currentLang) ? currentLang : 'en';
+      const safeLang = LANGUAGES.some(l => l.code === currentLang) ? currentLang : 'en';
+      document.documentElement.lang = safeLang;
+      document.documentElement.dir = ['ar', 'ur', 'he', 'fa'].includes(safeLang) ? 'rtl' : 'ltr';
     }
   }, [currentLang]);
 
-  const formatTimeAgo = (pubDateMs: number) => {
-    const diffMs = Date.now() - (pubDateMs || Date.now());
+  const formatTimeAgo = (pubDateMs?: number | string) => {
+    const ts = typeof pubDateMs === 'number' ? pubDateMs : (pubDateMs ? new Date(pubDateMs).getTime() : NaN);
+    if (!Number.isFinite(ts) || ts <= 0) {
+      if (currentLang === 'mr') return 'प्रसिद्धीची वेळ उपलब्ध नाही';
+      if (currentLang === 'hi') return 'प्रकाशन समय उपलब्ध नहीं';
+      if (currentLang === 'es') return 'Hora de publicación no disponible';
+      if (currentLang === 'fr') return 'Heure de publication indisponible';
+      return 'Published time unavailable';
+    }
+    const diffMs = Math.max(0, Date.now() - ts);
     const diffMins = Math.floor(diffMs / 60000);
     if (currentLang === 'mr') {
-      if (diffMins < 1) return '५ मिनिटांपूर्वी';
-      if (diffMins < 60) return `${diffMins} मिनिटांपूर्वी`;
+      if (diffMins < 1) return 'प्रसिद्ध: आत्ताच';
+      if (diffMins < 60) return `प्रसिद्ध: ${diffMins} मिनिटांपूर्वी`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours} तासांपूर्वी`;
-      const diffDays = Math.floor(diffHours / 24);
-      return `${diffDays} दिवसांपूर्वी`;
+      if (diffHours < 24) return `प्रसिद्ध: ${diffHours} तासांपूर्वी`;
+      return `प्रसिद्ध: ${formatLatnDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
     if (currentLang === 'hi') {
-      if (diffMins < 1) return '5 मिनट पहले';
-      if (diffMins < 60) return `${diffMins} मिनट पहले`;
+      if (diffMins < 1) return 'प्रकाशित: अभी';
+      if (diffMins < 60) return `प्रकाशित: ${diffMins} मिनट पहले`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours} घंटे पहले`;
-      const diffDays = Math.floor(diffHours / 24);
-      return `${diffDays} दिन पहले`;
+      if (diffHours < 24) return `प्रकाशित: ${diffHours} घंटे पहले`;
+      return `प्रकाशित: ${formatLatnDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
     if (currentLang === 'es') {
-      if (diffMins < 1) return 'hace 5 min';
-      if (diffMins < 60) return `hace ${diffMins} min`;
+      if (diffMins < 1) return 'Publicado ahora';
+      if (diffMins < 60) return `Publicado hace ${diffMins} min`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `hace ${diffHours} h`;
-      const diffDays = Math.floor(diffHours / 24);
-      return `hace ${diffDays} días`;
+      if (diffHours < 24) return `Publicado hace ${diffHours} h`;
+      return `Publicado: ${formatLatnDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
     if (currentLang === 'fr') {
-      if (diffMins < 1) return 'il y a 5 min';
-      if (diffMins < 60) return `il y a ${diffMins} min`;
+      if (diffMins < 1) return 'Publié à l’instant';
+      if (diffMins < 60) return `Publié il y a ${diffMins} min`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `il y a ${diffHours} h`;
-      const diffDays = Math.floor(diffHours / 24);
-      return `il y a ${diffDays} j`;
+      if (diffHours < 24) return `Publié il y a ${diffHours} h`;
+      return `Publié : ${formatLatnDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
-    if (diffMins < 1) return '5 min ago';
-    if (diffMins < 60) return `${diffMins} min ago`;
+    if (diffMins < 1) return 'Published just now';
+    if (diffMins < 60) return `Published ${diffMins}m ago`;
     const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
-    const diffDays = Math.floor(diffHours / 24);
-    return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    if (diffHours < 24) return `Published ${diffHours}h ago`;
+    return `Published ${formatLatnDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   };
 
   const getImpactLabel = (impact: string) => {
@@ -3154,9 +3200,10 @@ function AppCore() {
 
   const getLiveBadgeInfo = (pubDate?: number | string) => {
     const liveWord = currentLang === 'mr' ? 'थेट' : currentLang === 'hi' ? 'लाइव' : 'LIVE';
-    if (!pubDate) return { label: liveWord, isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
-    const ts = typeof pubDate === 'number' ? pubDate : new Date(pubDate).getTime();
-    if (isNaN(ts)) return { label: liveWord, isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
+    const ts = typeof pubDate === 'number' ? pubDate : (pubDate ? new Date(pubDate).getTime() : NaN);
+    if (!Number.isFinite(ts) || ts <= 0) {
+      return { label: formatTimeAgo(undefined), isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
+    }
     const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
     if (diffMin < 30) {
       return { label: `🔴 ${liveWord}`, isLive: true, isFresh: true, badgeClass: 'bg-red-600 text-white animate-pulse' };
@@ -3164,14 +3211,14 @@ function AppCore() {
     if (diffMin < 24 * 60) {
       if (currentLang === 'mr') {
         const tLabel = diffMin < 60 ? `${diffMin} मि. पूर्वी` : `${Math.floor(diffMin / 60)} ता. पूर्वी`;
-        return { label: `🟢 अपडेट • ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
+        return { label: `प्रसिद्ध: ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
       }
       if (currentLang === 'hi') {
         const tLabel = diffMin < 60 ? `${diffMin} मि. पहले` : `${Math.floor(diffMin / 60)} घं. पहले`;
-        return { label: `🟢 अपडेट • ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
+        return { label: `प्रकाशित: ${tLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
       }
       const timeLabel = diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ago`;
-      return { label: `🟢 Updated ${timeLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
+      return { label: `Published ${timeLabel}`, isLive: false, isFresh: true, badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' };
     }
     return { label: formatTimeAgo(ts), isLive: false, isFresh: false, badgeClass: 'text-gray-500 dark:text-gray-400' };
   };
@@ -5032,8 +5079,9 @@ function AppCore() {
       ctx.fillText(urlText.slice(0, 68), 68, 456);
 
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('© DWU24', 865, 456);
+      ctx.font = 'bold 16px sans-serif';
+      const origCredit = isGenuineDwuOriginal(item) ? '© DWU24 Original' : 'Curated by DWU24';
+      ctx.fillText(origCredit, 780, 456);
 
       const dlUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
@@ -6819,7 +6867,7 @@ function AppCore() {
         }
         const timeNow = formatLatnTime(nowTs);
         setLastRealUpdateTime(timeNow);
-        setLastUpdatedText('Last Updated: Just now');
+        setLastUpdatedText('Feed checked: Just now');
         if (prevList.length > 0 && newArrivals.length > 0) {
           const arrivingKeys: Record<string, number> = {};
           for (const item of newArrivals) {
@@ -7637,18 +7685,32 @@ function AppCore() {
     const sortedBase = [...newsList].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
     const breakingOnly = sortedBase.filter(isItemBreakingNow);
     const chosen = breakingOnly.length > 0 ? breakingOnly : sortedBase;
-    return chosen
-      .slice(0, 8)
-      .map((item, idx) => {
-        const rawTitle = getLocalizedField(item, 'title', currentLang).replace(/\s+/g, ' ').trim();
-        const shortTitle = rawTitle.length > 80 ? `${rawTitle.slice(0, 77).trimEnd()}...` : rawTitle;
-        return {
-          key: String(item.id || getStableNewsKey(item) || idx),
-          shortTitle,
-          item,
-        };
-      })
-      .filter(entry => entry.shortTitle.length > 0);
+    const seenNormalized = new Set<string>();
+    const normalizeTickerHeadline = (text: string) =>
+      text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const uniqueEntries: TickerHeadlineEntry[] = [];
+    for (let idx = 0; idx < chosen.length && uniqueEntries.length < 8; idx++) {
+      const item = chosen[idx];
+      const rawTitle = getLocalizedField(item, 'title', currentLang).replace(/\s+/g, ' ').trim();
+      if (!rawTitle) continue;
+      const normFull = normalizeTickerHeadline(rawTitle);
+      const shortTitle = rawTitle.length > 80 ? `${rawTitle.slice(0, 77).trimEnd()}...` : rawTitle;
+      const normShort = normalizeTickerHeadline(shortTitle);
+      if (!normFull || seenNormalized.has(normFull) || seenNormalized.has(normShort)) continue;
+      seenNormalized.add(normFull);
+      seenNormalized.add(normShort);
+      uniqueEntries.push({
+        key: String(item.id || getStableNewsKey(item) || idx),
+        shortTitle,
+        item,
+      });
+    }
+    return uniqueEntries;
   }, [newsList, currentLang, translatedCards, breakingNewsIds, pinnedNewsIds]);
 
   const allocateLargestRemainderPercentages = (counts: number[], total: number): number[] => {
@@ -8488,8 +8550,8 @@ STRICT RULES:
           offlineLabel: 'ऑफलाइन',
           cachedNewsLabel: 'जतन केलेल्या बातम्या',
           retryBtn: 'पुन्हा प्रयत्न करा',
-          lastUpdatedWord: 'शेवटचे अपडेट:',
-          nextUpdateInWord: 'पुढील अपडेट',
+          lastUpdatedWord: 'फीड तपासला:',
+          nextUpdateInWord: 'पुढील तपासणी',
           updatingEllipsis: 'अपडेट होत आहे...',
           justNowWord: 'आत्ताच',
           secAgoWord: 'सेकंदांपूर्वी',
@@ -8810,8 +8872,8 @@ STRICT RULES:
           offlineLabel: 'ऑफ़लाइन',
           cachedNewsLabel: 'कैश्ड खबरें',
           retryBtn: 'पुनः प्रयास करें',
-          lastUpdatedWord: 'अंतिम अपडेट:',
-          nextUpdateInWord: 'अगला अपडेट',
+          lastUpdatedWord: 'फ़ीड जाँचा:',
+          nextUpdateInWord: 'अगली जाँच',
           updatingEllipsis: 'अपडेट हो रहा है...',
           justNowWord: 'अभी-अभी',
           secAgoWord: 'सेकंड पहले',
@@ -9132,8 +9194,8 @@ STRICT RULES:
           offlineLabel: 'SIN CONEXIÓN',
           cachedNewsLabel: 'Noticias en caché',
           retryBtn: 'Reintentar',
-          lastUpdatedWord: 'Última actualización:',
-          nextUpdateInWord: 'Próxima actualización en',
+          lastUpdatedWord: 'Feed revisado:',
+          nextUpdateInWord: 'Próxima revisión en',
           updatingEllipsis: 'Actualizando...',
           justNowWord: 'Justo ahora',
           secAgoWord: 'seg',
@@ -9454,8 +9516,8 @@ STRICT RULES:
           offlineLabel: 'HORS LIGNE',
           cachedNewsLabel: 'Actus en cache',
           retryBtn: 'Réessayer',
-          lastUpdatedWord: 'Dernière MàJ :',
-          nextUpdateInWord: 'Prochaine MàJ dans',
+          lastUpdatedWord: 'Flux vérifié :',
+          nextUpdateInWord: 'Prochaine vérif. dans',
           updatingEllipsis: 'Mise à jour...',
           justNowWord: 'À l’instant',
           secAgoWord: 's',
@@ -9776,8 +9838,8 @@ STRICT RULES:
           offlineLabel: 'OFFLINE',
           cachedNewsLabel: 'Cached News',
           retryBtn: 'Retry',
-          lastUpdatedWord: 'Last Updated:',
-          nextUpdateInWord: 'Next Update in',
+          lastUpdatedWord: 'Feed checked',
+          nextUpdateInWord: 'Next check in',
           updatingEllipsis: 'Updating...',
           justNowWord: 'Just now',
           secAgoWord: 'sec ago',
@@ -11471,10 +11533,10 @@ STRICT RULES:
                         category={getCategoryLabel(item.category || 'World')}
                         rawCategory={item.category || 'World'}
                         source={item.source || 'Verified Source'}
-                        dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+                        dateText={item.pubDate && !isNaN(new Date(item.pubDate).getTime()) ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                         heightClass="h-32"
                         imgClassName="w-full h-32 object-cover rounded border border-gray-200 dark:border-gray-700"
-                        isOriginal={Boolean((item as any).isOriginal)}
+                        isOriginal={isGenuineDwuOriginal(item)}
                       />
                       <p className="text-xs leading-relaxed text-gray-800 dark:text-gray-300 line-clamp-3">{summary}</p>
                     </article>
@@ -13092,7 +13154,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   <div className="mb-10">
                     <div className="flex items-center space-x-2 mb-3">
                       <span className="bg-red-600 text-white text-xs font-black px-3.5 py-1 rounded-full uppercase animate-pulse">{ui.breakingNowBadge}</span>
-                      {(heroItem as any).isOriginal && (
+                      {(isGenuineDwuOriginal(heroItem)) && (
                         <span className="bg-blue-700 text-white text-xs font-black px-3 py-1 rounded-full uppercase">{ui.dwuOriginalBadge}</span>
                       )}
                       {heroItem.isLocal && (
@@ -13121,18 +13183,20 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           headline={title}
                           category={getCategoryLabel(heroItem.category || 'World')}
                           rawCategory={heroItem.category || 'World'}
-                          source={heroItem.source || 'Verified Source'}
-                          dateText={heroItem.pubDate ? formatLatnDate(heroItem.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
+                          source={heroItem.source || 'Original Source'}
+                          dateText={heroItem.pubDate && !isNaN(new Date(heroItem.pubDate).getTime()) ? formatLatnDate(heroItem.pubDate, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined}
                           heightClass="h-56"
                           imgClassName="w-full h-56 object-cover object-center"
                           eager={true}
                           watermarkBottomClass="bottom-2 right-2.5"
-                          isOriginal={Boolean((heroItem as any).isOriginal)}
+                          isOriginal={isGenuineDwuOriginal(heroItem)}
                           onAllFailed={() => setFailedHeroImgUrl(String((heroItem as any).image || ''))}
                         />
                         <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2">
                           <span className="truncate font-medium">{title}</span>
-                          <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">{ui.sourceLabel}: {decodeHtmlEntities(heroItem.source || 'Verified Source')} • {formatLatnDate(heroItem.pubDate)}</span>
+                          <span className="shrink-0 font-bold text-gray-600 dark:text-gray-300">
+                            {isGenuineDwuOriginal(heroItem) ? 'DWU24 Original' : getAggregatedCreditLabel(heroItem.source)} • {heroItem.pubDate && !isNaN(new Date(heroItem.pubDate).getTime()) ? formatLatnDate(heroItem.pubDate) : 'Published time unavailable'}
+                          </span>
                         </div>
                       </div>
                       {!isSimpleMode && (
@@ -13506,10 +13570,10 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                               category={getCategoryLabel('Auto')}
                               rawCategory="Auto"
                               source={autoInfo.sourceName}
-                              dateText={item.pubDate ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric' }) : undefined}
+                              dateText={item.pubDate && !isNaN(new Date(item.pubDate).getTime()) ? formatLatnDate(item.pubDate, { month: 'short', day: 'numeric' }) : undefined}
                               heightClass="h-44"
                               imgClassName="w-full h-44 object-cover"
-                              isOriginal={Boolean((item as any).isOriginal)}
+                              isOriginal={isGenuineDwuOriginal(item)}
                             />
                           )}
                           <div className="p-5 flex-1 flex flex-col justify-between gap-3">
@@ -14255,7 +14319,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                                     source={sourceName}
                                     heightClass="h-14 sm:h-16"
                                     imgClassName="w-full h-14 sm:h-16 object-cover rounded-lg"
-                                    isOriginal={Boolean((item as any).isOriginal)}
+                                    isOriginal={isGenuineDwuOriginal(item)}
                                   />
                                 </div>
                               )}
@@ -15123,7 +15187,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
         const realPubDateIso = hasValidPubDate ? new Date(selectedArticle.pubDate).toISOString() : '';
         const realPubDateDisplay = hasValidPubDate
           ? formatLatnDateTime(selectedArticle.pubDate, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-          : (currentLang === 'mr' ? 'तारीख उपलब्ध नाही' : currentLang === 'hi' ? 'तारीख उपलब्ध नहीं' : 'Date Unknown');
+          : (currentLang === 'mr' ? 'प्रसिद्धीची वेळ उपलब्ध नाही' : currentLang === 'hi' ? 'प्रकाशन समय उपलब्ध नहीं' : 'Published time unavailable');
         const realUpdatedRaw = (selectedArticle as any).updatedDate;
         const pubMs = hasValidPubDate ? new Date(selectedArticle.pubDate).getTime() : 0;
         const updMs = realUpdatedRaw ? new Date(realUpdatedRaw).getTime() : NaN;
@@ -15536,7 +15600,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         <span className={liveDetailBadge.isLive ? 'px-1.5 py-0.5 rounded bg-red-600 text-white' : ''}>{liveDetailBadge.label}</span>
                         <span>•</span>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black ${detailVerified.badgeClass}`}>{detailVerified.label}</span>
-                        {(selectedArticle as any).isOriginal && (
+                        {(isGenuineDwuOriginal(selectedArticle)) && (
                           <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">{ui.dwuOriginalBadge}</span>
                         )}
                         {getFirstBadgeText(selectedArticle) && (
@@ -15567,7 +15631,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   {/* SECTION 2: AUTHOR, SOURCE ATTRIBUTION & REAL DATES */}
                   <section className="border-y border-gray-300 dark:border-gray-700 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-gray-700 dark:text-gray-300">
                     <div className="font-medium">
-                      {(selectedArticle as any).isOriginal
+                      {isGenuineDwuOriginal(selectedArticle)
                         ? `✍️ DWU24 Original Desk${rssAuthor ? ` • ${rssAuthor}` : ''}`
                         : rssAuthor
                           ? `✍️ ${ui.sourceLabel}: ${sourceName} (${rssAuthor}) • ${currentLang === 'mr' ? 'DWU24 डेस्क संकलित' : currentLang === 'hi' ? 'DWU24 डेस्क संकलित' : 'Curated by DWU24 Desk'}`
@@ -15724,7 +15788,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         heightClass="h-64 sm:h-80"
                         imgClassName="w-full h-full object-cover rounded-lg"
                         watermarkBottomClass="bottom-2 right-2"
-                        isOriginal={Boolean((selectedArticle as any).isOriginal)}
+                        isOriginal={isGenuineDwuOriginal(selectedArticle)}
                         onAllFailed={() => setDetailImgError(true)}
                       />
                     )}
@@ -16334,7 +16398,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             dateText={realDateShort}
                             heightClass="h-20"
                             imgClassName="w-full h-20 object-cover"
-                            isOriginal={Boolean((selectedArticle as any).isOriginal)}
+                            isOriginal={isGenuineDwuOriginal(selectedArticle)}
                           />
                         </div>
                         <div className="py-2 pr-3 min-w-0 flex flex-col justify-between">
@@ -16696,7 +16760,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       dateText={realDateShort}
                       heightClass="h-40"
                       imgClassName="w-full h-40 object-cover rounded"
-                      isOriginal={Boolean((selectedArticle as any).isOriginal)}
+                      isOriginal={isGenuineDwuOriginal(selectedArticle)}
                     />
                     <div className="text-[10px] text-center text-gray-500 dark:text-gray-400 italic">
                       {ui.photoLabel}: {sourceName}{placeName ? ` | ${placeName}` : ''}
