@@ -17,12 +17,24 @@ const LANG_NAMES = {
 };
 
 const MAX_BATCH_ITEMS = 30;
+const MAX_CHUNK_ITEMS = 10;
 const MAX_TOTAL_CHARS = 12000;
 const MAX_SINGLE_CHARS = 2000;
 const MAX_ARTICLE_PARAGRAPHS = 12;
 const MAX_BODY_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 25000;
-const PER_PROVIDER_MAX_MS = 15000;
+const PER_PROVIDER_MAX_MS = 10000;
+const GEMINI_REST_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-pro',
+  'gemini-2.0-flash-thinking',
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+]);
 
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const RATE_LIMIT_MAX_REQUESTS = 20;
@@ -185,15 +197,22 @@ function getEnvKey(...names) {
 function getConfiguredProviders() {
   const providers = [];
   const geminiKey = getEnvKey('GEMINI_API_KEY', 'GEMINI_API_KEY_1');
-  if (geminiKey) providers.push({ type: 'gemini', apiKey: geminiKey });
+  if (geminiKey) {
+    providers.push({
+      type: 'gemini',
+      name: 'gemini',
+      apiKey: geminiKey,
+    });
+  }
 
   const groqKey = getEnvKey('GROQ_API_KEY');
   if (groqKey) {
     providers.push({
       type: 'openai_compat',
+      name: 'groq',
       apiKey: groqKey,
       url: 'https://api.groq.com/openai/v1/chat/completions',
-      model: 'llama-3.3-70b-versatile',
+      models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
     });
   }
 
@@ -201,9 +220,18 @@ function getConfiguredProviders() {
   if (openRouterKey) {
     providers.push({
       type: 'openai_compat',
+      name: 'openrouter',
       apiKey: openRouterKey,
       url: 'https://openrouter.ai/api/v1/chat/completions',
-      model: 'meta-llama/llama-3.3-70b-instruct:free',
+      models: [
+        'meta-llama/llama-3.1-8b-instruct:free',
+        'google/gemma-2-9b-it:free',
+        'mistralai/mistral-7b-instruct:free',
+      ],
+      extraHeaders: {
+        'HTTP-Referer': 'https://dwu24.vercel.app',
+        'X-Title': 'DWU24',
+      },
     });
   }
 
@@ -211,9 +239,10 @@ function getConfiguredProviders() {
   if (mistralKey) {
     providers.push({
       type: 'openai_compat',
+      name: 'mistral',
       apiKey: mistralKey,
       url: 'https://api.mistral.ai/v1/chat/completions',
-      model: 'mistral-small-latest',
+      models: ['mistral-small-latest', 'mistral-medium-latest'],
     });
   }
 
@@ -221,9 +250,10 @@ function getConfiguredProviders() {
   if (githubKey) {
     providers.push({
       type: 'openai_compat',
+      name: 'github',
       apiKey: githubKey,
-      url: 'https://models.inference.ai.azure.com/chat/completions',
-      model: 'gpt-4o-mini',
+      url: 'https://models.github.ai/inference/chat/completions',
+      models: ['gpt-4o-mini'],
     });
   }
 
@@ -231,9 +261,10 @@ function getConfiguredProviders() {
   if (grokKey) {
     providers.push({
       type: 'openai_compat',
+      name: 'xai',
       apiKey: grokKey,
       url: 'https://api.x.ai/v1/chat/completions',
-      model: 'grok-2-latest',
+      models: ['grok-2-latest'],
     });
   }
 
@@ -289,68 +320,269 @@ function withTimeout(promise, ms) {
   });
 }
 
-async function callGemini(apiKey, systemInstruction, prompt, timeoutMs) {
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-  const interaction = await withTimeout(
-    ai.interactions.create({
-      model: 'gemini-helium',
-      input: prompt,
-      system_instruction: systemInstruction,
-      generation_config: { thinking_level: 'low' },
-      response_format: { type: 'text', mime_type: 'application/json' },
-      store: false,
-    }),
-    timeoutMs
+function logProviderEvent(meta, status, errorCode) {
+  // Safe server log only: never log API keys, prompts, article text, headers, cookies, or secrets.
+  console.warn(
+    JSON.stringify({
+      scope: 'dwu24_translate',
+      provider: meta.provider,
+      status: status ?? 0,
+      errorCode: String(errorCode || 'UNKNOWN'),
+      batchSize: meta.batchSize,
+      targetLang: meta.targetLang,
+    })
   );
-  return typeof interaction?.output_text === 'string' ? interaction.output_text.trim() : '';
 }
 
-async function callOpenAiCompat(provider, systemInstruction, prompt, timeoutMs) {
+function classifyError(err) {
+  const rawStatus = Number(err?.status ?? err?.statusCode ?? err?.code);
+  const status = Number.isFinite(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 0;
+  const msg = String(err?.message || '');
+  if (err?.name === 'AbortError' || /timeout|aborted/i.test(msg)) {
+    return { status: status || 408, errorCode: 'TIMEOUT' };
+  }
+  if (/API_KEY_INVALID/i.test(msg)) return { status: status || 400, errorCode: 'API_KEY_INVALID' };
+  if (/PERMISSION_DENIED/i.test(msg)) return { status: status || 403, errorCode: 'PERMISSION_DENIED' };
+  if (/RESOURCE_EXHAUSTED|RATE_LIMIT/i.test(msg) || status === 429) return { status: 429, errorCode: 'RATE_LIMITED' };
+  if (/NOT_FOUND/i.test(msg) || status === 404) return { status: 404, errorCode: 'HTTP_404' };
+  if (status >= 400) return { status, errorCode: `HTTP_${status}` };
+  return { status: 0, errorCode: 'NETWORK_ERROR' };
+}
+
+function extractGeminiText(payload) {
+  if (!payload || typeof payload !== 'object') return { text: '', blocked: false };
+  if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
+    return { text: payload.output_text.trim(), blocked: false };
+  }
+  if (typeof payload.text === 'string' && payload.text.trim()) {
+    return { text: payload.text.trim(), blocked: false };
+  }
+  if (Array.isArray(payload.steps)) {
+    const stepTexts = [];
+    for (const step of payload.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const block of step.content) {
+          if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+            stepTexts.push(block.text);
+          }
+        }
+      } else if (typeof step?.text === 'string' && step.text.trim()) {
+        stepTexts.push(step.text);
+      }
+    }
+    if (stepTexts.length > 0) {
+      return { text: stepTexts.join('').trim(), blocked: false };
+    }
+  }
+  const blockReason = payload.promptFeedback?.blockReason;
+  const candidate = Array.isArray(payload.candidates) ? payload.candidates[0] : null;
+  if (blockReason || (candidate && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(String(candidate.finishReason || '')))) {
+    return { text: '', blocked: true };
+  }
+  if (Array.isArray(payload.candidates)) {
+    for (const cand of payload.candidates) {
+      const parts = cand?.content?.parts;
+      if (!Array.isArray(parts)) continue;
+      const joined = parts
+        .filter((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())
+        .map((p) => p.text)
+        .join('')
+        .trim();
+      if (joined) return { text: joined, blocked: false };
+    }
+  }
+  return { text: '', blocked: false };
+}
+
+function extractOpenAiContent(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+  }
+  const altText = data?.choices?.[0]?.text;
+  return typeof altText === 'string' ? altText.trim() : '';
+}
+
+async function callGeminiRestGenerate(apiKey, model, systemInstruction, prompt, timeoutMs, useJsonMime) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(provider.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${provider.apiKey}`,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: provider.model,
-        messages: [
-          { role: 'system', content: systemInstruction },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
-    if (!response.ok) return '';
+    const generationConfig = {
+      maxOutputTokens: 2048,
+      ...(useJsonMime ? { responseMimeType: 'application/json' } : {}),
+    };
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+          'User-Agent': 'aistudio-build',
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig,
+        }),
+      }
+    );
+    if (!response.ok) {
+      return { ok: false, status: response.status, errorCode: `HTTP_${response.status}`, text: '' };
+    }
     const data = await response.json().catch(() => null);
-    const content = data?.choices?.[0]?.message?.content;
-    return typeof content === 'string' ? content.trim() : '';
+    if (!data) {
+      return { ok: false, status: response.status, errorCode: 'BAD_RESPONSE_JSON', text: '' };
+    }
+    const extracted = extractGeminiText(data);
+    if (extracted.blocked) {
+      return { ok: false, status: response.status, errorCode: 'BLOCKED', text: '' };
+    }
+    if (!extracted.text) {
+      return { ok: false, status: response.status, errorCode: 'EMPTY', text: '' };
+    }
+    return { ok: true, status: response.status, errorCode: '', text: extracted.text };
+  } catch (err) {
+    const info = classifyError(err);
+    return { ok: false, status: info.status, errorCode: info.errorCode, text: '' };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function runTranslationChain(providers, systemInstruction, prompt, deadlineMs) {
-  for (const provider of providers) {
-    const remaining = deadlineMs - Date.now();
-    if (remaining < 1500) break;
-    const timeoutMs = Math.min(remaining, PER_PROVIDER_MAX_MS);
-    try {
-      const text = provider.type === 'gemini'
-        ? await callGemini(provider.apiKey, systemInstruction, prompt, timeoutMs)
-        : await callOpenAiCompat(provider, systemInstruction, prompt, timeoutMs);
-      if (text) return text;
-    } catch {
-      // Try next configured provider without leaking provider details
+async function callGemini(apiKey, systemInstruction, prompt, timeoutMs, logMeta, parseFn) {
+  const deadline = Date.now() + timeoutMs;
+
+  // 1. Primary: @google/genai Interactions API (gemini-helium)
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        response_format: { type: 'text', mime_type: 'application/json' },
+        store: false,
+      }),
+      Math.max(1500, Math.min(timeoutMs, 7000))
+    );
+    const extracted = extractGeminiText(interaction);
+    if (extracted.blocked) {
+      logProviderEvent({ ...logMeta, provider: 'gemini:interactions' }, 200, 'BLOCKED');
+    } else if (!extracted.text) {
+      logProviderEvent({ ...logMeta, provider: 'gemini:interactions' }, 200, 'EMPTY');
+    } else {
+      const parsed = parseFn ? parseFn(extracted.text) : extracted.text;
+      if (parsed) return { text: extracted.text, parsed };
+      logProviderEvent({ ...logMeta, provider: 'gemini:interactions' }, 200, 'BAD_JSON');
+    }
+  } catch (err) {
+    const info = classifyError(err);
+    logProviderEvent({ ...logMeta, provider: 'gemini:interactions' }, info.status, info.errorCode);
+    if (info.errorCode === 'API_KEY_INVALID' || info.errorCode === 'PERMISSION_DENIED') {
+      return null;
     }
   }
-  return '';
+
+  // 2. Fallback: Active DWU24 generateContent REST models (never deprecated models)
+  const restModels = GEMINI_REST_MODELS.filter((m) => !DEPRECATED_GEMINI_MODELS.has(m));
+  for (const model of restModels) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1200) break;
+    let res = await callGeminiRestGenerate(apiKey, model, systemInstruction, prompt, remaining, true);
+    if (!res.ok && res.status === 400 && deadline - Date.now() >= 1200) {
+      res = await callGeminiRestGenerate(apiKey, model, systemInstruction, prompt, deadline - Date.now(), false);
+    }
+    if (!res.ok) {
+      logProviderEvent({ ...logMeta, provider: `gemini:${model}` }, res.status, res.errorCode);
+      if (res.status === 401 || res.status === 403) break;
+      continue;
+    }
+    const parsed = parseFn ? parseFn(res.text) : res.text;
+    if (parsed) return { text: res.text, parsed };
+    logProviderEvent({ ...logMeta, provider: `gemini:${model}` }, res.status, 'BAD_JSON');
+  }
+  return null;
+}
+
+async function callOpenAiCompat(provider, systemInstruction, prompt, timeoutMs, logMeta, parseFn) {
+  const deadline = Date.now() + timeoutMs;
+  const models = Array.isArray(provider.models) ? provider.models : [];
+
+  for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1200) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(remaining, 7000));
+    try {
+      const response = await fetch(provider.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${provider.apiKey}`,
+          ...(provider.extraHeaders || {}),
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          max_tokens: 2048,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: prompt },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        logProviderEvent({ ...logMeta, provider: provider.name }, response.status, `HTTP_${response.status}`);
+        if (response.status === 401 || response.status === 403 || response.status === 429) {
+          break;
+        }
+        continue;
+      }
+      const data = await response.json().catch(() => null);
+      const content = extractOpenAiContent(data);
+      if (!content) {
+        logProviderEvent({ ...logMeta, provider: provider.name }, response.status, 'EMPTY');
+        continue;
+      }
+      const parsed = parseFn ? parseFn(content) : content;
+      if (parsed) return { text: content, parsed };
+      logProviderEvent({ ...logMeta, provider: provider.name }, response.status, 'BAD_JSON');
+    } catch (err) {
+      const info = classifyError(err);
+      logProviderEvent({ ...logMeta, provider: provider.name }, info.status, info.errorCode);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+async function runTranslationChain(providers, systemInstruction, prompt, deadlineMs, logMeta, parseFn) {
+  for (const provider of providers) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 1200) break;
+    const timeoutMs = Math.min(remaining, PER_PROVIDER_MAX_MS);
+    try {
+      const outcome = provider.type === 'gemini'
+        ? await callGemini(provider.apiKey, systemInstruction, prompt, timeoutMs, logMeta, parseFn)
+        : await callOpenAiCompat(provider, systemInstruction, prompt, timeoutMs, logMeta, parseFn);
+      if (outcome && outcome.parsed) return outcome;
+    } catch (err) {
+      const info = classifyError(err);
+      logProviderEvent({ ...logMeta, provider: provider.name || provider.type }, info.status, info.errorCode);
+    }
+  }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -505,41 +737,54 @@ RULES:
 
 ${JSON.stringify(payload)}`;
 
-      const rawOutput = await runTranslationChain(providers, systemInstruction, prompt, deadlineMs);
-      if (rawOutput) {
-        const parsed = extractJsonPayload(rawOutput);
-        if (parsed && typeof parsed === 'object' && typeof parsed.title === 'string' && parsed.title.trim()) {
-          const translatedArticle = {
-            title: parsed.title.trim(),
-            subHeadline:
-              typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim()
-                ? parsed.subHeadline.trim()
-                : parsed.title.trim(),
-            paragraphs:
-              Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
-                ? parsed.paragraphs
-                    .map((p, idx) => String(p || paragraphs[idx] || '').trim())
-                    .filter(Boolean)
-                : paragraphs,
-            what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
-            impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
-            next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
-            timeline: Array.isArray(parsed.timeline)
-              ? parsed.timeline.map((t, idx) => ({
-                  date: String(t?.date || payload.timeline[idx]?.date || ''),
-                  event: String(t?.event || payload.timeline[idx]?.event || ''),
-                }))
-              : payload.timeline,
-          };
-          setCached(cacheKey, translatedArticle, now);
-          sendJson(res, 200, {
-            success: true,
-            cached: false,
-            unavailable: false,
-            article: translatedArticle,
-          });
-          return;
+      const outcome = await runTranslationChain(
+        providers,
+        systemInstruction,
+        prompt,
+        deadlineMs,
+        { batchSize: 1 + paragraphs.length, targetLang },
+        (raw) => {
+          const parsed = extractJsonPayload(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.title === 'string' && parsed.title.trim()) {
+            return parsed;
+          }
+          return null;
         }
+      );
+      if (outcome?.parsed) {
+        const parsed = outcome.parsed;
+        const translatedArticle = {
+          title: parsed.title.trim(),
+          subHeadline:
+            typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim()
+              ? parsed.subHeadline.trim()
+              : parsed.title.trim(),
+          paragraphs:
+            Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
+              ? parsed.paragraphs
+                  .map((p, idx) => String(p || paragraphs[idx] || '').trim())
+                  .filter(Boolean)
+              : paragraphs,
+          what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
+          impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
+          next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
+          timeline: Array.isArray(parsed.timeline)
+            ? parsed.timeline.map((t, idx) => ({
+                date: String(t?.date || payload.timeline[idx]?.date || ''),
+                event: String(t?.event || payload.timeline[idx]?.event || ''),
+              }))
+            : payload.timeline,
+        };
+        if (translatedArticle.title) {
+          setCached(cacheKey, translatedArticle, now);
+        }
+        sendJson(res, 200, {
+          success: true,
+          cached: false,
+          unavailable: false,
+          article: translatedArticle,
+        });
+        return;
       }
 
       sendJson(res, 200, {
@@ -639,8 +884,12 @@ ${JSON.stringify(payload)}`;
       return;
     }
 
-    const inputArr = uncached.map((u, i) => ({ i, t: u.title, s: u.summary }));
-    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
+    let totalAdded = 0;
+    for (let offset = 0; offset < uncached.length; offset += MAX_CHUNK_ITEMS) {
+      if (deadlineMs - Date.now() < 1200) break;
+      const chunk = uncached.slice(offset, offset + MAX_CHUNK_ITEMS);
+      const inputArr = chunk.map((u, i) => ({ i, t: u.title, s: u.summary }));
+      const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
 RULES:
 1. ${styleRule}
 2. Keep each headline ("t") short and crisp like a real news headline.
@@ -650,43 +899,57 @@ RULES:
 
 ${JSON.stringify(inputArr)}`;
 
-    const rawOutput = await runTranslationChain(providers, systemInstruction, prompt, deadlineMs);
-    if (rawOutput) {
-      const parsed = extractJsonPayload(rawOutput);
-      if (Array.isArray(parsed)) {
-        let added = 0;
-        for (const entry of parsed) {
-          const idx = Number(entry?.i);
-          if (!Number.isInteger(idx) || idx < 0 || idx >= uncached.length) continue;
-          const targetItem = uncached[idx];
-          const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : '';
-          const sOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : targetItem.summary;
-          if (!tOut) continue;
-          const record = { title: tOut, summary: sOut };
-          if (tOut !== targetItem.title) {
-            setCached(targetItem.cacheKey, record, now);
+      const outcome = await runTranslationChain(
+        providers,
+        systemInstruction,
+        prompt,
+        deadlineMs,
+        { batchSize: chunk.length, targetLang },
+        (raw) => {
+          const parsed = extractJsonPayload(raw);
+          if (!Array.isArray(parsed) || parsed.length === 0) return null;
+          const valid = [];
+          for (const entry of parsed) {
+            const idx = Number(entry?.i);
+            const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : '';
+            if (!Number.isInteger(idx) || idx < 0 || idx >= chunk.length || !tOut) continue;
+            valid.push({ idx, tOut, sOut: typeof entry?.s === 'string' ? entry.s.trim() : '' });
           }
-          resultMap[targetItem.key] = record;
-          added += 1;
+          return valid.length > 0 ? valid : null;
         }
-        if (added > 0 || Object.keys(resultMap).length > 0) {
-          sendJson(res, 200, {
-            success: true,
-            cached: false,
-            unavailable: false,
-            translations: resultMap,
-            translatedTexts: orderedKeys.map((k) => resultMap[k]?.title || ''),
-          });
-          return;
+      );
+
+      if (!outcome?.parsed) continue;
+      for (const entry of outcome.parsed) {
+        const targetItem = chunk[entry.idx];
+        const sOut = entry.sOut || targetItem.summary;
+        const record = { title: entry.tOut, summary: sOut };
+        if (entry.tOut !== targetItem.title) {
+          setCached(targetItem.cacheKey, record, now);
         }
+        resultMap[targetItem.key] = record;
+        totalAdded += 1;
       }
     }
 
+    const translatedTexts = orderedKeys.map((k) => resultMap[k]?.title || '');
+    const hasRealTranslation = translatedTexts.some((t) => typeof t === 'string' && t.trim().length > 0);
+    if (totalAdded > 0 && hasRealTranslation) {
+      sendJson(res, 200, {
+        success: true,
+        cached: false,
+        unavailable: false,
+        translations: resultMap,
+        translatedTexts,
+      });
+      return;
+    }
+
     sendJson(res, 200, {
-      success: Object.keys(resultMap).length > 0,
+      success: hasRealTranslation && Object.keys(resultMap).length > 0,
       unavailable: true,
       translations: resultMap,
-      translatedTexts: orderedKeys.map((k) => resultMap[k]?.title || ''),
+      translatedTexts,
     });
   } catch {
     sendJson(res, 500, {

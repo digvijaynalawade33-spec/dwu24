@@ -1066,9 +1066,29 @@ async function callGemini(key: string, prompt: string, fastMode = false): Promis
   throw new Error(lastError);
 }
 
-// 2. Groq: Auto-Discover via /models - NEVER use llama-3.3-70b-versatile
+const isValidGroqChatModel = (id: string): boolean => {
+  if (!id || typeof id !== 'string') return false;
+  const lower = id.toLowerCase();
+  if (lower.includes('llama-3.3-70b-versatile')) return false; // Dead 404
+  if (
+    lower.includes('prompt-guard') ||
+    lower.includes('llama-guard') ||
+    lower.includes('safeguard') ||
+    lower.includes('whisper') ||
+    lower.includes('orpheus') ||
+    lower.includes('embed') ||
+    lower.includes('tts') ||
+    lower.includes('audio')
+  ) {
+    return false;
+  }
+  return lower.includes('gpt-oss') || lower.includes('llama');
+};
+
+const GROQ_FALLBACK_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+
+// 2. Groq: Auto-Discover via /models - NEVER use llama-3.3-70b-versatile or guard/classifier models
 async function discoverGroqModels(key: string): Promise<string[]> {
-  const fallbacks = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
   return getLiveModels('Groq', async () => {
     const res = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
       headers: { Authorization: `Bearer ${key}` }
@@ -1076,49 +1096,57 @@ async function discoverGroqModels(key: string): Promise<string[]> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rawText = await res.text().catch(() => '');
     const json = safeParseJson(rawText);
-    if (!json) return fallbacks;
+    if (!json) return GROQ_FALLBACK_MODELS;
     const list = json?.data || [];
     const valid = list
       .map((m: any) => m.id)
-      .filter((id: string) => {
-        if (!id || typeof id !== 'string') return false;
-        const lower = id.toLowerCase();
-        if (lower.includes('llama-3.3-70b-versatile')) return false; // Dead 404
-        return lower.includes('gpt-oss') || lower.includes('llama');
-      });
-    // Sort gpt-oss first, then modern llama
+      .filter((id: string) => isValidGroqChatModel(id));
+    // Prefer fast non-reasoning llama chat models first, then gpt-oss models
     valid.sort((a: string, b: string) => {
-      if (a.includes('gpt-oss') && !b.includes('gpt-oss')) return -1;
-      if (!a.includes('gpt-oss') && b.includes('gpt-oss')) return 1;
-      return 0;
+      const rank = (m: string) =>
+        m.includes('llama-3.1-8b-instant') ? 0
+          : m.includes('llama') && !m.includes('guard') ? 1
+            : m.includes('gpt-oss-20b') ? 2
+              : m.includes('gpt-oss') ? 3
+                : 4;
+      return rank(a) - rank(b);
     });
-    return valid.length > 0 ? valid : fallbacks;
-  }, fallbacks);
+    return valid.length > 0 ? valid : GROQ_FALLBACK_MODELS;
+  }, GROQ_FALLBACK_MODELS);
 }
 
 async function callGroq(key: string, prompt: string): Promise<{ text: string; model: string }> {
-  const models = await discoverGroqModels(key);
-  let lastError = 'Groq failed';
+  const discovered = (await discoverGroqModels(key)).filter(isValidGroqChatModel);
+  const models = discovered.length > 0 ? discovered : GROQ_FALLBACK_MODELS;
+  let lastError = 'Groq failed: no usable chat model response';
 
   for (const model of models) {
     try {
+      const bodyPayload: Record<string, any> = {
+        model,
+        max_tokens: 2048,
+        messages: [{ role: 'user', content: prompt }]
+      };
+      if (model.toLowerCase().includes('gpt-oss')) {
+        bodyPayload.reasoning_effort = 'low';
+      }
       const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${key}`
         },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1024,
-          messages: [{ role: 'user', content: prompt }]
-        })
+        body: JSON.stringify(bodyPayload)
       }, 10000);
 
       if (res.ok) {
         const json = await res.json();
-        const text = json?.choices?.[0]?.message?.content;
+        const choice = json?.choices?.[0];
+        const rawContent = choice?.message?.content;
+        const text = typeof rawContent === 'string' ? rawContent.trim() : '';
         if (text) return { text, model };
+        const finishReason = choice?.finish_reason || 'unknown';
+        lastError = `Groq (${model}): Empty content (finish_reason=${finishReason})`;
       } else {
         const errBody = await res.text().catch(() => '');
         lastError = `Groq (${model}): HTTP ${res.status} - ${errBody.slice(0, 100)}`;
