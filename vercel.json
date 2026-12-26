@@ -27,6 +27,12 @@
     { "source": "/api/poll/today", "destination": "/api/extra?type=poll-today" },
     { "source": "/api/poll/vote", "destination": "/api/extra?type=poll-vote" },
     { "source": "/api/ai/chat", "destination": "/api/extra?type=ai-chat" },
+    { "source": "/api/push/public-key", "destination": "/api/extra?type=push-public-key" },
+    { "source": "/api/push/subscribe", "destination": "/api/extra?type=push-subscribe" },
+    { "source": "/api/push/unsubscribe", "destination": "/api/extra?type=push-unsubscribe" },
+    { "source": "/api/push/preferences", "destination": "/api/extra?type=push-preferences" },
+    { "source": "/api/push/test", "destination": "/api/extra?type=push-test" },
+    { "source": "/api/push/send-breaking", "destination": "/api/extra?type=push-send-breaking" },
     { "source": "/api/admin/(.*)", "destination": "/api/admin?path=$1" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     {
@@ -108,6 +114,12 @@
     },
     {
       "source": "/api/originals",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, private" }
+      ]
+    },
+    {
+      "source": "/api/push/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, private" }
       ]

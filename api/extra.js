@@ -23,6 +23,12 @@ const RATE_LIMITS = {
   'poll-today': { limit: 60, windowMs: RATE_WINDOW_MS },
   'poll-vote': { limit: 20, windowMs: 10 * 60 * 1000 },
   'ai-chat': { limit: 20, windowMs: 10 * 60 * 1000 },
+  'push-public-key': { limit: 60, windowMs: RATE_WINDOW_MS },
+  'push-subscribe': { limit: 20, windowMs: 10 * 60 * 1000 },
+  'push-unsubscribe': { limit: 20, windowMs: 10 * 60 * 1000 },
+  'push-preferences': { limit: 30, windowMs: 10 * 60 * 1000 },
+  'push-test': { limit: 10, windowMs: 10 * 60 * 1000 },
+  'push-send-breaking': { limit: 20, windowMs: 10 * 60 * 1000 },
 };
 
 const GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
@@ -1120,6 +1126,822 @@ async function handleAiChat(req, res) {
   });
 }
 
+// -------------------------------------------------------------
+// WEB PUSH BACKEND (Upstash Redis REST + web-push + Admin HMAC)
+// -------------------------------------------------------------
+const PUSH_SUB_KEY_PREFIX = 'dwu24:push:sub:';
+const PUSH_SUBS_SET_KEY = 'dwu24:push:subs';
+const PUSH_SENT_KEY_PREFIX = 'dwu24:push:sent:';
+const PUSH_DEDUPE_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
+const PUSH_MAX_BATCH = 200;
+const PUSH_CONCURRENCY = 10;
+const PUSH_PREF_MAX_ITEMS = 20;
+const PUSH_PREF_MAX_LEN = 60;
+const PUSH_REDIS_TIMEOUT_MS = 6000;
+const PUSH_ADMIN_TOKEN_TTL_SEC = 12 * 60 * 60;
+const PUSH_ALLOWED_LANGS = new Set(['en', 'mr', 'hi', 'es', 'fr', 'de', 'ja', 'ru', 'ta', 'te', 'bn', 'gu']);
+const PUSH_ALLOWED_ORIGIN_HOST = 'dwu24.vercel.app';
+
+let cachedWebPushLib = null;
+
+async function getWebPushLib() {
+  if (cachedWebPushLib) return cachedWebPushLib;
+  const mod = await import('web-push');
+  cachedWebPushLib = mod?.default || mod;
+  return cachedWebPushLib;
+}
+
+function getPushAdminSecrets() {
+  const adminPassword = typeof process.env.ADMIN_PASSWORD === 'string' ? process.env.ADMIN_PASSWORD.trim() : '';
+  const sessionSecret = typeof process.env.ADMIN_SESSION_SECRET === 'string' ? process.env.ADMIN_SESSION_SECRET.trim() : '';
+  if (!adminPassword || !sessionSecret) return null;
+  return { adminPassword, sessionSecret };
+}
+
+function verifyPushAdminToken(token, secret) {
+  if (typeof token !== 'string' || !token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return false;
+
+  const expectedSigB64 = crypto
+    .createHmac('sha256', secret)
+    .update(payloadB64, 'utf8')
+    .digest('base64url');
+  const sigBuf = Buffer.from(sigB64, 'utf8');
+  const expectedBuf = Buffer.from(expectedSigB64, 'utf8');
+  if (sigBuf.length !== expectedBuf.length) return false;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return false;
+
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return false;
+  }
+  if (!payload || typeof payload !== 'object') return false;
+  if (payload.role !== 'admin') return false;
+  if (typeof payload.iat !== 'number' || typeof payload.exp !== 'number') return false;
+  if (!Number.isFinite(payload.iat) || !Number.isFinite(payload.exp)) return false;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.exp <= nowSec) return false;
+  if (payload.iat > nowSec + 60) return false;
+  if (payload.exp - payload.iat > PUSH_ADMIN_TOKEN_TTL_SEC) return false;
+  return true;
+}
+
+function extractPushBearerToken(req) {
+  const raw = req?.headers?.authorization || req?.headers?.Authorization;
+  if (typeof raw !== 'string') return '';
+  const match = raw.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+function requirePushAdminAuth(req, res, route) {
+  setNoStoreHeaders(res);
+  res.setHeader('Pragma', 'no-cache');
+  const secrets = getPushAdminSecrets();
+  if (!secrets) {
+    logEvent(route, 503, 'ADMIN_NOT_CONFIGURED');
+    sendJson(res, 503, { success: false, error: 'Admin authentication is not configured.' });
+    return false;
+  }
+  const token = extractPushBearerToken(req);
+  if (!token || !verifyPushAdminToken(token, secrets.sessionSecret)) {
+    logEvent(route, 401, 'UNAUTHORIZED');
+    sendJson(res, 401, { success: false, error: 'Admin authentication required.' });
+    return false;
+  }
+  return true;
+}
+
+function getUpstashConfig() {
+  const rawUrl = typeof process.env.KV_REST_API_URL === 'string' ? process.env.KV_REST_API_URL.trim() : '';
+  const token = typeof process.env.KV_REST_API_TOKEN === 'string' ? process.env.KV_REST_API_TOKEN.trim() : '';
+  if (!rawUrl || !token) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return { url: rawUrl.replace(/\/+$/, ''), token };
+  } catch {
+    return null;
+  }
+}
+
+async function upstashCommand(cfg, args) {
+  const res = await fetchWithDeadline(
+    cfg.url,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(args),
+    },
+    PUSH_REDIS_TIMEOUT_MS
+  );
+  if (!res.ok) {
+    throw new Error(`REDIS_HTTP_${res.status}`);
+  }
+  const data = await res.json();
+  if (data && typeof data === 'object' && data.error) {
+    throw new Error('REDIS_COMMAND_ERROR');
+  }
+  return data?.result;
+}
+
+async function upstashPipeline(cfg, commands) {
+  if (!Array.isArray(commands) || commands.length === 0) return [];
+  const res = await fetchWithDeadline(
+    `${cfg.url}/pipeline`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+    },
+    PUSH_REDIS_TIMEOUT_MS
+  );
+  if (!res.ok) {
+    throw new Error(`REDIS_PIPELINE_HTTP_${res.status}`);
+  }
+  const data = await res.json();
+  if (!Array.isArray(data)) {
+    throw new Error('REDIS_PIPELINE_BAD_RESPONSE');
+  }
+  return data;
+}
+
+function getVapidConfig() {
+  const publicKey = typeof process.env.VAPID_PUBLIC_KEY === 'string' ? process.env.VAPID_PUBLIC_KEY.trim() : '';
+  const privateKey = typeof process.env.VAPID_PRIVATE_KEY === 'string' ? process.env.VAPID_PRIVATE_KEY.trim() : '';
+  const subject = typeof process.env.VAPID_SUBJECT === 'string' ? process.env.VAPID_SUBJECT.trim() : '';
+  if (!publicKey || !privateKey || !subject) return null;
+  return { publicKey, privateKey, subject };
+}
+
+function isDisallowedPushHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h === '::1') return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    const parts = h.split('.').map(Number);
+    if (parts[0] === 127 || parts[0] === 10 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  }
+  return false;
+}
+
+function validatePushEndpoint(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.port && parsed.port !== '443') return '';
+    if (isDisallowedPushHost(parsed.hostname)) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function validatePushSubscription(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const endpoint = validatePushEndpoint(input.endpoint);
+  if (!endpoint) return null;
+  const keys = input.keys;
+  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return null;
+  const p256dh = typeof keys.p256dh === 'string' ? keys.p256dh.trim() : '';
+  const auth = typeof keys.auth === 'string' ? keys.auth.trim() : '';
+  if (p256dh.length < 20 || p256dh.length > 256 || !/^[A-Za-z0-9\-_+/=]+$/.test(p256dh)) return null;
+  if (auth.length < 8 || auth.length > 128 || !/^[A-Za-z0-9\-_+/=]+$/.test(auth)) return null;
+  return { endpoint, keys: { p256dh, auth } };
+}
+
+function sanitizePrefArray(raw) {
+  if (raw === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: 'Preference list must be an array.' };
+  if (raw.length > PUSH_PREF_MAX_ITEMS) return { ok: false, error: `Preference list exceeds max ${PUSH_PREF_MAX_ITEMS} items.` };
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') return { ok: false, error: 'Preference entries must be strings.' };
+    const clean = item.trim();
+    if (!clean) continue;
+    if (clean.length > PUSH_PREF_MAX_LEN) return { ok: false, error: `Preference entry exceeds max ${PUSH_PREF_MAX_LEN} chars.` };
+    const low = clean.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      out.push(clean);
+    }
+  }
+  return { ok: true, value: out };
+}
+
+function validatePushPreferences(rawPrefs) {
+  if (rawPrefs === undefined || rawPrefs === null) {
+    return {
+      ok: true,
+      value: { countries: [], states: [], categories: [], language: 'en', breakingOnly: false },
+    };
+  }
+  if (typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) {
+    return { ok: false, error: 'Invalid preferences object.' };
+  }
+  const countries = sanitizePrefArray(rawPrefs.countries);
+  if (!countries.ok) return countries;
+  const states = sanitizePrefArray(rawPrefs.states);
+  if (!states.ok) return states;
+  const categories = sanitizePrefArray(rawPrefs.categories);
+  if (!categories.ok) return categories;
+
+  let language = 'en';
+  if (rawPrefs.language !== undefined) {
+    if (typeof rawPrefs.language !== 'string') return { ok: false, error: 'Invalid language.' };
+    const low = rawPrefs.language.trim().toLowerCase();
+    if (!PUSH_ALLOWED_LANGS.has(low)) return { ok: false, error: 'Unsupported language code.' };
+    language = low;
+  }
+
+  let breakingOnly = false;
+  if (rawPrefs.breakingOnly !== undefined) {
+    if (typeof rawPrefs.breakingOnly !== 'boolean') return { ok: false, error: 'breakingOnly must be boolean.' };
+    breakingOnly = rawPrefs.breakingOnly;
+  }
+
+  return {
+    ok: true,
+    value: {
+      countries: countries.value,
+      states: states.value,
+      categories: categories.value,
+      language,
+      breakingOnly,
+    },
+  };
+}
+
+function hashPushEndpoint(endpoint) {
+  return crypto.createHash('sha256').update(endpoint, 'utf8').digest('hex');
+}
+
+function normalizePushStoryKey(rawId) {
+  const s = String(rawId || '').trim();
+  if (/^[a-zA-Z0-9_.-]{1,80}$/.test(s)) return s;
+  return crypto.createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 32);
+}
+
+function validateDwu24StoryUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 500) return '';
+  if (/[\r\n\t\\]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return '';
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.hostname.toLowerCase() !== PUSH_ALLOWED_ORIGIN_HOST) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function matchesPushPrefDimension(prefList, storyVal) {
+  if (!Array.isArray(prefList) || prefList.length === 0) return true;
+  const target = String(storyVal || '').trim().toLowerCase();
+  if (!target) return false;
+  return prefList.some((entry) => String(entry || '').trim().toLowerCase() === target);
+}
+
+function logPushSummary(route, status, matched, sent, failed, removed) {
+  console.log(`[DWU24 Push] route=${route} status=${status} matched=${matched} sent=${sent} failed=${failed} removed=${removed}`);
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = idx++;
+      await worker(items[current]);
+    }
+  });
+  await Promise.all(workers);
+}
+
+async function handlePushPublicKey(req, res) {
+  setNoStoreHeaders(res);
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-public-key', req, res)) return;
+  const publicKey = typeof process.env.VAPID_PUBLIC_KEY === 'string' ? process.env.VAPID_PUBLIC_KEY.trim() : '';
+  if (!publicKey) {
+    logEvent('push-public-key', 503, 'VAPID_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push notifications are unavailable.' });
+  }
+  return sendJson(res, 200, { success: true, publicKey });
+}
+
+async function handlePushSubscribe(req, res) {
+  setNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-subscribe', req, res)) return;
+
+  const redisCfg = getUpstashConfig();
+  if (!redisCfg) {
+    logEvent('push-subscribe', 503, 'REDIS_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const subSource = body.subscription && typeof body.subscription === 'object' ? body.subscription : body;
+  const sub = validatePushSubscription(subSource);
+  if (!sub) {
+    return sendJson(res, 400, { success: false, error: 'Invalid push subscription.' });
+  }
+  const prefsCheck = validatePushPreferences(body.preferences);
+  if (!prefsCheck.ok) {
+    return sendJson(res, 400, { success: false, error: prefsCheck.error });
+  }
+
+  const subHash = hashPushEndpoint(sub.endpoint);
+  const subKey = `${PUSH_SUB_KEY_PREFIX}${subHash}`;
+  const nowIso = new Date().toISOString();
+
+  try {
+    const existingRaw = await upstashCommand(redisCfg, ['GET', subKey]);
+    let createdAt = nowIso;
+    if (typeof existingRaw === 'string' && existingRaw) {
+      try {
+        const existing = JSON.parse(existingRaw);
+        if (existing && typeof existing.createdAt === 'string' && existing.createdAt) {
+          createdAt = existing.createdAt;
+        }
+      } catch {
+        // overwrite malformed record cleanly
+      }
+    }
+
+    const record = {
+      endpoint: sub.endpoint,
+      keys: sub.keys,
+      preferences: prefsCheck.value,
+      createdAt,
+      updatedAt: nowIso,
+      lastSeenAt: nowIso,
+      failureCount: 0,
+    };
+
+    await upstashPipeline(redisCfg, [
+      ['SET', subKey, JSON.stringify(record)],
+      ['SADD', PUSH_SUBS_SET_KEY, subHash],
+    ]);
+
+    return sendJson(res, 200, { success: true, subscribed: true });
+  } catch {
+    logEvent('push-subscribe', 502, 'REDIS_ERROR');
+    return sendJson(res, 502, { success: false, error: 'Unable to save subscription.' });
+  }
+}
+
+async function handlePushUnsubscribe(req, res) {
+  setNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-unsubscribe', req, res)) return;
+
+  const redisCfg = getUpstashConfig();
+  if (!redisCfg) {
+    logEvent('push-unsubscribe', 503, 'REDIS_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawEndpoint = body.endpoint !== undefined ? body.endpoint : body?.subscription?.endpoint;
+  const endpoint = validatePushEndpoint(rawEndpoint);
+  if (!endpoint) {
+    return sendJson(res, 400, { success: false, error: 'Invalid subscription endpoint.' });
+  }
+
+  const subHash = hashPushEndpoint(endpoint);
+  const subKey = `${PUSH_SUB_KEY_PREFIX}${subHash}`;
+
+  try {
+    await upstashPipeline(redisCfg, [
+      ['DEL', subKey],
+      ['SREM', PUSH_SUBS_SET_KEY, subHash],
+    ]);
+    return sendJson(res, 200, { success: true, subscribed: false });
+  } catch {
+    logEvent('push-unsubscribe', 502, 'REDIS_ERROR');
+    return sendJson(res, 502, { success: false, error: 'Unable to remove subscription.' });
+  }
+}
+
+async function handlePushPreferences(req, res) {
+  setNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-preferences', req, res)) return;
+
+  const redisCfg = getUpstashConfig();
+  if (!redisCfg) {
+    logEvent('push-preferences', 503, 'REDIS_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawEndpoint = body.endpoint !== undefined ? body.endpoint : body?.subscription?.endpoint;
+  const endpoint = validatePushEndpoint(rawEndpoint);
+  if (!endpoint) {
+    return sendJson(res, 400, { success: false, error: 'Invalid subscription endpoint.' });
+  }
+  const prefsCheck = validatePushPreferences(body.preferences);
+  if (!prefsCheck.ok) {
+    return sendJson(res, 400, { success: false, error: prefsCheck.error });
+  }
+
+  const subHash = hashPushEndpoint(endpoint);
+  const subKey = `${PUSH_SUB_KEY_PREFIX}${subHash}`;
+
+  try {
+    const existingRaw = await upstashCommand(redisCfg, ['GET', subKey]);
+    if (typeof existingRaw !== 'string' || !existingRaw) {
+      return sendJson(res, 404, { success: false, error: 'Subscription not found.' });
+    }
+    const existing = JSON.parse(existingRaw);
+    const nowIso = new Date().toISOString();
+    const updated = {
+      endpoint: existing.endpoint,
+      keys: existing.keys,
+      preferences: prefsCheck.value,
+      createdAt: existing.createdAt || nowIso,
+      updatedAt: nowIso,
+      lastSeenAt: nowIso,
+      failureCount: Number.isFinite(existing.failureCount) ? existing.failureCount : 0,
+    };
+    await upstashCommand(redisCfg, ['SET', subKey, JSON.stringify(updated)]);
+    return sendJson(res, 200, { success: true, updated: true, preferences: updated.preferences });
+  } catch {
+    logEvent('push-preferences', 502, 'REDIS_ERROR');
+    return sendJson(res, 502, { success: false, error: 'Unable to update preferences.' });
+  }
+}
+
+async function handlePushTest(req, res) {
+  if (!requirePushAdminAuth(req, res, 'push-test')) return;
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-test', req, res)) return;
+
+  const vapid = getVapidConfig();
+  if (!vapid) {
+    logEvent('push-test', 503, 'VAPID_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push notifications are not configured.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const redisCfg = getUpstashConfig();
+  const payload = JSON.stringify({
+    title: 'DWU24 Test Alert',
+    body: 'Breaking alerts are working.',
+    url: '/',
+    tag: 'dwu24-test',
+  });
+
+  let webPush;
+  try {
+    webPush = await getWebPushLib();
+    webPush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+  } catch {
+    logEvent('push-test', 503, 'WEBPUSH_CONFIG_ERROR');
+    return sendJson(res, 503, { success: false, error: 'Push notifications are not configured.' });
+  }
+
+  let targets = [];
+  if (body.subscription !== undefined) {
+    const sub = validatePushSubscription(body.subscription);
+    if (!sub) {
+      return sendJson(res, 400, { success: false, error: 'Invalid test subscription.' });
+    }
+    targets = [{ subHash: hashPushEndpoint(sub.endpoint), record: { endpoint: sub.endpoint, keys: sub.keys, failureCount: 0 }, fromRedis: false }];
+  } else if (body.confirmSendAll === true || body.confirmAll === true) {
+    if (!redisCfg) {
+      return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+    }
+    try {
+      const members = await upstashCommand(redisCfg, ['SMEMBERS', PUSH_SUBS_SET_KEY]);
+      const hashes = Array.isArray(members) ? members.filter((h) => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, PUSH_MAX_BATCH) : [];
+      if (hashes.length > 0) {
+        const fetched = await upstashPipeline(redisCfg, hashes.map((h) => ['GET', `${PUSH_SUB_KEY_PREFIX}${h}`]));
+        for (let i = 0; i < hashes.length; i++) {
+          const raw = fetched[i]?.result;
+          if (typeof raw !== 'string' || !raw) continue;
+          try {
+            const rec = JSON.parse(raw);
+            if (validatePushSubscription(rec)) {
+              targets.push({ subHash: hashes[i], record: rec, fromRedis: true });
+            }
+          } catch {
+            // skip malformed record
+          }
+        }
+      }
+    } catch {
+      logEvent('push-test', 502, 'REDIS_ERROR');
+      return sendJson(res, 502, { success: false, error: 'Unable to load subscriptions.' });
+    }
+  } else {
+    return sendJson(res, 400, { success: false, error: 'Supply a subscription or explicit confirmAll flag.' });
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+
+  await runWithConcurrency(targets, PUSH_CONCURRENCY, async (item) => {
+    try {
+      await webPush.sendNotification(
+        { endpoint: item.record.endpoint, keys: item.record.keys },
+        payload,
+        { TTL: 3600 }
+      );
+      sent += 1;
+    } catch (err) {
+      const code = Number(err?.statusCode || 0);
+      if (code === 404 || code === 410) {
+        if (redisCfg) {
+          try {
+            await upstashPipeline(redisCfg, [
+              ['DEL', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`],
+              ['SREM', PUSH_SUBS_SET_KEY, item.subHash],
+            ]);
+          } catch {
+            // best effort cleanup
+          }
+        }
+        removed += 1;
+      } else {
+        failed += 1;
+        if (redisCfg && item.fromRedis) {
+          try {
+            const updated = {
+              ...item.record,
+              failureCount: (Number(item.record.failureCount) || 0) + 1,
+              updatedAt: new Date().toISOString(),
+            };
+            await upstashCommand(redisCfg, ['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify(updated)]);
+          } catch {
+            // best effort counter update
+          }
+        }
+      }
+    }
+  });
+
+  logPushSummary('push-test', 200, targets.length, sent, failed, removed);
+  return sendJson(res, 200, {
+    success: true,
+    matched: targets.length,
+    sent,
+    failed,
+    removed,
+  });
+}
+
+async function handlePushSendBreaking(req, res) {
+  if (!requirePushAdminAuth(req, res, 'push-send-breaking')) return;
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkRateLimit('push-send-breaking', req, res)) return;
+
+  const vapid = getVapidConfig();
+  const redisCfg = getUpstashConfig();
+  if (!vapid || !redisCfg) {
+    logEvent('push-send-breaking', 503, !vapid ? 'VAPID_MISSING' : 'REDIS_MISSING');
+    return sendJson(res, 503, { success: false, error: 'Push service is unavailable.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawStoryId = typeof body.clusterId === 'string' && body.clusterId.trim()
+    ? body.clusterId.trim()
+    : (typeof body.id === 'string' ? body.id.trim() : '');
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const category = typeof body.category === 'string' ? body.category.trim() : '';
+  const safeUrl = validateDwu24StoryUrl(body.url);
+
+  if (!rawStoryId || rawStoryId.length > 200) {
+    return sendJson(res, 400, { success: false, error: 'Valid id or clusterId is required.' });
+  }
+  if (!title || title.length > 300) {
+    return sendJson(res, 400, { success: false, error: 'Valid story title is required.' });
+  }
+  if (!category || category.length > PUSH_PREF_MAX_LEN) {
+    return sendJson(res, 400, { success: false, error: 'Valid story category is required.' });
+  }
+  if (!safeUrl) {
+    return sendJson(res, 400, { success: false, error: 'Story URL must be a DWU24 relative path or dwu24.vercel.app HTTPS URL.' });
+  }
+
+  const country = typeof body.country === 'string' ? body.country.trim().slice(0, PUSH_PREF_MAX_LEN) : '';
+  const state = typeof body.state === 'string' ? body.state.trim().slice(0, PUSH_PREF_MAX_LEN) : '';
+  const sourceCountRaw = Number(body.sourceCount);
+  const sourceCount = Number.isFinite(sourceCountRaw) && sourceCountRaw >= 1 ? Math.floor(sourceCountRaw) : 1;
+  const safeStoryId = normalizePushStoryKey(rawStoryId);
+
+  let webPush;
+  try {
+    webPush = await getWebPushLib();
+    webPush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+  } catch {
+    logEvent('push-send-breaking', 503, 'WEBPUSH_CONFIG_ERROR');
+    return sendJson(res, 503, { success: false, error: 'Push service is unavailable.' });
+  }
+
+  const headlineBody = title.length > 160 ? `${title.slice(0, 157)}...` : title;
+  const notificationPayload = JSON.stringify({
+    title: 'DWU24 Breaking',
+    body: headlineBody,
+    url: safeUrl,
+    tag: safeStoryId,
+    data: {
+      category,
+      country,
+      sourceCount,
+    },
+  });
+
+  let candidates = [];
+  let matched = 0;
+  let skippedDuplicate = 0;
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+
+  try {
+    const members = await upstashCommand(redisCfg, ['SMEMBERS', PUSH_SUBS_SET_KEY]);
+    const hashes = Array.isArray(members)
+      ? members.filter((h) => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, PUSH_MAX_BATCH)
+      : [];
+
+    if (hashes.length > 0) {
+      const recordsRes = await upstashPipeline(redisCfg, hashes.map((h) => ['GET', `${PUSH_SUB_KEY_PREFIX}${h}`]));
+      const matchedItems = [];
+      for (let i = 0; i < hashes.length; i++) {
+        const raw = recordsRes[i]?.result;
+        if (typeof raw !== 'string' || !raw) continue;
+        try {
+          const rec = JSON.parse(raw);
+          if (!validatePushSubscription(rec)) continue;
+          const prefs = rec.preferences || {};
+          if (
+            matchesPushPrefDimension(prefs.categories, category) &&
+            matchesPushPrefDimension(prefs.countries, country) &&
+            matchesPushPrefDimension(prefs.states, state)
+          ) {
+            matchedItems.push({ subHash: hashes[i], record: rec });
+          }
+        } catch {
+          // skip malformed record
+        }
+      }
+
+      matched = matchedItems.length;
+      if (matchedItems.length > 0) {
+        const dedupeRes = await upstashPipeline(
+          redisCfg,
+          matchedItems.map((it) => ['GET', `${PUSH_SENT_KEY_PREFIX}${safeStoryId}:${it.subHash}`])
+        );
+        for (let i = 0; i < matchedItems.length; i++) {
+          if (dedupeRes[i]?.result) {
+            skippedDuplicate += 1;
+          } else {
+            candidates.push(matchedItems[i]);
+          }
+        }
+      }
+    }
+  } catch {
+    logEvent('push-send-breaking', 502, 'REDIS_ERROR');
+    return sendJson(res, 502, { success: false, error: 'Unable to process subscriptions.' });
+  }
+
+  await runWithConcurrency(candidates, PUSH_CONCURRENCY, async (item) => {
+    try {
+      await webPush.sendNotification(
+        { endpoint: item.record.endpoint, keys: item.record.keys },
+        notificationPayload,
+        { TTL: 86400 }
+      );
+      sent += 1;
+      const nowIso = new Date().toISOString();
+      const cmds = [['SET', `${PUSH_SENT_KEY_PREFIX}${safeStoryId}:${item.subHash}`, '1', 'EX', String(PUSH_DEDUPE_TTL_SEC)]];
+      if ((Number(item.record.failureCount) || 0) > 0) {
+        cmds.push(['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify({ ...item.record, failureCount: 0, lastSeenAt: nowIso, updatedAt: nowIso })]);
+      }
+      try {
+        await upstashPipeline(redisCfg, cmds);
+      } catch {
+        // best effort dedupe mark
+      }
+    } catch (err) {
+      const code = Number(err?.statusCode || 0);
+      if (code === 404 || code === 410) {
+        removed += 1;
+        try {
+          await upstashPipeline(redisCfg, [
+            ['DEL', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`],
+            ['SREM', PUSH_SUBS_SET_KEY, item.subHash],
+          ]);
+        } catch {
+          // best effort cleanup
+        }
+      } else {
+        failed += 1;
+        try {
+          const updated = {
+            ...item.record,
+            failureCount: (Number(item.record.failureCount) || 0) + 1,
+            updatedAt: new Date().toISOString(),
+          };
+          await upstashCommand(redisCfg, ['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify(updated)]);
+        } catch {
+          // best effort counter update
+        }
+      }
+    }
+  });
+
+  logPushSummary('push-send-breaking', 200, matched, sent, failed, removed);
+  return sendJson(res, 200, {
+    success: true,
+    matched,
+    sent,
+    failed,
+    removed,
+    skippedDuplicate,
+  });
+}
+
 export default async function handler(req, res) {
   try {
     const type = getQueryParam(req, 'type').trim().toLowerCase();
@@ -1129,6 +1951,12 @@ export default async function handler(req, res) {
     if (type === 'poll-today') return await handlePollToday(req, res);
     if (type === 'poll-vote') return await handlePollVote(req, res);
     if (type === 'ai-chat') return await handleAiChat(req, res);
+    if (type === 'push-public-key') return await handlePushPublicKey(req, res);
+    if (type === 'push-subscribe') return await handlePushSubscribe(req, res);
+    if (type === 'push-unsubscribe') return await handlePushUnsubscribe(req, res);
+    if (type === 'push-preferences') return await handlePushPreferences(req, res);
+    if (type === 'push-test') return await handlePushTest(req, res);
+    if (type === 'push-send-breaking') return await handlePushSendBreaking(req, res);
 
     logEvent('unknown', 404, 'UNKNOWN_TYPE');
     return sendJson(res, 404, { success: false, error: 'Not found' });

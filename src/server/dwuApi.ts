@@ -909,7 +909,570 @@ function classifyNewsCategory(title: string, summary: string, feedCategory: stri
   return 'World';
 }
 
-function parseXmlFeed(xmlText: string, feedUrl: string) {
+const CL_STOPWORDS = new Set([
+  'the', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'of', 'by', 'with', 'from', 'as', 'is', 'are', 'was', 'were',
+  'be', 'been', 'has', 'have', 'had', 'will', 'would', 'shall', 'should', 'may', 'might', 'can', 'could', 'do',
+  'does', 'did', 'this', 'that', 'these', 'those', 'it', 'its', 'into', 'over', 'after', 'before', 'during',
+  'under', 'about', 'amid', 'new', 'today', 'latest', 'report', 'reports', 'reported', 'news', 'breaking',
+  'live', 'update', 'updates', 'say', 'says', 'said', 'tell', 'tells', 'told', 'via', 'and', 'or', 'but', 'not',
+  'up', 'out', 'all', 'more', 'most', 'now', 'here', 'what', 'why', 'how', 'who', 'when', 'where', 'just',
+  'day', 'days', 'week', 'month', 'year', 'years', 'time', 'first', 'last', 'back', 'also', 'than', 'then',
+  'their', 'there', 'they', 'his', 'her', 'our', 'your', 'him', 'she', 'he', 'we', 'us', 'who', 'which'
+]);
+
+const CL_WORD_NUMS: Record<string, string> = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9',
+  ten: '10', eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16',
+  seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20', thirty: '30', forty: '40', fifty: '50',
+  sixty: '60', seventy: '70', eighty: '80', ninety: '90'
+};
+
+const CL_SYNONYMS: Record<string, string> = {
+  beat: 'win', beats: 'win', beaten: 'win', defeat: 'win', defeats: 'win', defeated: 'win',
+  win: 'win', wins: 'win', won: 'win', clinch: 'win', clinches: 'win', clinched: 'win',
+  victory: 'win', triumph: 'win', triumphs: 'win',
+  kill: 'death', kills: 'death', killed: 'death', dead: 'death', die: 'death', dies: 'death',
+  died: 'death', death: 'death', deaths: 'death', fatality: 'death', fatalities: 'death',
+  versus: 'vs', against: 'vs', vs: 'vs'
+};
+
+const CL_MAJOR_PLACES = new Set([
+  'india', 'usa', 'us', 'america', 'uk', 'britain', 'england', 'china', 'russia', 'ukraine', 'israel', 'gaza',
+  'palestine', 'iran', 'iraq', 'syria', 'lebanon', 'yemen', 'pakistan', 'afghanistan', 'bangladesh', 'nepal',
+  'srilanka', 'myanmar', 'australia', 'japan', 'korea', 'taiwan', 'france', 'germany', 'italy', 'spain',
+  'canada', 'mexico', 'brazil', 'africa', 'delhi', 'mumbai', 'bengaluru', 'bangalore', 'hyderabad', 'chennai',
+  'kolkata', 'pune', 'ahmedabad', 'jaipur', 'lucknow', 'patna', 'bhopal', 'indore', 'surat', 'nagpur',
+  'sangli', 'kolhapur', 'satara', 'thane', 'nashik', 'vijayawada', 'kanakapura', 'kerala', 'maharashtra',
+  'gujarat', 'karnataka', 'tamilnadu', 'london', 'paris', 'berlin', 'moscow', 'kyiv', 'beijing', 'tokyo',
+  'washington', 'york', 'california', 'texas', 'dubai', 'tehran', 'jerusalem'
+]);
+
+const CL_SPORTS_TEAMS = new Set([
+  'india', 'australia', 'pakistan', 'england', 'southafrica', 'newzealand', 'srilanka', 'bangladesh',
+  'afghanistan', 'westindies', 'ireland', 'zimbabwe', 'netherlands', 'scotland', 'nepal',
+  'mumbaiindians', 'csk', 'rcb', 'kkr', 'srh', 'dc', 'rr', 'pbks', 'lsg', 'gt', 'usa', 'brazil',
+  'argentina', 'france', 'germany', 'spain', 'portugal', 'italy'
+]);
+
+const CL_PUB_PRIORITY = new Map<string, number>([
+  ['reuters', 3], ['associated press', 3], ['ap', 3], ['afp', 3], ['bbc', 3], ['al jazeera', 3],
+  ['the hindu', 3], ['indian express', 3], ['the guardian', 3], ['new york times', 3], ['washington post', 3],
+  ['ndtv', 2], ['times of india', 2], ['hindustan times', 2], ['cnn', 2], ['dw', 2], ['pti', 2], ['ani', 2],
+  ['loksatta', 2], ['maharashtra times', 2], ['sakal', 2], ['cnbc', 2], ['bloomberg', 2], ['financial times', 2]
+]);
+
+const CL_WIRE_RX = /\b(?:via|by|source|inputs\s+from|credit)?\s*(pti|ani|ians|reuters|afp|associated\s+press|\bap\b)\b/i;
+const CL_NUMBER_UNITS = new Set(['wicket', 'run', 'goal', 'death', 'injured', 'hurt', 'arrested', 'crore', 'lakh', 'million', 'billion', 'percent', 'year', 'seat', 'vote']);
+
+interface ClFeatures {
+  idx: number;
+  item: any;
+  rawTitle: string;
+  cleanTitle: string;
+  rawSummary: string;
+  titleNormStr: string;
+  tokens: string[];
+  tokenSet: Set<string>;
+  numbers: Set<string>;
+  scaledNumbers: Set<string>;
+  unitNumbers: Map<string, string>;
+  sumTokenSet: Set<string>;
+  entities: Set<string>;
+  places: Set<string>;
+  teams: Set<string>;
+  subtype: string;
+  category: string;
+  pubDate: number;
+  url: string;
+  displaySource: string;
+  normSource: string;
+  wireTag: string;
+  hasRealImg: boolean;
+  pubPriority: number;
+  summaryQuality: number;
+  rawSources: string[];
+}
+
+function clHashFnv1a(str: string): string {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function clCleanTitle(raw: string): string {
+  let s = String(raw || '').replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1').trim();
+  s = s.replace(/^[A-Za-z][A-Za-z0-9 .&'-]{1,28}:\s+/, '');
+  s = s.replace(/\s+(?:[-–—|•]+)\s+[A-Za-z0-9 .&'()/-]{2,40}$/, '');
+  s = s.replace(/\s+\bvia\s+[A-Za-z0-9 .&'-]{2,30}$/i, '');
+  return s.trim();
+}
+
+function clNormPublisher(raw: string): string {
+  const s = String(raw || '')
+    .replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1')
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(news|india|tv|digital|online|com|in|org|net|desk|world|live|english|bureau)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s === 'associated press') return 'ap';
+  return s || 'unknown';
+}
+
+function clGetDisplayPublisher(raw: string): string {
+  return String(raw || '')
+    .replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1')
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .trim() || 'Verified Source';
+}
+
+function clDetectWireTag(rawTitle: string, rawSummary: string, rawSource: string): string {
+  const combined = `${rawSource || ''} ${rawTitle || ''} ${String(rawSummary || '').slice(0, 220)}`;
+  const explicit = combined.match(/\((pti|ani|ians|reuters|afp|ap)\)|(?:^|\s)(pti|ani|ians)\s*[-:–—]|(?:via|inputs\s+from|courtesy)\s+(pti|ani|ians|reuters|afp|ap|associated\s+press)/i);
+  if (!explicit) return '';
+  const tag = (explicit[1] || explicit[2] || explicit[3] || '').toLowerCase().trim();
+  return tag === 'associated press' ? 'ap' : tag;
+}
+
+function clStemToken(tok: string): string {
+  if (tok.length > 4 && tok.endsWith('ies')) return tok.slice(0, -3) + 'y';
+  if (tok.length > 4 && /(ches|shes|xes|zes)$/.test(tok)) return tok.slice(0, -2);
+  if (tok.length > 3 && tok.endsWith('s') && !tok.endsWith('ss') && tok !== 'series' && tok !== 'news' && tok !== 'us' && tok !== 'vs') {
+    return tok.slice(0, -1);
+  }
+  return tok;
+}
+
+function clTokenize(text: string) {
+  let s = String(text || '').toLowerCase();
+  s = s.replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1');
+  s = s.replace(/(\d+)\s*[-–]\s*([a-z]+)/g, '$1 $2');
+  s = s.replace(/([a-z]+)\s*[-–]\s*([a-z]+)/g, '$1 $2');
+  s = s.replace(/[^a-z0-9.\u0900-\u097F\s]/g, ' ');
+  const raw = s.split(/\s+/).filter(Boolean);
+  const tokens: string[] = [];
+  const numbers = new Set<string>();
+  const scaledNumbers = new Set<string>();
+  const unitNumbers = new Map<string, string>();
+
+  for (let i = 0; i < raw.length; i++) {
+    let w = raw[i];
+    if (CL_WORD_NUMS[w] !== undefined) w = CL_WORD_NUMS[w];
+    if (CL_SYNONYMS[w] !== undefined) {
+      w = CL_SYNONYMS[w];
+      if (!w) continue;
+    }
+    if (/^\d+(?:\.\d+)?$/.test(w)) {
+      numbers.add(w);
+      const nextRaw = raw[i + 1] || '';
+      const next = clStemToken(CL_SYNONYMS[nextRaw] || nextRaw);
+      if (next === 'crore' || next === 'lakh' || next === 'million' || next === 'billion' || next === 'thousand') {
+        scaledNumbers.add(`${w}_${next}`);
+      }
+      if (CL_NUMBER_UNITS.has(next)) {
+        unitNumbers.set(next, w);
+      } else {
+        const prevRaw = raw[i - 1] || '';
+        const prev = clStemToken(CL_SYNONYMS[prevRaw] || prevRaw);
+        if (CL_NUMBER_UNITS.has(prev)) {
+          unitNumbers.set(prev, w);
+        }
+      }
+      tokens.push(w);
+      continue;
+    }
+    if (CL_STOPWORDS.has(w)) continue;
+    w = clStemToken(w);
+    if (w.length < 2 && !/^\d+$/.test(w)) continue;
+    if (CL_STOPWORDS.has(w)) continue;
+    tokens.push(w);
+  }
+  return { tokens, tokenSet: new Set(tokens), numbers, scaledNumbers, unitNumbers };
+}
+
+function clDetectSubtype(rawTitle: string): string {
+  const s = String(rawTitle || '').toLowerCase();
+  if (/\b(live\s+updates?|live\s+blog|live\s+score|ball-by-ball|minute-by-minute|as\s+it\s+happened)\b/.test(s)) return 'liveblog';
+  if (/\b(announce[sd]?\s+squad|squad\s+announced|named?\s+squad|squad\s+for|picks?\s+squad|drops?\s+.{0,20}squad|injury\s+update|ruled\s+out)\b/.test(s)) return 'squad';
+  if (/\b(preview|ahead of|speaks?\s+before|talks?\s+before|gearing up|likely xi|playing xi|set to face|probable xi|watch out)\b/.test(s)) return 'preview';
+  if (/\b(reacts?|reaction|speaks?\s+after|post-match|press\s+conference|admits|blames|praises|lauds|slams|hails)\b/.test(s)) return 'reaction';
+  if (/\b(beat|beats|defeat|defeats|defeated|win|wins|won|clinch|clinches|clinched|eliminated|qualified|crowned|champions?|final\s+over|wickets?)\b/.test(s)) return 'result';
+  return 'general';
+}
+
+function clExtractEntities(origTitle: string, tokenSet: Set<string>) {
+  const entities = new Set<string>();
+  const places = new Set<string>();
+  const teams = new Set<string>();
+  const clean = clCleanTitle(origTitle);
+  const words = clean.split(/\s+/);
+  for (let i = 0; i < words.length; i++) {
+    const bare = words[i].replace(/[^A-Za-z0-9'-]/g, '');
+    if (bare.length >= 2 && /^[A-Z][a-zA-Z0-9'-]+$/.test(bare)) {
+      const low = bare.toLowerCase();
+      if (!CL_STOPWORDS.has(low) && !CL_SYNONYMS[low] && !CL_WORD_NUMS[low]) {
+        entities.add(low);
+        if (CL_MAJOR_PLACES.has(low)) places.add(low);
+        if (CL_SPORTS_TEAMS.has(low)) teams.add(low);
+      }
+    }
+  }
+  for (const tok of tokenSet) {
+    if (CL_MAJOR_PLACES.has(tok)) {
+      entities.add(tok);
+      places.add(tok);
+    }
+    if (CL_SPORTS_TEAMS.has(tok)) {
+      teams.add(tok);
+    }
+  }
+  return { entities, places, teams };
+}
+
+function clCompatibleCategory(catA: string, catB: string): boolean {
+  if (!catA || !catB || catA === catB) return true;
+  const general = new Set(['World', 'India', 'Politics', 'Crime', 'Economy', 'Local']);
+  if (general.has(catA) && general.has(catB)) return true;
+  const techSci = new Set(['Tech', 'Science']);
+  if (techSci.has(catA) && techSci.has(catB)) return true;
+  const sport = new Set(['Sports', 'Cricket']);
+  if (sport.has(catA) && sport.has(catB)) return true;
+  return false;
+}
+
+function clExtractFeatures(item: any, idx: number): ClFeatures {
+  const rawTitle = String(item?.title?.en || item?.headline || (typeof item?.title === 'string' ? item.title : '') || '').trim();
+  const rawSummary = String(item?.summary?.en || item?.summary || '').trim();
+  const cleanTitle = clCleanTitle(rawTitle);
+  const titleTok = clTokenize(cleanTitle);
+  const sumTok = clTokenize(rawSummary.slice(0, 500));
+  const { entities, places, teams } = clExtractEntities(rawTitle, titleTok.tokenSet);
+  const pubDate = Number(item?.pubDate || 0);
+  const validPubDate = Number.isFinite(pubDate) && pubDate > 0 ? pubDate : 0;
+  const category = String(item?.category || 'World').trim();
+  const url = String(item?.link || item?.url || '').trim();
+
+  const rawSources: string[] = Array.isArray(item?.confirmedSources) && item.confirmedSources.length > 0
+    ? item.confirmedSources
+    : (Array.isArray(item?.sourcesList) && item.sourcesList.length > 0 ? item.sourcesList : [item?.source || 'Verified Source']);
+  const displaySource = clGetDisplayPublisher(rawSources[0] || item?.source);
+  const normSource = clNormPublisher(displaySource);
+  const wireTag = clDetectWireTag(rawTitle, rawSummary, displaySource);
+
+  const hasRealImg = Boolean(item?.isRealImage) || (typeof item?.image === 'string' && item.image.startsWith('https://'));
+  const pubPriority = CL_PUB_PRIORITY.get(normSource) || (normSource !== 'unknown' ? 1 : 0);
+  const summaryQuality = Math.min(400, rawSummary.length);
+
+  return {
+    idx,
+    item,
+    rawTitle,
+    cleanTitle,
+    rawSummary,
+    titleNormStr: cleanTitle.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim(),
+    tokens: titleTok.tokens,
+    tokenSet: titleTok.tokenSet,
+    numbers: titleTok.numbers,
+    scaledNumbers: titleTok.scaledNumbers,
+    unitNumbers: titleTok.unitNumbers,
+    sumTokenSet: sumTok.tokenSet,
+    entities,
+    places,
+    teams,
+    subtype: clDetectSubtype(cleanTitle),
+    category,
+    pubDate: validPubDate,
+    url,
+    displaySource,
+    normSource,
+    wireTag,
+    hasRealImg,
+    pubPriority,
+    summaryQuality,
+    rawSources: rawSources.map(clGetDisplayPublisher),
+  };
+}
+
+function clJaccard(setA: Set<string>, setB: Set<string>): number {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  for (const v of small) if (big.has(v)) inter++;
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function clIntersectionCount(setA: Set<string>, setB: Set<string>): number {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  for (const v of small) if (big.has(v)) inter++;
+  return inter;
+}
+
+function clHasNumberConflict(a: ClFeatures, b: ClFeatures): boolean {
+  if (a.scaledNumbers.size > 0 && b.scaledNumbers.size > 0) {
+    if (clIntersectionCount(a.scaledNumbers, b.scaledNumbers) === 0) return true;
+  }
+  for (const [unit, valA] of a.unitNumbers.entries()) {
+    const valB = b.unitNumbers.get(unit);
+    if (valB !== undefined && valB !== valA) return true;
+  }
+  if (a.numbers.size > 0 && b.numbers.size > 0) {
+    const overlap = clIntersectionCount(a.numbers, b.numbers);
+    if (overlap === 0) {
+      const eventNumContext = a.tokenSet.has('death') || b.tokenSet.has('death') ||
+        a.tokenSet.has('fire') || b.tokenSet.has('fire') ||
+        a.tokenSet.has('crash') || b.tokenSet.has('crash') ||
+        a.tokenSet.has('blast') || b.tokenSet.has('blast') ||
+        a.tokenSet.has('wicket') || b.tokenSet.has('wicket') ||
+        a.tokenSet.has('run') || b.tokenSet.has('run') ||
+        a.tokenSet.has('score') || b.tokenSet.has('score') ||
+        a.tokenSet.has('crore') || b.tokenSet.has('crore') ||
+        a.tokenSet.has('lakh') || b.tokenSet.has('lakh');
+      if (eventNumContext) return true;
+    }
+  }
+  return false;
+}
+
+function clMatchScore(a: ClFeatures, b: ClFeatures): number | null {
+  if (a.pubDate <= 0 || b.pubDate <= 0) return null;
+  const timeDiffMs = Math.abs(a.pubDate - b.pubDate);
+  const isLongWindow = a.category === 'Sports' || a.category === 'Cricket' || b.category === 'Sports' || b.category === 'Cricket' || a.category === 'Politics' || b.category === 'Politics';
+  const maxWindowMs = (isLongWindow ? 24 : 12) * 3600000;
+  if (timeDiffMs > maxWindowMs) return null;
+  if (!clCompatibleCategory(a.category, b.category)) return null;
+
+  if (a.subtype !== 'general' && b.subtype !== 'general' && a.subtype !== b.subtype) return null;
+  if (clHasNumberConflict(a, b)) return null;
+  if (a.places.size > 0 && b.places.size > 0 && clIntersectionCount(a.places, b.places) === 0) return null;
+  if (a.teams.size >= 2 && b.teams.size >= 2 && clIntersectionCount(a.teams, b.teams) < 2) return null;
+
+  const sharedTokens = clIntersectionCount(a.tokenSet, b.tokenSet);
+  if (sharedTokens < 2) return null;
+
+  const jac = clJaccard(a.tokenSet, b.tokenSet);
+  const cos = (a.tokenSet.size > 0 && b.tokenSet.size > 0)
+    ? sharedTokens / Math.sqrt(a.tokenSet.size * b.tokenSet.size)
+    : 0;
+  const entInter = clIntersectionCount(a.entities, b.entities);
+  const entMin = Math.min(a.entities.size, b.entities.size);
+  const entScore = entMin > 0 ? entInter / entMin : 0;
+
+  const bothHaveSummary = a.rawSummary.length >= 25 && b.rawSummary.length >= 25;
+  const sumJac = bothHaveSummary ? clJaccard(a.sumTokenSet, b.sumTokenSet) : 0;
+
+  let score = bothHaveSummary
+    ? jac * 0.38 + cos * 0.22 + entScore * 0.20 + sumJac * 0.12
+    : jac * 0.42 + cos * 0.26 + entScore * 0.22;
+
+  const numOverlap = clIntersectionCount(a.numbers, b.numbers);
+  if (numOverlap > 0) score += 0.10;
+  if (timeDiffMs <= 3 * 3600000) score += 0.05;
+  else if (timeDiffMs <= 6 * 3600000) score += 0.02;
+  if (a.category === b.category) score += 0.03;
+
+  const hasUnitMatch = (() => {
+    for (const [u, v] of a.unitNumbers.entries()) {
+      if (b.unitNumbers.get(u) === v) return true;
+    }
+    return false;
+  })();
+
+  const minThreshold = (sharedTokens >= 3 && hasUnitMatch) ? 0.40 : 0.46;
+  if (score < minThreshold) return null;
+  return Math.min(0.99, Math.round(score * 100) / 100);
+}
+
+function clIsSyndicatedDuplicate(member: ClFeatures, groupMembers: ClFeatures[]): boolean {
+  for (const existing of groupMembers) {
+    if (member.normSource === existing.normSource) return true;
+    if (member.wireTag && existing.wireTag && member.wireTag === existing.wireTag) return true;
+    const headJac = clJaccard(member.tokenSet, existing.tokenSet);
+    const exactTitle = member.titleNormStr && member.titleNormStr === existing.titleNormStr;
+    const sumJac = (member.rawSummary.length >= 30 && existing.rawSummary.length >= 30)
+      ? clJaccard(member.sumTokenSet, existing.sumTokenSet)
+      : 0;
+    const nearCopy = exactTitle || (headJac >= 0.90 && (sumJac >= 0.85 || member.rawSummary.length < 30 || existing.rawSummary.length < 30));
+    if (nearCopy && (member.wireTag || existing.wireTag || CL_WIRE_RX.test(member.rawTitle) || CL_WIRE_RX.test(existing.rawTitle))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function applyCrossSourceClustering(items: any[]): any[] {
+  if (!Array.isArray(items) || items.length === 0) return items;
+
+  const features = items.map((it, idx) => clExtractFeatures(it, idx));
+  const docFreq = new Map<string, number>();
+  for (const f of features) {
+    for (const tok of f.tokenSet) {
+      docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+    }
+  }
+  const maxCommonDf = Math.max(40, Math.floor(features.length * 0.12));
+
+  const order = [...features].sort((a, b) => {
+    const aHas = a.pubDate > 0 ? 1 : 0;
+    const bHas = b.pubDate > 0 ? 1 : 0;
+    if (bHas !== aHas) return bHas - aHas;
+    if (b.pubDate !== a.pubDate) return b.pubDate - a.pubDate;
+    if (b.hasRealImg !== a.hasRealImg) return (b.hasRealImg ? 1 : 0) - (a.hasRealImg ? 1 : 0);
+    if (b.summaryQuality !== a.summaryQuality) return b.summaryQuality - a.summaryQuality;
+    if (b.pubPriority !== a.pubPriority) return b.pubPriority - a.pubPriority;
+    return a.idx - b.idx;
+  });
+
+  const clusters: Array<{ primary: ClFeatures; members: ClFeatures[]; matchScores: Map<number, number> }> = [];
+  const invertedIndex = new Map<string, number[]>();
+
+  for (const f of order) {
+    if (f.pubDate <= 0) {
+      clusters.push({ primary: f, members: [f], matchScores: new Map([[f.idx, 1]]) });
+      continue;
+    }
+
+    const candidates = new Set<number>();
+    const rareTokens: Array<{ tok: string; df: number }> = [];
+    for (const tok of f.tokenSet) {
+      const df = docFreq.get(tok) || 0;
+      if (df <= maxCommonDf) rareTokens.push({ tok, df });
+    }
+    rareTokens.sort((a, b) => a.df - b.df || (a.tok < b.tok ? -1 : 1));
+    const blockTokens = rareTokens.slice(0, 12).map((x) => x.tok);
+
+    for (const tok of blockTokens) {
+      const hits = invertedIndex.get(tok);
+      if (!hits) continue;
+      for (const cIdx of hits) {
+        candidates.add(cIdx);
+        if (candidates.size >= 60) break;
+      }
+      if (candidates.size >= 60) break;
+    }
+
+    let bestIdx = -1;
+    let bestScore = -1;
+    const sortedCandidates = Array.from(candidates).sort((a, b) => a - b);
+    for (const cIdx of sortedCandidates) {
+      const sc = clMatchScore(clusters[cIdx].primary, f);
+      if (sc !== null && sc > bestScore) {
+        bestScore = sc;
+        bestIdx = cIdx;
+      }
+    }
+
+    if (bestIdx >= 0) {
+      clusters[bestIdx].members.push(f);
+      clusters[bestIdx].matchScores.set(f.idx, bestScore);
+    } else {
+      const newIdx = clusters.length;
+      clusters.push({ primary: f, members: [f], matchScores: new Map([[f.idx, 1]]) });
+      for (const tok of blockTokens) {
+        let arr = invertedIndex.get(tok);
+        if (!arr) { arr = []; invertedIndex.set(tok, arr); }
+        if (arr.length < 40) arr.push(newIdx);
+      }
+    }
+  }
+
+  for (const cl of clusters) {
+    const members = cl.members;
+    const independentAccepted: ClFeatures[] = [];
+    const independentDisplay: string[] = [];
+    const seenIndependentKeys = new Set<string>();
+
+    for (const m of members) {
+      if (!clIsSyndicatedDuplicate(m, independentAccepted)) {
+        independentAccepted.push(m);
+        if (!seenIndependentKeys.has(m.normSource)) {
+          seenIndependentKeys.add(m.normSource);
+          independentDisplay.push(m.displaySource);
+        }
+      }
+    }
+
+    for (const rs of cl.primary.rawSources) {
+      const nk = clNormPublisher(rs);
+      if (nk && nk !== 'unknown' && !seenIndependentKeys.has(nk)) {
+        seenIndependentKeys.add(nk);
+        independentDisplay.push(rs);
+      }
+    }
+
+    const independentCount = independentDisplay.length;
+    const isConfirmedMulti = independentCount >= 2;
+
+    if (!isConfirmedMulti) {
+      for (const m of members) {
+        const ts = m.pubDate > 0 ? m.pubDate : null;
+        m.item.clusterId = null;
+        m.item.clusterSize = 1;
+        m.item.sourceCount = 1;
+        m.item.confirmedSources = [m.displaySource];
+        m.item.isClusterPrimary = true;
+        m.item.clusterFirstReportedAt = ts;
+        m.item.clusterLatestUpdateAt = ts;
+        m.item.clusterSources = [{
+          source: m.displaySource,
+          title: m.rawTitle,
+          url: m.url,
+          publishedAt: ts,
+          category: m.category
+        }];
+        m.item.clusterMatchConfidence = null;
+      }
+      continue;
+    }
+
+    const primary = cl.primary;
+    const validDates = members.map((m) => m.pubDate).filter((d) => d > 0);
+    const firstReportedAt = validDates.length > 0 ? Math.min(...validDates) : null;
+    const latestUpdateAt = validDates.length > 0 ? Math.max(...validDates) : null;
+    const dateKey = firstReportedAt ? new Date(firstReportedAt).toISOString().slice(0, 10) : 'undated';
+    const topToks = Array.from(primary.tokenSet).sort().slice(0, 6).join('-');
+    const clusterId = `cl-${clHashFnv1a(`${dateKey}|${primary.category}|${topToks}|${primary.titleNormStr.slice(0, 40)}`)}`;
+
+    const clusterSources = [...members]
+      .sort((a, b) => (b.pubDate - a.pubDate) || (a.displaySource < b.displaySource ? -1 : 1))
+      .slice(0, 8)
+      .map((m) => ({
+        source: m.displaySource,
+        title: m.rawTitle,
+        url: m.url,
+        publishedAt: m.pubDate > 0 ? m.pubDate : null,
+        category: m.category
+      }));
+
+    const peerScores = members.filter((m) => m.idx !== primary.idx).map((m) => cl.matchScores.get(m.idx) || 0.5);
+    const avgConfidence = peerScores.length > 0
+      ? Math.round((peerScores.reduce((s, v) => s + v, 0) / peerScores.length) * 100) / 100
+      : null;
+
+    for (const m of members) {
+      const isPrim = m.idx === primary.idx;
+      m.item.clusterId = clusterId;
+      m.item.clusterSize = members.length;
+      m.item.sourceCount = independentCount;
+      m.item.confirmedSources = independentDisplay;
+      m.item.isClusterPrimary = isPrim;
+      m.item.clusterFirstReportedAt = firstReportedAt;
+      m.item.clusterLatestUpdateAt = latestUpdateAt;
+      m.item.clusterSources = clusterSources;
+      m.item.clusterMatchConfidence = isPrim ? avgConfidence : (cl.matchScores.get(m.idx) ?? avgConfidence);
+    }
+  }
+
+  return items;
+}
+
+function parseXmlFeed(xmlText: string, feedUrl: string, healthStats?: { freshCount: number; staleCount: number; missingImageCount: number }) {
   const items: any[] = [];
   const fLower = feedUrl.toLowerCase();
 
@@ -986,7 +1549,10 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
     const parseNow = Date.now();
     const pubDate = normalizeLivePubDate(rawPubDate, parseNow);
     const updatedDate = normalizeLivePubDate(rawUpdated, parseNow) || pubDate;
-    if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) continue;
+    if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) {
+      if (healthStats) healthStats.staleCount += 1;
+      continue;
+    }
     const author = extractAuthor(itemXml);
     const videoUrl = extractVideo(itemXml);
     const imgInfo = extractImage(itemXml);
@@ -1024,6 +1590,10 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
         image: imgInfo.url,
         isRealImage: imgInfo.isReal
       });
+      if (healthStats) {
+        healthStats.freshCount += 1;
+        if (!imgInfo.isReal) healthStats.missingImageCount += 1;
+      }
     }
   }
 
@@ -1049,7 +1619,10 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
       const parseNow = Date.now();
       const pubDate = normalizeLivePubDate(rawDate, parseNow);
       const updatedDate = normalizeLivePubDate(rawUpdated, parseNow) || pubDate;
-      if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) continue;
+      if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) {
+        if (healthStats) healthStats.staleCount += 1;
+        continue;
+      }
       const author = extractAuthor(entryXml);
       const videoUrl = extractVideo(entryXml);
       const imgInfo = extractImage(entryXml);
@@ -1087,6 +1660,10 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
           image: imgInfo.url,
           isRealImage: imgInfo.isReal
         });
+        if (healthStats) {
+          healthStats.freshCount += 1;
+          if (!imgInfo.isReal) healthStats.missingImageCount += 1;
+        }
       }
     }
   }
@@ -2975,10 +3552,237 @@ async function fetchRssWithSafeRedirects(startUrl: string, headers: Record<strin
   return null;
 }
 
-async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
+const SH_SLOW_MS = 8000;
+const SH_COOLDOWN_2_MS = 5 * 60 * 1000;
+const SH_COOLDOWN_3_MS = 15 * 60 * 1000;
+const SH_COOLDOWN_4_MS = 60 * 60 * 1000;
+
+interface SourceHealthEntry {
+  feedId: string;
+  source: string;
+  hostname: string;
+  category: string;
+  lastAttemptAt: number | null;
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  consecutiveFailures: number;
+  lastHttpStatus: number | null;
+  lastLatencyMs: number | null;
+  lastItemCount: number;
+  freshItemCount: number;
+  staleItemCount: number;
+  duplicateItemCount: number;
+  missingImageCount: number;
+  missingImagePct: number;
+  healthStatus: 'healthy' | 'slow' | 'stale' | 'duplicate-heavy' | 'down' | 'cooldown';
+  cooldownUntil: number | null;
+}
+
+const sourceHealthMap = new Map<string, SourceHealthEntry>();
+const shItemFeedUrl = new WeakMap<object, string>();
+let shLastCheckedAt: number | null = null;
+
+function shHashId(str: string): string {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fh-${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function shDetectCategoryAndSource(url: string): { category: string; source: string; hostname: string } {
+  const hostname = getRssHostKey(url) || 'unknown';
+  const low = String(url || '').toLowerCase();
+  let category = 'World';
+  if (low.includes('tech') || low.includes('artificial') || low.includes('wired') || low.includes('verge') || low.includes('arstechnica')) category = 'Tech';
+  else if (low.includes('sport') || low.includes('cricket') || low.includes('football') || low.includes('espn') || low.includes('olympic')) category = 'Sports';
+  else if (low.includes('science') || low.includes('space') || low.includes('nasa') || low.includes('sciencedaily')) category = 'Science';
+  else if (low.includes('econom') || low.includes('moneycontrol') || low.includes('business') || low.includes('livemint') || low.includes('cnbc') || low.includes('stock')) category = 'Economy';
+  else if (low.includes('politic') || low.includes('election')) category = 'Politics';
+  else if (low.includes('entertainment') || low.includes('bollywood') || low.includes('hollywood') || low.includes('variety') || low.includes('deadline')) category = 'Entertainment';
+  else if (low.includes('maharashtra') || low.includes('lokmat') || low.includes('loksatta') || low.includes('esakal') || low.includes('pudhari') || low.includes('tv9marathi')) category = 'Maharashtra';
+  else if (low.includes('india') || low.includes('ndtv') || low.includes('timesofindia') || low.includes('indianexpress') || low.includes('thehindu') || low.includes('hindustantimes')) category = 'India';
+  const source = hostname.replace(/\.[^.]+$/, '') || hostname;
+  return { category, source: hostname, hostname };
+}
+
+function shGetEntry(url: string): SourceHealthEntry {
+  let entry = sourceHealthMap.get(url);
+  if (!entry) {
+    const info = shDetectCategoryAndSource(url);
+    entry = {
+      feedId: shHashId(url),
+      source: info.source,
+      hostname: info.hostname,
+      category: info.category,
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      consecutiveFailures: 0,
+      lastHttpStatus: null,
+      lastLatencyMs: null,
+      lastItemCount: 0,
+      freshItemCount: 0,
+      staleItemCount: 0,
+      duplicateItemCount: 0,
+      missingImageCount: 0,
+      missingImagePct: 0,
+      healthStatus: 'healthy',
+      cooldownUntil: null,
+    };
+    sourceHealthMap.set(url, entry);
+  }
+  return entry;
+}
+
+function shGetCooldownDurationMs(failures: number): number {
+  if (failures <= 1) return 0;
+  if (failures === 2) return SH_COOLDOWN_2_MS;
+  if (failures === 3) return SH_COOLDOWN_3_MS;
+  return SH_COOLDOWN_4_MS;
+}
+
+function shRecordFailure(url: string, status: number | null, latencyMs: number, explicitCooldownMs = 0, now = Date.now()): SourceHealthEntry {
+  const entry = shGetEntry(url);
+  entry.lastAttemptAt = now;
+  entry.lastFailureAt = now;
+  entry.consecutiveFailures += 1;
+  entry.lastHttpStatus = status;
+  entry.lastLatencyMs = latencyMs;
+  const cdMs = Math.min(SH_COOLDOWN_4_MS, Math.max(explicitCooldownMs || 0, shGetCooldownDurationMs(entry.consecutiveFailures)));
+  if (cdMs > 0) {
+    entry.cooldownUntil = now + cdMs;
+    entry.healthStatus = 'cooldown';
+    rssFeedCooldownUntil.set(url, entry.cooldownUntil);
+  } else {
+    entry.cooldownUntil = null;
+    entry.healthStatus = 'down';
+  }
+  shLastCheckedAt = now;
+  return entry;
+}
+
+function shRecordSuccess(url: string, status: number, latencyMs: number, freshCount: number, staleCount: number, missingImageCount: number, now = Date.now()): SourceHealthEntry {
+  const entry = shGetEntry(url);
+  entry.lastAttemptAt = now;
+  entry.lastSuccessAt = now;
+  entry.consecutiveFailures = 0;
+  entry.cooldownUntil = null;
+  rssFeedCooldownUntil.delete(url);
+  entry.lastHttpStatus = status;
+  entry.lastLatencyMs = latencyMs;
+  entry.freshItemCount = freshCount;
+  entry.staleItemCount = staleCount;
+  entry.lastItemCount = freshCount + staleCount;
+  entry.duplicateItemCount = 0;
+  entry.missingImageCount = missingImageCount;
+  entry.missingImagePct = freshCount > 0 ? Math.round((missingImageCount / freshCount) * 100) : 0;
+
+  if ((staleCount > 0 && freshCount === 0) || (staleCount > freshCount && entry.lastItemCount > 0)) {
+    entry.healthStatus = 'stale';
+  } else if (freshCount === 0) {
+    entry.healthStatus = 'down';
+  } else if (latencyMs > SH_SLOW_MS) {
+    entry.healthStatus = 'slow';
+  } else {
+    entry.healthStatus = 'healthy';
+  }
+  shLastCheckedAt = now;
+  return entry;
+}
+
+function shApplyDuplicateStats(dupByUrl: Map<string, number>, totalByUrl: Map<string, number>) {
+  for (const [url, total] of totalByUrl.entries()) {
+    const entry = sourceHealthMap.get(url);
+    if (!entry) continue;
+    const dupCount = dupByUrl.get(url) || 0;
+    entry.duplicateItemCount = dupCount;
+    if (total >= 2 && dupCount > total / 2 && (entry.healthStatus === 'healthy' || entry.healthStatus === 'slow')) {
+      entry.healthStatus = 'duplicate-heavy';
+    }
+  }
+}
+
+function shBuildCategoryProbeSet(urls: string[], now = Date.now()): Set<string> {
+  const byCategory = new Map<string, Array<{ url: string; entry: SourceHealthEntry }>>();
+  for (const url of urls) {
+    const entry = shGetEntry(url);
+    const cat = entry.category || 'World';
+    if (!byCategory.has(cat)) byCategory.set(cat, []);
+    byCategory.get(cat)!.push({ url, entry });
+  }
+  const probeSet = new Set<string>();
+  for (const list of byCategory.values()) {
+    if (list.length === 0) continue;
+    const hasEligible = list.some(({ url, entry }) => {
+      const cd = Math.max(entry.cooldownUntil || 0, rssFeedCooldownUntil.get(url) || 0);
+      return cd <= now;
+    });
+    if (!hasEligible) {
+      let oldest = list[0];
+      let minCd = Math.max(oldest.entry.cooldownUntil || 0, rssFeedCooldownUntil.get(oldest.url) || 0);
+      for (let i = 1; i < list.length; i++) {
+        const cd = Math.max(list[i].entry.cooldownUntil || 0, rssFeedCooldownUntil.get(list[i].url) || 0);
+        if (cd < minCd) {
+          minCd = cd;
+          oldest = list[i];
+        }
+      }
+      probeSet.add(oldest.url);
+    }
+  }
+  return probeSet;
+}
+
+function shShouldSkipFeed(url: string, now = Date.now(), probeSet?: Set<string>): boolean {
+  if (probeSet && probeSet.has(url)) return false;
+  const entry = sourceHealthMap.get(url);
+  const cd = Math.max(entry?.cooldownUntil || 0, rssFeedCooldownUntil.get(url) || 0);
+  return cd > now;
+}
+
+export function getSourceHealthSummary(urls: string[] = [], includeSources = false, now = Date.now()) {
+  let healthyFeeds = 0;
+  let slowFeeds = 0;
+  let staleFeeds = 0;
+  let duplicateHeavyFeeds = 0;
+  let downFeeds = 0;
+  let cooldownFeeds = 0;
+  const targetUrls = urls.length > 0 ? urls : Array.from(sourceHealthMap.keys());
+  const sources: SourceHealthEntry[] = [];
+  for (const url of targetUrls) {
+    const entry = shGetEntry(url);
+    const activeCd = Math.max(entry.cooldownUntil || 0, rssFeedCooldownUntil.get(url) || 0);
+    const status = activeCd > now ? 'cooldown' : entry.healthStatus;
+    if (status === 'cooldown') cooldownFeeds += 1;
+    else if (status === 'down') downFeeds += 1;
+    else if (status === 'stale') staleFeeds += 1;
+    else if (status === 'duplicate-heavy') duplicateHeavyFeeds += 1;
+    else if (status === 'slow') slowFeeds += 1;
+    else healthyFeeds += 1;
+    if (includeSources) {
+      sources.push({ ...entry, healthStatus: status, cooldownUntil: activeCd > now ? activeCd : null });
+    }
+  }
+  return {
+    storageMode: 'in-memory',
+    totalFeeds: targetUrls.length,
+    healthyFeeds,
+    slowFeeds,
+    staleFeeds,
+    duplicateHeavyFeeds,
+    downFeeds,
+    cooldownFeeds,
+    lastCheckedAt: shLastCheckedAt,
+    ...(includeSources ? { sources } : {}),
+  };
+}
+
+async function fetchSingleRssFeed(rssUrl: string, probeSet?: Set<string>): Promise<any[]> {
   const now = Date.now();
-  const cooldownAt = rssFeedCooldownUntil.get(rssUrl) || 0;
-  if (cooldownAt > now) {
+  if (shShouldSkipFeed(rssUrl, now, probeSet)) {
     return getRssLastGood(rssUrl, now);
   }
 
@@ -2991,18 +3795,21 @@ async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
 
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
+      const reqStart = Date.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
       try {
         const resp = await fetchRssWithSafeRedirects(rssUrl, headers, controller.signal, 3);
         if (!resp) {
           clearTimeout(timer);
+          shRecordFailure(rssUrl, null, Date.now() - reqStart, 0, Date.now());
           return getRssLastGood(rssUrl);
         }
+        const latencyMs = Date.now() - reqStart;
         if (resp.status === 429) {
           clearTimeout(timer);
           const cooldownMs = parseRssRetryAfterMs(resp.headers?.get?.('retry-after'));
-          rssFeedCooldownUntil.set(rssUrl, Date.now() + cooldownMs);
+          shRecordFailure(rssUrl, 429, latencyMs, cooldownMs, Date.now());
           console.warn(`[DWU24 RSS] Publisher rate-limited (${host}); cooling down.`);
           return getRssLastGood(rssUrl);
         }
@@ -3012,12 +3819,22 @@ async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
             await new Promise(r => setTimeout(r, 300));
             continue;
           }
+          shRecordFailure(rssUrl, resp.status, latencyMs, 0, Date.now());
           return getRssLastGood(rssUrl);
         }
         const text = await resp.text();
         clearTimeout(timer);
-        const parsed = parseXmlFeed(text, rssUrl);
+        const healthStats = { freshCount: 0, staleCount: 0, missingImageCount: 0 };
+        const parsed = parseXmlFeed(text, rssUrl, healthStats);
+        if (parsed.length > 0 || healthStats.staleCount > 0) {
+          shRecordSuccess(rssUrl, resp.status, Date.now() - reqStart, healthStats.freshCount, healthStats.staleCount, healthStats.missingImageCount, Date.now());
+        } else {
+          shRecordFailure(rssUrl, resp.status, Date.now() - reqStart, 0, Date.now());
+        }
         if (parsed.length > 0) {
+          for (const it of parsed) {
+            if (it && typeof it === 'object') shItemFeedUrl.set(it, rssUrl);
+          }
           setRssLastGood(rssUrl, parsed);
           return parsed;
         }
@@ -3028,6 +3845,7 @@ async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
           await new Promise(r => setTimeout(r, 300));
           continue;
         }
+        shRecordFailure(rssUrl, null, Date.now() - reqStart, 0, Date.now());
         return getRssLastGood(rssUrl);
       }
     }
@@ -3065,11 +3883,12 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
     let businessCount = 0;
     let entertainmentCount = 0;
 
+    const probeSet = shBuildCategoryProbeSet(feeds, now);
     // Process in parallel batches of 20 feeds (if one fails, others continue smoothly)
     const BATCH_SIZE = 20;
     for (let i = 0; i < feeds.length; i += BATCH_SIZE) {
       const batch = feeds.slice(i, i + BATCH_SIZE);
-      const batchResults = await Promise.allSettled(batch.map(url => fetchSingleRssFeed(url)));
+      const batchResults = await Promise.allSettled(batch.map(url => fetchSingleRssFeed(url, probeSet)));
 
       for (let j = 0; j < batchResults.length; j++) {
         const itemRes = batchResults[j];
@@ -3132,8 +3951,12 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
     const uniqueMap = new Map<string, any>();
     const tokenBuckets: Array<{ normKey: string; tokens: Set<string> }> = [];
     const seenIds = new Set<string>();
+    const shDupByUrl = new Map<string, number>();
+    const shTotalByUrl = new Map<string, number>();
 
     for (const item of allNews) {
+      const srcFeedUrl = item && typeof item === 'object' ? shItemFeedUrl.get(item) : undefined;
+      if (srcFeedUrl) shTotalByUrl.set(srcFeedUrl, (shTotalByUrl.get(srcFeedUrl) || 0) + 1);
       const rawTitle = item.title?.en || item.id || '';
       let normKey = normalizeHeadlineKey(rawTitle) || String(item.id || '');
       const itemId = String(item.id || '');
@@ -3150,6 +3973,9 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
             break;
           }
         }
+      }
+      if (existing && srcFeedUrl) {
+        shDupByUrl.set(srcFeedUrl, (shDupByUrl.get(srcFeedUrl) || 0) + 1);
       }
 
       if (!firstSeenMap.has(normKey)) {
@@ -3195,6 +4021,7 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
         });
       }
     }
+    shApplyDuplicateStats(shDupByUrl, shTotalByUrl);
 
     // Keep firstSeenMap bounded
     if (firstSeenMap.size > 3000) {
@@ -3225,6 +4052,9 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
       const bHasDate = Number(b.pubDate || 0) > 0 ? 1 : 0;
       return (bHasDate - aHasDate) || (b.rankScore - a.rankScore) || ((b.pubDate || 0) - (a.pubDate || 0));
     });
+
+    // Cross-source event clustering (deterministic, zero AI, honest "Reported by N Sources" metadata)
+    applyCrossSourceClustering(deduplicatedNews);
 
     // Enrich top items missing RSS thumbnails via 1-hour cached og:image lookup
     await enrichMissingOgImages(deduplicatedNews, 18).catch(() => {});
@@ -3622,6 +4452,7 @@ function loadDiskRssCacheSync() {
         const nowLoad = Date.now();
         const freshNews = parsed.news.filter((it: any) => isWithinLiveFreshnessWindow(Number(it?.pubDate || 0), nowLoad));
         if (freshNews.length > 0) {
+          applyCrossSourceClustering(freshNews);
           rssCache = {
             news: freshNews,
             fetchedAt: Number(parsed.fetchedAt || nowLoad),
@@ -4405,6 +5236,7 @@ export function handleHealth(req: any, res: any) {
     feedsProcessed: engineStatus.feedsProcessed,
     consecutiveFailures: consecutiveRssFailures,
     usingBackupRss,
+    sourceHealth: getSourceHealthSummary(ALL_67_RSS_FEEDS, false, now),
     uptimeSec: Math.round((now - workerStartedAt) / 1000)
   });
 }
@@ -4425,6 +5257,7 @@ export function handleEngineStatus(req: any, res: any) {
     fetchedAt: poolFetchedAt,
     checkedAt: poolFetchedAt,
     cached: Boolean(rssCache && rssCache.news.length > 0),
+    sourceHealth: getSourceHealthSummary(ALL_67_RSS_FEEDS, false, now),
     summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((now - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - now)/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, Live pool: ${poolStats.livePoolCount}, Processed: ${engineStatus.itemsProcessed}, DWU24 AI Engine)`
   });
 }
@@ -4949,6 +5782,16 @@ export async function handleAdminMetrics(req: any, res: any) {
     rssFetchAudit: rssFetchAudit.slice(0, 25),
     activeRssCount: ALL_67_RSS_FEEDS.length + customRssFeeds.length,
     customRssFeeds,
+    sourceHealth: getSourceHealthSummary(
+      [
+        ...ALL_67_RSS_FEEDS,
+        ...customRssFeeds
+          .filter((f: any) => f && f.enabled !== false && typeof f.url === 'string' && f.url.trim())
+          .map((f: any) => String(f.url).trim())
+      ],
+      true,
+      Date.now()
+    ),
     engine: engineStatus,
     providerStatus: [
       ...SERVER_AI_PROVIDERS.map(name => ({
@@ -7340,6 +8183,746 @@ export function handleGetLocations(req: any, res: any) {
 }
 
 // -------------------------------------------------------------
+// WEB PUSH BACKEND (Upstash Redis REST + web-push + Admin HMAC)
+// -------------------------------------------------------------
+const PUSH_SUB_KEY_PREFIX = 'dwu24:push:sub:';
+const PUSH_SUBS_SET_KEY = 'dwu24:push:subs';
+const PUSH_SENT_KEY_PREFIX = 'dwu24:push:sent:';
+const PUSH_DEDUPE_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
+const PUSH_MAX_BODY_BYTES = 16 * 1024; // 16 KB
+const PUSH_MAX_BATCH = 200;
+const PUSH_CONCURRENCY = 10;
+const PUSH_PREF_MAX_ITEMS = 20;
+const PUSH_PREF_MAX_LEN = 60;
+const PUSH_REDIS_TIMEOUT_MS = 6000;
+const PUSH_ALLOWED_ORIGIN_HOST = 'dwu24.vercel.app';
+const PUSH_RATE_MAX_ENTRIES = 2000;
+const PUSH_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
+  'push-public-key': { limit: 60, windowMs: 60 * 1000 },
+  'push-subscribe': { limit: 20, windowMs: 10 * 60 * 1000 },
+  'push-unsubscribe': { limit: 20, windowMs: 10 * 60 * 1000 },
+  'push-preferences': { limit: 30, windowMs: 10 * 60 * 1000 },
+  'push-test': { limit: 10, windowMs: 10 * 60 * 1000 },
+  'push-send-breaking': { limit: 20, windowMs: 10 * 60 * 1000 },
+};
+
+const pushRateMap = new Map<string, { windowStart: number; count: number }>();
+const pushRateSalt = crypto.randomBytes(16).toString('hex');
+let cachedPushLib: any = null;
+
+async function getPushLib(): Promise<any> {
+  if (cachedPushLib) return cachedPushLib;
+  const pkgName = 'web-push';
+  const mod = await import(pkgName);
+  cachedPushLib = mod?.default || mod;
+  return cachedPushLib;
+}
+
+function setPushNoStoreHeaders(res: any) {
+  if (res && typeof res.setHeader === 'function') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
+}
+
+function getPushClientIp(req: any): string {
+  const xff = req?.headers?.['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim().slice(0, 64);
+  const realIp = req?.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim().slice(0, 64);
+  return String(req?.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function checkPushRateLimit(route: string, req: any, res: any): boolean {
+  const cfg = PUSH_RATE_LIMITS[route] || { limit: 20, windowMs: 60 * 1000 };
+  const ipHash = crypto.createHash('sha256').update(`${pushRateSalt}|${getPushClientIp(req)}`, 'utf8').digest('hex').slice(0, 24);
+  const key = `${route}:${ipHash}`;
+  const now = Date.now();
+  const entry = pushRateMap.get(key);
+  if (!entry || now - entry.windowStart >= cfg.windowMs) {
+    if (pushRateMap.has(key)) pushRateMap.delete(key);
+    pushRateMap.set(key, { windowStart: now, count: 1 });
+    while (pushRateMap.size > PUSH_RATE_MAX_ENTRIES) {
+      const oldest = pushRateMap.keys().next().value;
+      if (oldest === undefined) break;
+      pushRateMap.delete(oldest);
+    }
+    return true;
+  }
+  if (entry.count >= cfg.limit) {
+    const retryAfter = Math.max(1, Math.ceil((cfg.windowMs - (now - entry.windowStart)) / 1000));
+    if (typeof res?.setHeader === 'function') res.setHeader('Retry-After', String(retryAfter));
+    sendJson(res, 429, { success: false, error: 'Too many requests' });
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function readPushJsonBody(req: any): Promise<any> {
+  return new Promise((resolve, reject) => {
+    if (req?.body !== undefined && req?.body !== null) {
+      if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+        try {
+          if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > PUSH_MAX_BODY_BYTES) {
+            return reject(Object.assign(new Error('PAYLOAD_TOO_LARGE'), { code: 'PAYLOAD_TOO_LARGE' }));
+          }
+          return resolve(req.body);
+        } catch {
+          return reject(Object.assign(new Error('INVALID_JSON'), { code: 'INVALID_JSON' }));
+        }
+      }
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
+      if (Buffer.byteLength(raw, 'utf8') > PUSH_MAX_BODY_BYTES) {
+        return reject(Object.assign(new Error('PAYLOAD_TOO_LARGE'), { code: 'PAYLOAD_TOO_LARGE' }));
+      }
+      if (!raw.trim()) return resolve({});
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return reject(Object.assign(new Error('INVALID_JSON'), { code: 'INVALID_JSON' }));
+        }
+        return resolve(parsed);
+      } catch {
+        return reject(Object.assign(new Error('INVALID_JSON'), { code: 'INVALID_JSON' }));
+      }
+    }
+
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    req.on('data', (chunk: any) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > PUSH_MAX_BODY_BYTES) {
+        settled = true;
+        reject(Object.assign(new Error('PAYLOAD_TOO_LARGE'), { code: 'PAYLOAD_TOO_LARGE' }));
+        if (typeof req.resume === 'function') req.resume();
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) return resolve({});
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return reject(Object.assign(new Error('INVALID_JSON'), { code: 'INVALID_JSON' }));
+        }
+        resolve(parsed);
+      } catch {
+        reject(Object.assign(new Error('INVALID_JSON'), { code: 'INVALID_JSON' }));
+      }
+    });
+    req.on('error', () => {
+      if (settled) return;
+      settled = true;
+      reject(Object.assign(new Error('BODY_READ_ERROR'), { code: 'BODY_READ_ERROR' }));
+    });
+  });
+}
+
+function getPushUpstashConfig(): { url: string; token: string } | null {
+  const rawUrl = typeof process.env.KV_REST_API_URL === 'string' ? process.env.KV_REST_API_URL.trim() : '';
+  const token = typeof process.env.KV_REST_API_TOKEN === 'string' ? process.env.KV_REST_API_TOKEN.trim() : '';
+  if (!rawUrl || !token) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return { url: rawUrl.replace(/\/+$/, ''), token };
+  } catch {
+    return null;
+  }
+}
+
+async function pushUpstashCommand(cfg: { url: string; token: string }, args: string[]): Promise<any> {
+  const res = await fetchWithTimeout(
+    cfg.url,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(args),
+    },
+    PUSH_REDIS_TIMEOUT_MS
+  );
+  if (!res.ok) throw new Error(`REDIS_HTTP_${res.status}`);
+  const data: any = await res.json();
+  if (data && typeof data === 'object' && data.error) throw new Error('REDIS_COMMAND_ERROR');
+  return data?.result;
+}
+
+async function pushUpstashPipeline(cfg: { url: string; token: string }, commands: string[][]): Promise<any[]> {
+  if (commands.length === 0) return [];
+  const res = await fetchWithTimeout(
+    `${cfg.url}/pipeline`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+    },
+    PUSH_REDIS_TIMEOUT_MS
+  );
+  if (!res.ok) throw new Error(`REDIS_PIPELINE_HTTP_${res.status}`);
+  const data: any = await res.json();
+  if (!Array.isArray(data)) throw new Error('REDIS_PIPELINE_BAD_RESPONSE');
+  return data;
+}
+
+function getPushVapidConfig(): { publicKey: string; privateKey: string; subject: string } | null {
+  const publicKey = typeof process.env.VAPID_PUBLIC_KEY === 'string' ? process.env.VAPID_PUBLIC_KEY.trim() : '';
+  const privateKey = typeof process.env.VAPID_PRIVATE_KEY === 'string' ? process.env.VAPID_PRIVATE_KEY.trim() : '';
+  const subject = typeof process.env.VAPID_SUBJECT === 'string' ? process.env.VAPID_SUBJECT.trim() : '';
+  if (!publicKey || !privateKey || !subject) return null;
+  return { publicKey, privateKey, subject };
+}
+
+function isDisallowedPushHostPreview(hostname: string): boolean {
+  const h = String(hostname || '').toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h === '::1') return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    const parts = h.split('.').map(Number);
+    if (parts[0] === 127 || parts[0] === 10 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  }
+  return false;
+}
+
+function validatePushEndpointPreview(raw: any): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.port && parsed.port !== '443') return '';
+    if (isDisallowedPushHostPreview(parsed.hostname)) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function validatePushSubPreview(input: any): { endpoint: string; keys: { p256dh: string; auth: string } } | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const endpoint = validatePushEndpointPreview(input.endpoint);
+  if (!endpoint) return null;
+  const keys = input.keys;
+  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return null;
+  const p256dh = typeof keys.p256dh === 'string' ? keys.p256dh.trim() : '';
+  const auth = typeof keys.auth === 'string' ? keys.auth.trim() : '';
+  if (p256dh.length < 20 || p256dh.length > 256 || !/^[A-Za-z0-9\-_+/=]+$/.test(p256dh)) return null;
+  if (auth.length < 8 || auth.length > 128 || !/^[A-Za-z0-9\-_+/=]+$/.test(auth)) return null;
+  return { endpoint, keys: { p256dh, auth } };
+}
+
+function sanitizePushPrefArray(raw: any): { ok: true; value: string[] } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: 'Preference list must be an array.' };
+  if (raw.length > PUSH_PREF_MAX_ITEMS) return { ok: false, error: `Preference list exceeds max ${PUSH_PREF_MAX_ITEMS} items.` };
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') return { ok: false, error: 'Preference entries must be strings.' };
+    const clean = item.trim();
+    if (!clean) continue;
+    if (clean.length > PUSH_PREF_MAX_LEN) return { ok: false, error: `Preference entry exceeds max ${PUSH_PREF_MAX_LEN} chars.` };
+    const low = clean.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      out.push(clean);
+    }
+  }
+  return { ok: true, value: out };
+}
+
+function validatePushPrefsPreview(rawPrefs: any): {
+  ok: true;
+  value: { countries: string[]; states: string[]; categories: string[]; language: string; breakingOnly: boolean };
+} | { ok: false; error: string } {
+  if (rawPrefs === undefined || rawPrefs === null) {
+    return { ok: true, value: { countries: [], states: [], categories: [], language: 'en', breakingOnly: false } };
+  }
+  if (typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) {
+    return { ok: false, error: 'Invalid preferences object.' };
+  }
+  const countries = sanitizePushPrefArray(rawPrefs.countries);
+  if (!countries.ok) return countries;
+  const states = sanitizePushPrefArray(rawPrefs.states);
+  if (!states.ok) return states;
+  const categories = sanitizePushPrefArray(rawPrefs.categories);
+  if (!categories.ok) return categories;
+
+  let language = 'en';
+  if (rawPrefs.language !== undefined) {
+    if (typeof rawPrefs.language !== 'string') return { ok: false, error: 'Invalid language.' };
+    const low = rawPrefs.language.trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(LANG_NAMES, low)) return { ok: false, error: 'Unsupported language code.' };
+    language = low;
+  }
+
+  let breakingOnly = false;
+  if (rawPrefs.breakingOnly !== undefined) {
+    if (typeof rawPrefs.breakingOnly !== 'boolean') return { ok: false, error: 'breakingOnly must be boolean.' };
+    breakingOnly = rawPrefs.breakingOnly;
+  }
+
+  return {
+    ok: true,
+    value: { countries: countries.value, states: states.value, categories: categories.value, language, breakingOnly },
+  };
+}
+
+function hashPushEndpointPreview(endpoint: string): string {
+  return crypto.createHash('sha256').update(endpoint, 'utf8').digest('hex');
+}
+
+function normalizePushStoryKeyPreview(rawId: string): string {
+  const s = String(rawId || '').trim();
+  if (/^[a-zA-Z0-9_.-]{1,80}$/.test(s)) return s;
+  return crypto.createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 32);
+}
+
+function validateDwu24StoryUrlPreview(rawUrl: any): string {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 500) return '';
+  if (/[\r\n\t\\]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return '';
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.hostname.toLowerCase() !== PUSH_ALLOWED_ORIGIN_HOST) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function matchesPushPrefPreview(prefList: any, storyVal: string): boolean {
+  if (!Array.isArray(prefList) || prefList.length === 0) return true;
+  const target = String(storyVal || '').trim().toLowerCase();
+  if (!target) return false;
+  return prefList.some((entry) => String(entry || '').trim().toLowerCase() === target);
+}
+
+async function runPushWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = idx++;
+      await worker(items[current]);
+    }
+  });
+  await Promise.all(workers);
+}
+
+async function handlePushPublicKey(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'GET') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'GET');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-public-key', req, res)) return;
+  const publicKey = typeof process.env.VAPID_PUBLIC_KEY === 'string' ? process.env.VAPID_PUBLIC_KEY.trim() : '';
+  if (!publicKey) {
+    return sendJson(res, 503, { success: false, error: 'Push notifications are unavailable.' });
+  }
+  return sendJson(res, 200, { success: true, publicKey });
+}
+
+async function handlePushSubscribe(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-subscribe', req, res)) return;
+  const redisCfg = getPushUpstashConfig();
+  if (!redisCfg) return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+
+  let body: any;
+  try {
+    body = await readPushJsonBody(req);
+  } catch (err: any) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const subSource = body.subscription && typeof body.subscription === 'object' ? body.subscription : body;
+  const sub = validatePushSubPreview(subSource);
+  if (!sub) return sendJson(res, 400, { success: false, error: 'Invalid push subscription.' });
+  const prefsCheck = validatePushPrefsPreview(body.preferences);
+  if (!prefsCheck.ok) return sendJson(res, 400, { success: false, error: prefsCheck.error });
+
+  const subHash = hashPushEndpointPreview(sub.endpoint);
+  const subKey = `${PUSH_SUB_KEY_PREFIX}${subHash}`;
+  const nowIso = new Date().toISOString();
+
+  try {
+    const existingRaw = await pushUpstashCommand(redisCfg, ['GET', subKey]);
+    let createdAt = nowIso;
+    if (typeof existingRaw === 'string' && existingRaw) {
+      try {
+        const existing = JSON.parse(existingRaw);
+        if (existing && typeof existing.createdAt === 'string' && existing.createdAt) {
+          createdAt = existing.createdAt;
+        }
+      } catch {}
+    }
+    const record = {
+      endpoint: sub.endpoint,
+      keys: sub.keys,
+      preferences: prefsCheck.value,
+      createdAt,
+      updatedAt: nowIso,
+      lastSeenAt: nowIso,
+      failureCount: 0,
+    };
+    await pushUpstashPipeline(redisCfg, [
+      ['SET', subKey, JSON.stringify(record)],
+      ['SADD', PUSH_SUBS_SET_KEY, subHash],
+    ]);
+    return sendJson(res, 200, { success: true, subscribed: true });
+  } catch {
+    return sendJson(res, 502, { success: false, error: 'Unable to save subscription.' });
+  }
+}
+
+async function handlePushUnsubscribe(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-unsubscribe', req, res)) return;
+  const redisCfg = getPushUpstashConfig();
+  if (!redisCfg) return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+
+  let body: any;
+  try {
+    body = await readPushJsonBody(req);
+  } catch (err: any) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawEndpoint = body.endpoint !== undefined ? body.endpoint : body?.subscription?.endpoint;
+  const endpoint = validatePushEndpointPreview(rawEndpoint);
+  if (!endpoint) return sendJson(res, 400, { success: false, error: 'Invalid subscription endpoint.' });
+
+  const subHash = hashPushEndpointPreview(endpoint);
+  try {
+    await pushUpstashPipeline(redisCfg, [
+      ['DEL', `${PUSH_SUB_KEY_PREFIX}${subHash}`],
+      ['SREM', PUSH_SUBS_SET_KEY, subHash],
+    ]);
+    return sendJson(res, 200, { success: true, subscribed: false });
+  } catch {
+    return sendJson(res, 502, { success: false, error: 'Unable to remove subscription.' });
+  }
+}
+
+async function handlePushPreferences(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-preferences', req, res)) return;
+  const redisCfg = getPushUpstashConfig();
+  if (!redisCfg) return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+
+  let body: any;
+  try {
+    body = await readPushJsonBody(req);
+  } catch (err: any) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawEndpoint = body.endpoint !== undefined ? body.endpoint : body?.subscription?.endpoint;
+  const endpoint = validatePushEndpointPreview(rawEndpoint);
+  if (!endpoint) return sendJson(res, 400, { success: false, error: 'Invalid subscription endpoint.' });
+  const prefsCheck = validatePushPrefsPreview(body.preferences);
+  if (!prefsCheck.ok) return sendJson(res, 400, { success: false, error: prefsCheck.error });
+
+  const subKey = `${PUSH_SUB_KEY_PREFIX}${hashPushEndpointPreview(endpoint)}`;
+  try {
+    const existingRaw = await pushUpstashCommand(redisCfg, ['GET', subKey]);
+    if (typeof existingRaw !== 'string' || !existingRaw) {
+      return sendJson(res, 404, { success: false, error: 'Subscription not found.' });
+    }
+    const existing = JSON.parse(existingRaw);
+    const nowIso = new Date().toISOString();
+    const updated = {
+      endpoint: existing.endpoint,
+      keys: existing.keys,
+      preferences: prefsCheck.value,
+      createdAt: existing.createdAt || nowIso,
+      updatedAt: nowIso,
+      lastSeenAt: nowIso,
+      failureCount: Number.isFinite(existing.failureCount) ? existing.failureCount : 0,
+    };
+    await pushUpstashCommand(redisCfg, ['SET', subKey, JSON.stringify(updated)]);
+    return sendJson(res, 200, { success: true, updated: true, preferences: updated.preferences });
+  } catch {
+    return sendJson(res, 502, { success: false, error: 'Unable to update preferences.' });
+  }
+}
+
+async function handlePushTest(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-test', req, res)) return;
+  const vapid = getPushVapidConfig();
+  if (!vapid) return sendJson(res, 503, { success: false, error: 'Push notifications are not configured.' });
+
+  let body: any;
+  try {
+    body = await readPushJsonBody(req);
+  } catch (err: any) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  let webPush: any;
+  try {
+    webPush = await getPushLib();
+    webPush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+  } catch {
+    return sendJson(res, 503, { success: false, error: 'Push notifications are not configured.' });
+  }
+
+  const redisCfg = getPushUpstashConfig();
+  const payload = JSON.stringify({
+    title: 'DWU24 Test Alert',
+    body: 'Breaking alerts are working.',
+    url: '/',
+    tag: 'dwu24-test',
+  });
+
+  let targets: Array<{ subHash: string; record: any; fromRedis: boolean }> = [];
+  if (body.subscription !== undefined) {
+    const sub = validatePushSubPreview(body.subscription);
+    if (!sub) return sendJson(res, 400, { success: false, error: 'Invalid test subscription.' });
+    targets = [{ subHash: hashPushEndpointPreview(sub.endpoint), record: { endpoint: sub.endpoint, keys: sub.keys, failureCount: 0 }, fromRedis: false }];
+  } else if (body.confirmSendAll === true || body.confirmAll === true) {
+    if (!redisCfg) return sendJson(res, 503, { success: false, error: 'Push storage is unavailable.' });
+    try {
+      const members = await pushUpstashCommand(redisCfg, ['SMEMBERS', PUSH_SUBS_SET_KEY]);
+      const hashes = Array.isArray(members) ? members.filter((h: any) => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, PUSH_MAX_BATCH) : [];
+      if (hashes.length > 0) {
+        const fetched = await pushUpstashPipeline(redisCfg, hashes.map((h: string) => ['GET', `${PUSH_SUB_KEY_PREFIX}${h}`]));
+        for (let i = 0; i < hashes.length; i++) {
+          const raw = fetched[i]?.result;
+          if (typeof raw !== 'string' || !raw) continue;
+          try {
+            const rec = JSON.parse(raw);
+            if (validatePushSubPreview(rec)) targets.push({ subHash: hashes[i], record: rec, fromRedis: true });
+          } catch {}
+        }
+      }
+    } catch {
+      return sendJson(res, 502, { success: false, error: 'Unable to load subscriptions.' });
+    }
+  } else {
+    return sendJson(res, 400, { success: false, error: 'Supply a subscription or explicit confirmAll flag.' });
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+  await runPushWithConcurrency(targets, PUSH_CONCURRENCY, async (item) => {
+    try {
+      await webPush.sendNotification({ endpoint: item.record.endpoint, keys: item.record.keys }, payload, { TTL: 3600 });
+      sent += 1;
+    } catch (err: any) {
+      const code = Number(err?.statusCode || 0);
+      if (code === 404 || code === 410) {
+        removed += 1;
+        if (redisCfg) {
+          try {
+            await pushUpstashPipeline(redisCfg, [
+              ['DEL', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`],
+              ['SREM', PUSH_SUBS_SET_KEY, item.subHash],
+            ]);
+          } catch {}
+        }
+      } else {
+        failed += 1;
+        if (redisCfg && item.fromRedis) {
+          try {
+            const updated = { ...item.record, failureCount: (Number(item.record.failureCount) || 0) + 1, updatedAt: new Date().toISOString() };
+            await pushUpstashCommand(redisCfg, ['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify(updated)]);
+          } catch {}
+        }
+      }
+    }
+  });
+
+  console.log(`[DWU24 Push] route=push-test status=200 matched=${targets.length} sent=${sent} failed=${failed} removed=${removed}`);
+  return sendJson(res, 200, { success: true, matched: targets.length, sent, failed, removed });
+}
+
+async function handlePushSendBreaking(req: any, res: any) {
+  setPushNoStoreHeaders(res);
+  if (req.method !== 'POST') {
+    if (typeof res?.setHeader === 'function') res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { success: false, error: 'Method not allowed' });
+  }
+  if (!checkPushRateLimit('push-send-breaking', req, res)) return;
+  const vapid = getPushVapidConfig();
+  const redisCfg = getPushUpstashConfig();
+  if (!vapid || !redisCfg) return sendJson(res, 503, { success: false, error: 'Push service is unavailable.' });
+
+  let body: any;
+  try {
+    body = await readPushJsonBody(req);
+  } catch (err: any) {
+    const status = err?.code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+    return sendJson(res, status, { success: false, error: status === 413 ? 'Payload too large' : 'Invalid request body' });
+  }
+
+  const rawStoryId = typeof body.clusterId === 'string' && body.clusterId.trim()
+    ? body.clusterId.trim()
+    : (typeof body.id === 'string' ? body.id.trim() : '');
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const category = typeof body.category === 'string' ? body.category.trim() : '';
+  const safeUrl = validateDwu24StoryUrlPreview(body.url);
+
+  if (!rawStoryId || rawStoryId.length > 200) return sendJson(res, 400, { success: false, error: 'Valid id or clusterId is required.' });
+  if (!title || title.length > 300) return sendJson(res, 400, { success: false, error: 'Valid story title is required.' });
+  if (!category || category.length > PUSH_PREF_MAX_LEN) return sendJson(res, 400, { success: false, error: 'Valid story category is required.' });
+  if (!safeUrl) return sendJson(res, 400, { success: false, error: 'Story URL must be a DWU24 relative path or dwu24.vercel.app HTTPS URL.' });
+
+  const country = typeof body.country === 'string' ? body.country.trim().slice(0, PUSH_PREF_MAX_LEN) : '';
+  const state = typeof body.state === 'string' ? body.state.trim().slice(0, PUSH_PREF_MAX_LEN) : '';
+  const sourceCountRaw = Number(body.sourceCount);
+  const sourceCount = Number.isFinite(sourceCountRaw) && sourceCountRaw >= 1 ? Math.floor(sourceCountRaw) : 1;
+  const safeStoryId = normalizePushStoryKeyPreview(rawStoryId);
+
+  let webPush: any;
+  try {
+    webPush = await getPushLib();
+    webPush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+  } catch {
+    return sendJson(res, 503, { success: false, error: 'Push service is unavailable.' });
+  }
+
+  const headlineBody = title.length > 160 ? `${title.slice(0, 157)}...` : title;
+  const notificationPayload = JSON.stringify({
+    title: 'DWU24 Breaking',
+    body: headlineBody,
+    url: safeUrl,
+    tag: safeStoryId,
+    data: { category, country, sourceCount },
+  });
+
+  const candidates: Array<{ subHash: string; record: any }> = [];
+  let matched = 0;
+  let skippedDuplicate = 0;
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+
+  try {
+    const members = await pushUpstashCommand(redisCfg, ['SMEMBERS', PUSH_SUBS_SET_KEY]);
+    const hashes = Array.isArray(members)
+      ? members.filter((h: any) => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, PUSH_MAX_BATCH)
+      : [];
+
+    if (hashes.length > 0) {
+      const recordsRes = await pushUpstashPipeline(redisCfg, hashes.map((h: string) => ['GET', `${PUSH_SUB_KEY_PREFIX}${h}`]));
+      const matchedItems: Array<{ subHash: string; record: any }> = [];
+      for (let i = 0; i < hashes.length; i++) {
+        const raw = recordsRes[i]?.result;
+        if (typeof raw !== 'string' || !raw) continue;
+        try {
+          const rec = JSON.parse(raw);
+          if (!validatePushSubPreview(rec)) continue;
+          const prefs = rec.preferences || {};
+          if (
+            matchesPushPrefPreview(prefs.categories, category) &&
+            matchesPushPrefPreview(prefs.countries, country) &&
+            matchesPushPrefPreview(prefs.states, state)
+          ) {
+            matchedItems.push({ subHash: hashes[i], record: rec });
+          }
+        } catch {}
+      }
+
+      matched = matchedItems.length;
+      if (matchedItems.length > 0) {
+        const dedupeRes = await pushUpstashPipeline(
+          redisCfg,
+          matchedItems.map((it) => ['GET', `${PUSH_SENT_KEY_PREFIX}${safeStoryId}:${it.subHash}`])
+        );
+        for (let i = 0; i < matchedItems.length; i++) {
+          if (dedupeRes[i]?.result) skippedDuplicate += 1;
+          else candidates.push(matchedItems[i]);
+        }
+      }
+    }
+  } catch {
+    return sendJson(res, 502, { success: false, error: 'Unable to process subscriptions.' });
+  }
+
+  await runPushWithConcurrency(candidates, PUSH_CONCURRENCY, async (item) => {
+    try {
+      await webPush.sendNotification({ endpoint: item.record.endpoint, keys: item.record.keys }, notificationPayload, { TTL: 86400 });
+      sent += 1;
+      const nowIso = new Date().toISOString();
+      const cmds: string[][] = [['SET', `${PUSH_SENT_KEY_PREFIX}${safeStoryId}:${item.subHash}`, '1', 'EX', String(PUSH_DEDUPE_TTL_SEC)]];
+      if ((Number(item.record.failureCount) || 0) > 0) {
+        cmds.push(['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify({ ...item.record, failureCount: 0, lastSeenAt: nowIso, updatedAt: nowIso })]);
+      }
+      try {
+        await pushUpstashPipeline(redisCfg, cmds);
+      } catch {}
+    } catch (err: any) {
+      const code = Number(err?.statusCode || 0);
+      if (code === 404 || code === 410) {
+        removed += 1;
+        try {
+          await pushUpstashPipeline(redisCfg, [
+            ['DEL', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`],
+            ['SREM', PUSH_SUBS_SET_KEY, item.subHash],
+          ]);
+        } catch {}
+      } else {
+        failed += 1;
+        try {
+          const updated = { ...item.record, failureCount: (Number(item.record.failureCount) || 0) + 1, updatedAt: new Date().toISOString() };
+          await pushUpstashCommand(redisCfg, ['SET', `${PUSH_SUB_KEY_PREFIX}${item.subHash}`, JSON.stringify(updated)]);
+        } catch {}
+      }
+    }
+  });
+
+  console.log(`[DWU24 Push] route=push-send-breaking status=200 matched=${matched} sent=${sent} failed=${failed} removed=${removed}`);
+  return sendJson(res, 200, { success: true, matched, sent, failed, removed, skippedDuplicate });
+}
+
+// -------------------------------------------------------------
 // MOUNT FUNCTION: For BOTH Express & Connect / Vite Server
 // -------------------------------------------------------------
 export function mountDwuApi(targetApp: any) {
@@ -7440,6 +9023,24 @@ export function mountDwuApi(targetApp: any) {
     if (req.method === 'POST' && reqPath === '/api/poll/vote') {
       return handlePollVote(req, res);
     }
+    if (reqPath === '/api/push/public-key') {
+      return handlePushPublicKey(req, res);
+    }
+    if (reqPath === '/api/push/subscribe') {
+      return handlePushSubscribe(req, res);
+    }
+    if (reqPath === '/api/push/unsubscribe') {
+      return handlePushUnsubscribe(req, res);
+    }
+    if (reqPath === '/api/push/preferences') {
+      return handlePushPreferences(req, res);
+    }
+    if (reqPath === '/api/push/test') {
+      return withAdminAuth(handlePushTest)(req, res);
+    }
+    if (reqPath === '/api/push/send-breaking') {
+      return withAdminAuth(handlePushSendBreaking)(req, res);
+    }
     if (req.method === 'GET' && reqPath === '/api/admin/metrics') {
       return withAdminAuth(handleAdminMetrics)(req, res);
     }
@@ -7505,6 +9106,12 @@ export function mountDwuApi(targetApp: any) {
     app.post('/api/magnet/track', handleTrackMagnet);
     app.get('/api/poll/today', handlePollToday);
     app.post('/api/poll/vote', handlePollVote);
+    app.get('/api/push/public-key', handlePushPublicKey);
+    app.post('/api/push/subscribe', handlePushSubscribe);
+    app.post('/api/push/unsubscribe', handlePushUnsubscribe);
+    app.post('/api/push/preferences', handlePushPreferences);
+    app.post('/api/push/test', withAdminAuth(handlePushTest));
+    app.post('/api/push/send-breaking', withAdminAuth(handlePushSendBreaking));
     app.get('/api/admin/metrics', withAdminAuth(handleAdminMetrics));
     app.get('/api/admin/bugs', withAdminAuth(handleGetBugs));
     app.post('/api/admin/bugs/fix', withAdminAuth(handleFixBugs));

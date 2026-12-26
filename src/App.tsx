@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   Globe, Clock, Search, Share2,
   Cpu, DollarSign, Flame, RefreshCw,
-  Send, Check, Zap,
+  Send, Check, Zap, Bell,
   Rocket, Activity, BarChart2, Sun, Moon, MapPin, Eye, Star, Filter, History, Download, X, Pin, ChevronLeft, ChevronRight, Menu, ChevronDown
 } from 'lucide-react';
 
@@ -1748,6 +1748,960 @@ function getHonestCitationText(item: any, headline: string, sourceName: string, 
   return `According to ${srcLabel}, via DWU24: ${headline}. ${articleUrl}`;
 }
 
+function cleanClusterEntityName(raw: any): string {
+  const str = String(raw ?? '')
+    .replace(/【entity-[^¦】]*¦canonical_name=([^】]+)】/g, '$1')
+    .replace(/【entity-([^¦】]+)】/g, '$1');
+  return decodeHtmlEntities(str).replace(/\s+/g, ' ').trim();
+}
+
+function getClusterUiText(langCode?: string) {
+  const code = String(langCode || 'en').toLowerCase();
+  if (code === 'hi') {
+    return {
+      reportedBy: (n: number) => `${n} स्रोतों की रिपोर्ट`,
+      viewAllSources: 'सभी स्रोत देखें',
+      hideSources: 'स्रोत छिपाएं',
+      firstReported: 'पहली रिपोर्ट',
+      latestUpdate: 'ताज़ा अपडेट',
+      moreCount: (n: number) => `+${n} और`,
+      sourceTimeline: 'स्रोत समयरेखा',
+      originalLink: 'मूल स्रोत',
+      singleSource: 'एकल स्रोत – सत्यापन बाकी',
+      curatedBy: 'DWU24 द्वारा संकलित',
+    };
+  }
+  if (code === 'mr') {
+    return {
+      reportedBy: (n: number) => `${n} स्रोतांची बातमी`,
+      viewAllSources: 'सर्व स्रोत पहा',
+      hideSources: 'स्रोत लपवा',
+      firstReported: 'पहिली बातमी',
+      latestUpdate: 'ताजे अपडेट',
+      moreCount: (n: number) => `+${n} आणखी`,
+      sourceTimeline: 'स्रोत वेळापत्रक',
+      originalLink: 'मूळ स्रोत',
+      singleSource: 'एकच स्रोत – पडताळणी बाकी',
+      curatedBy: 'DWU24 द्वारे संकलित',
+    };
+  }
+  if (code === 'es') {
+    return {
+      reportedBy: (n: number) => `Informado por ${n} fuentes`,
+      viewAllSources: 'Ver todas las fuentes',
+      hideSources: 'Ocultar fuentes',
+      firstReported: 'Primer informe',
+      latestUpdate: 'Última actualización',
+      moreCount: (n: number) => `+${n} más`,
+      sourceTimeline: 'Cronología de fuentes',
+      originalLink: 'Fuente original',
+      singleSource: 'Single Source – Unverified',
+      curatedBy: 'Curado por DWU24',
+    };
+  }
+  if (code === 'fr') {
+    return {
+      reportedBy: (n: number) => `Rapporté par ${n} sources`,
+      viewAllSources: 'Voir toutes les sources',
+      hideSources: 'Masquer les sources',
+      firstReported: 'Premier signalement',
+      latestUpdate: 'Dernière mise à jour',
+      moreCount: (n: number) => `+${n} de plus`,
+      sourceTimeline: 'Chronologie des sources',
+      originalLink: 'Source originale',
+      singleSource: 'Single Source – Unverified',
+      curatedBy: 'Sélectionné par DWU24',
+    };
+  }
+  return {
+    reportedBy: (n: number) => `Reported by ${n} Sources`,
+    viewAllSources: 'View all sources',
+    hideSources: 'Hide sources',
+    firstReported: 'First reported',
+    latestUpdate: 'Latest update',
+    moreCount: (n: number) => `+${n} more`,
+    sourceTimeline: 'Source Timeline',
+    originalLink: 'Original source',
+    singleSource: 'Single Source – Unverified',
+    curatedBy: 'Curated by DWU24',
+  };
+}
+
+function parseClusterTs(val: any): number {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+  if (typeof val === 'string' && val.trim()) {
+    const ms = new Date(val).getTime();
+    if (Number.isFinite(ms) && ms > 0) return ms;
+  }
+  return 0;
+}
+
+function formatClusterTimestamp(val: any): string {
+  const ts = parseClusterTs(val);
+  if (!ts) return '';
+  return formatLatnDate(ts, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+interface NormalizedClusterSource {
+  source: string;
+  title: string;
+  url: string;
+  publishedAt: number;
+  category: string;
+}
+
+function extractClusterMeta(item: any) {
+  const clusterId = item?.clusterId ? String(item.clusterId).trim() : '';
+  const rawSourcesArr: any[] = Array.isArray(item?.clusterSources) ? item.clusterSources : [];
+  const rawConfirmed: any[] = Array.isArray(item?.confirmedSources) ? item.confirmedSources : [];
+
+  const cleanConfirmed: string[] = [];
+  const seenConfirmed = new Set<string>();
+  for (const s of rawConfirmed) {
+    const name = cleanClusterEntityName(s);
+    const key = name.toLowerCase();
+    if (name && !seenConfirmed.has(key)) {
+      seenConfirmed.add(key);
+      cleanConfirmed.push(name);
+    }
+  }
+
+  const normalizedSources: NormalizedClusterSource[] = rawSourcesArr
+    .map((entry: any) => ({
+      source: cleanClusterEntityName(entry?.source) || 'Original Source',
+      title: cleanClusterEntityName(entry?.title),
+      url: sanitizeExternalUrl(entry?.url),
+      publishedAt: parseClusterTs(entry?.publishedAt),
+      category: String(entry?.category || ''),
+    }))
+    .sort((a, b) => {
+      if (a.publishedAt && b.publishedAt) return a.publishedAt - b.publishedAt;
+      if (a.publishedAt) return -1;
+      if (b.publishedAt) return 1;
+      return 0;
+    });
+
+  if (cleanConfirmed.length === 0 && normalizedSources.length > 0) {
+    for (const entry of normalizedSources) {
+      const key = entry.source.toLowerCase();
+      if (entry.source && !seenConfirmed.has(key)) {
+        seenConfirmed.add(key);
+        cleanConfirmed.push(entry.source);
+      }
+    }
+  }
+
+  const numericSourceCount = Number(item?.sourceCount || 0);
+  const sourceCount = Number.isFinite(numericSourceCount) && numericSourceCount > 0
+    ? Math.floor(numericSourceCount)
+    : cleanConfirmed.length;
+  const isCluster = Boolean(clusterId && sourceCount >= 2);
+  const displaySourceNames = cleanConfirmed.slice(0, 3);
+  const extraSourcesCount = Math.max(0, cleanConfirmed.length - displaySourceNames.length);
+
+  const firstTs = parseClusterTs(item?.clusterFirstReportedAt) || (normalizedSources[0]?.publishedAt || 0);
+  const latestTs = parseClusterTs(item?.clusterLatestUpdateAt) || (normalizedSources[normalizedSources.length - 1]?.publishedAt || 0);
+  const firstReportedText = firstTs ? formatClusterTimestamp(firstTs) : '';
+  const latestUpdateText = latestTs ? formatClusterTimestamp(latestTs) : '';
+  const hasDistinctLatestUpdate = Boolean(
+    latestTs > 0 &&
+    firstTs > 0 &&
+    Math.abs(latestTs - firstTs) >= 60_000 &&
+    latestUpdateText &&
+    latestUpdateText !== firstReportedText
+  );
+
+  return {
+    clusterId,
+    clusterSize: Math.max(1, Number(item?.clusterSize || normalizedSources.length || 1)),
+    sourceCount,
+    isCluster,
+    isClusterPrimary: Boolean(item?.isClusterPrimary),
+    confirmedSources: cleanConfirmed,
+    displaySourceNames,
+    extraSourcesCount,
+    clusterSources: normalizedSources,
+    firstReportedText,
+    latestUpdateText,
+    hasDistinctLatestUpdate,
+  };
+}
+
+function groupItemsByCluster(items: any[]): any[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const bestIdxByCluster = new Map<string, number>();
+  const bestIsPrimaryByCluster = new Map<string, boolean>();
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const meta = extractClusterMeta(it);
+    if (!meta.isCluster || !meta.clusterId) continue;
+    const cid = meta.clusterId;
+    const isPri = meta.isClusterPrimary;
+    if (!bestIdxByCluster.has(cid)) {
+      bestIdxByCluster.set(cid, i);
+      bestIsPrimaryByCluster.set(cid, isPri);
+    } else if (isPri && !bestIsPrimaryByCluster.get(cid)) {
+      bestIdxByCluster.set(cid, i);
+      bestIsPrimaryByCluster.set(cid, true);
+    }
+  }
+
+  const emittedClusters = new Set<string>();
+  const result: any[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const meta = extractClusterMeta(it);
+    if (!meta.isCluster || !meta.clusterId) {
+      result.push(it);
+      continue;
+    }
+    const cid = meta.clusterId;
+    if (emittedClusters.has(cid)) continue;
+    const chosenIdx = bestIdxByCluster.get(cid);
+    result.push(chosenIdx !== undefined ? items[chosenIdx] : it);
+    emittedClusters.add(cid);
+  }
+  return result;
+}
+
+const OFFLINE_DB_NAME = 'dwu24-offline';
+const OFFLINE_DB_VERSION = 1;
+const OFFLINE_BRIEF_STORE = 'dailyBrief';
+const OFFLINE_SAVED_STORE = 'savedArticles';
+const OFFLINE_SAVED_MAX = 50;
+
+interface OfflineBriefArticle {
+  id: string;
+  headline: string;
+  headlineEn: string;
+  summary: string;
+  source: string;
+  category: string;
+  country: string;
+  publishedAt: number;
+  url: string;
+  image: string;
+  clusterId: string;
+  sourceCount: number;
+  confirmedSources: string[];
+  clusterSources: NormalizedClusterSource[];
+  articleText?: string;
+  savedAt: number;
+  rawItem?: any;
+}
+
+interface OfflineDailyBriefRecord {
+  id: string;
+  dateIst: string;
+  generatedAt: number;
+  language: string;
+  readTimeMin: number;
+  items: OfflineBriefArticle[];
+}
+
+function getDailyBriefUiText(langCode?: string) {
+  const code = String(langCode || 'en').toLowerCase();
+  if (code === 'hi') {
+    return {
+      btnLabel: 'डेली ब्रीफ़',
+      title: '60-सेकंड डेली ब्रीफ़',
+      briefTab: 'डेली ब्रीफ़',
+      savedTab: 'ऑफ़लाइन सहेजे गए',
+      savedOnDevice: 'इस डिवाइस पर सहेजा गया',
+      offlineSavedPrefix: 'ऑफ़लाइन · सहेजा गया',
+      dateUnknown: 'तिथि अज्ञात',
+      minRead: (n: number) => `${n} मिनट पठन`,
+      readArticle: 'खबर पढ़ें',
+      saveOffline: 'ऑफ़लाइन सहेजें',
+      removeOffline: 'ऑफ़लाइन हटाएँ',
+      clearOffline: 'ऑफ़लाइन डेटा साफ़ करें',
+      confirmClear: 'पक्का हटाएँ?',
+      cancel: 'रद्द करें',
+      refreshBrief: 'ब्रीफ़ अपडेट करें',
+      emptyBrief: 'अभी लाइव पूल में कोई ताज़ा खबर उपलब्ध नहीं है।',
+      emptySaved: 'अभी इस डिवाइस पर कोई ऑफ़लाइन लेख सहेजा नहीं गया है।',
+      storageError: 'इस डिवाइस पर ऑफ़लाइन स्टोरेज उपलब्ध नहीं है।',
+      languageLabel: 'भाषा',
+      generatedLabel: 'तैयार किया गया',
+      closeLabel: 'बंद करें',
+      viewSavedBrief: 'सहेजा गया डेली ब्रीफ़ देखें',
+      clearedMsg: 'ऑफ़लाइन डेटा साफ़ हो गया।',
+    };
+  }
+  if (code === 'mr') {
+    return {
+      btnLabel: 'डेली ब्रीफ',
+      title: '60-सेकंद डेली ब्रीफ',
+      briefTab: 'डेली ब्रीफ',
+      savedTab: 'ऑफलाइन जतन केलेले',
+      savedOnDevice: 'या डिव्हाइसवर जतन केले',
+      offlineSavedPrefix: 'ऑफलाइन · जतन केले',
+      dateUnknown: 'तारीख अज्ञात',
+      minRead: (n: number) => `${n} मिनिटे वाचन`,
+      readArticle: 'बातमी वाचा',
+      saveOffline: 'ऑफलाइन जतन करा',
+      removeOffline: 'ऑफलाइन काढून टाका',
+      clearOffline: 'ऑफलाइन डेटा साफ करा',
+      confirmClear: 'नक्की साफ करायचे?',
+      cancel: 'रद्द करा',
+      refreshBrief: 'ब्रीफ अपडेट करा',
+      emptyBrief: 'सध्या लाइव्ह पूलमध्ये कोणतीही ताजी बातमी उपलब्ध नाही.',
+      emptySaved: 'अद्याप या डिव्हाइसवर कोणतीही बातमी ऑफलाइन जतन केलेली नाही.',
+      storageError: 'या डिव्हाइसवर ऑफलाइन स्टोरेज उपलब्ध नाही.',
+      languageLabel: 'भाषा',
+      generatedLabel: 'तयार वेळ',
+      closeLabel: 'बंद करा',
+      viewSavedBrief: 'जतन केलेला डेली ब्रीफ पहा',
+      clearedMsg: 'ऑफलाइन डेटा साफ झाला.',
+    };
+  }
+  if (code === 'es') {
+    return {
+      btnLabel: 'Resumen Diario',
+      title: 'Resumen Diario de 60s',
+      briefTab: 'Resumen Diario',
+      savedTab: 'Guardados sin conexión',
+      savedOnDevice: 'Guardado en este dispositivo',
+      offlineSavedPrefix: 'Sin conexión · Guardado',
+      dateUnknown: 'Fecha desconocida',
+      minRead: (n: number) => `${n} min de lectura`,
+      readArticle: 'Leer artículo',
+      saveOffline: 'Guardar sin conexión',
+      removeOffline: 'Quitar sin conexión',
+      clearOffline: 'Borrar datos sin conexión',
+      confirmClear: '¿Confirmar borrado?',
+      cancel: 'Cancelar',
+      refreshBrief: 'Actualizar resumen',
+      emptyBrief: 'No hay noticias recientes disponibles en el grupo actual.',
+      emptySaved: 'Aún no hay artículos guardados sin conexión en este dispositivo.',
+      storageError: 'El almacenamiento sin conexión no está disponible en este dispositivo.',
+      languageLabel: 'Idioma',
+      generatedLabel: 'Generado',
+      closeLabel: 'Cerrar',
+      viewSavedBrief: 'Ver resumen guardado',
+      clearedMsg: 'Datos sin conexión borrados.',
+    };
+  }
+  if (code === 'fr') {
+    return {
+      btnLabel: 'Brief du jour',
+      title: 'Brief du jour en 60s',
+      briefTab: 'Brief du jour',
+      savedTab: 'Enregistrés hors ligne',
+      savedOnDevice: 'Enregistré sur cet appareil',
+      offlineSavedPrefix: 'Hors ligne · Enregistré',
+      dateUnknown: 'Date inconnue',
+      minRead: (n: number) => `${n} min de lecture`,
+      readArticle: 'Lire l’article',
+      saveOffline: 'Enregistrer hors ligne',
+      removeOffline: 'Retirer hors ligne',
+      clearOffline: 'Effacer les données hors ligne',
+      confirmClear: 'Confirmer ?',
+      cancel: 'Annuler',
+      refreshBrief: 'Actualiser le brief',
+      emptyBrief: 'Aucune actualité récente disponible pour le moment.',
+      emptySaved: 'Aucun article enregistré hors ligne sur cet appareil.',
+      storageError: 'Le stockage hors ligne est indisponible sur cet appareil.',
+      languageLabel: 'Langue',
+      generatedLabel: 'Généré à',
+      closeLabel: 'Fermer',
+      viewSavedBrief: 'Voir le brief enregistré',
+      clearedMsg: 'Données hors ligne effacées.',
+    };
+  }
+  return {
+    btnLabel: 'Daily Brief',
+    title: '60-Second Daily Brief',
+    briefTab: 'Daily Brief',
+    savedTab: 'Saved Offline',
+    savedOnDevice: 'Saved on this device',
+    offlineSavedPrefix: 'Offline · Saved',
+    dateUnknown: 'Date Unknown',
+    minRead: (n: number) => `${n} min read`,
+    readArticle: 'Read article',
+    saveOffline: 'Save offline',
+    removeOffline: 'Remove offline',
+    clearOffline: 'Clear offline data',
+    confirmClear: 'Confirm clear?',
+    cancel: 'Cancel',
+    refreshBrief: 'Refresh brief',
+    emptyBrief: 'No fresh news available in the live pool right now.',
+    emptySaved: 'No offline articles saved on this device yet.',
+    storageError: 'Offline storage is unavailable on this device.',
+    languageLabel: 'Language',
+    generatedLabel: 'Generated',
+    closeLabel: 'Close',
+    viewSavedBrief: 'Open saved Daily Brief',
+    clearedMsg: 'Offline data cleared.',
+  };
+}
+
+function formatIstDate(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(ts));
+  } catch {
+    return new Date(ts).toISOString().slice(0, 10);
+  }
+}
+
+function formatIstDateTime(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(ts));
+  } catch {
+    return formatLatnDate(ts, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+}
+
+function openOfflineDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = window.indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(OFFLINE_BRIEF_STORE)) {
+        db.createObjectStore(OFFLINE_BRIEF_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(OFFLINE_SAVED_STORE)) {
+        db.createObjectStore(OFFLINE_SAVED_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+  });
+}
+
+async function idbGetDailyBrief(): Promise<OfflineDailyBriefRecord | null> {
+  const db = await openOfflineDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_BRIEF_STORE, 'readonly');
+      const req = tx.objectStore(OFFLINE_BRIEF_STORE).get('latest');
+      req.onsuccess = () => resolve((req.result as OfflineDailyBriefRecord) || null);
+      req.onerror = () => reject(req.error || new Error('Read failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbSaveDailyBrief(record: OfflineDailyBriefRecord): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_BRIEF_STORE, 'readwrite');
+      tx.objectStore(OFFLINE_BRIEF_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Write failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbGetAllSavedArticles(): Promise<OfflineBriefArticle[]> {
+  const db = await openOfflineDb();
+  try {
+    const rows = await new Promise<OfflineBriefArticle[]>((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_SAVED_STORE, 'readonly');
+      const req = tx.objectStore(OFFLINE_SAVED_STORE).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error || new Error('Read failed'));
+    });
+    return rows.sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+  } finally {
+    db.close();
+  }
+}
+
+async function idbSaveArticle(article: OfflineBriefArticle): Promise<OfflineBriefArticle[]> {
+  const db = await openOfflineDb();
+  try {
+    const existing = await new Promise<OfflineBriefArticle[]>((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_SAVED_STORE, 'readonly');
+      const req = tx.objectStore(OFFLINE_SAVED_STORE).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error || new Error('Read failed'));
+    });
+    const combined = [article, ...existing.filter((x) => x && x.id !== article.id)]
+      .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+    const toKeep = combined.slice(0, OFFLINE_SAVED_MAX);
+    const toDelete = combined.slice(OFFLINE_SAVED_MAX);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_SAVED_STORE, 'readwrite');
+      const store = tx.objectStore(OFFLINE_SAVED_STORE);
+      store.put(article);
+      for (const old of toDelete) {
+        if (old?.id) store.delete(old.id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Save failed'));
+    });
+    return toKeep;
+  } finally {
+    db.close();
+  }
+}
+
+async function idbRemoveArticle(id: string): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_SAVED_STORE, 'readwrite');
+      tx.objectStore(OFFLINE_SAVED_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Delete failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbClearAllOfflineData(): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([OFFLINE_BRIEF_STORE, OFFLINE_SAVED_STORE], 'readwrite');
+      tx.objectStore(OFFLINE_BRIEF_STORE).clear();
+      tx.objectStore(OFFLINE_SAVED_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Clear failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function buildOfflineArticleRecord(item: any, headline: string, summary: string, savedAt = Date.now()): OfflineBriefArticle {
+  const cMeta = extractClusterMeta(item);
+  const pubRaw = Number(item?.pubDate || 0);
+  const publishedAt = Number.isFinite(pubRaw) && pubRaw > 0 ? pubRaw : 0;
+  const imgRaw = typeof item?.image === 'string' && /^https?:\/\//i.test(item.image) && !item.image.includes('unsplash.com')
+    ? item.image
+    : '';
+  const storyTextRaw = typeof item?.fullStory === 'object' && item.fullStory !== null
+    ? String(item.fullStory.en || '')
+    : String(item?.fullStory || '');
+  return {
+    id: String(item?.id || item?.link || headline).slice(0, 120),
+    headline: cleanClusterEntityName(headline),
+    headlineEn: cleanClusterEntityName(typeof item?.title === 'object' ? item.title?.en : item?.title),
+    summary: cleanClusterEntityName(summary).slice(0, 320),
+    source: cleanClusterEntityName(item?.source) || 'Original Source',
+    category: String(item?.category || 'World'),
+    country: String(item?.country || 'World'),
+    publishedAt,
+    url: sanitizeExternalUrl(item?.link || item?.url),
+    image: imgRaw,
+    clusterId: cMeta.clusterId,
+    sourceCount: cMeta.sourceCount,
+    confirmedSources: cMeta.confirmedSources,
+    clusterSources: cMeta.clusterSources.slice(0, 8),
+    articleText: storyTextRaw && storyTextRaw.length > summary.length ? storyTextRaw.slice(0, 2000) : '',
+    savedAt,
+  };
+}
+
+// -------------------------------------------------------------
+// STEP 16D: WEB PUSH ALERTS PREFERENCES & HELPERS
+// -------------------------------------------------------------
+const ALERT_PREFS_STORAGE_KEY = 'dwu24-alert-prefs';
+const PUSH_IDB_NAME = 'dwu24-push';
+const PUSH_IDB_VERSION = 1;
+const PUSH_IDB_STORE = 'prefs';
+const PUSH_IDB_KEY = 'current';
+const PUSH_MAX_PREF_ITEMS = 20;
+
+interface AlertPrefs {
+  countries: string[];
+  states: string[];
+  categories: string[];
+  language: string;
+  breakingOnly: boolean;
+}
+
+type AlertStatus = 'checking' | 'off' | 'on' | 'blocked' | 'unsupported' | 'unavailable' | 'error';
+
+function getAlertsUiText(langCode: string) {
+  const m: Record<string, Record<string, string>> = {
+    en: {
+      btnLabel: 'Alerts',
+      title: 'Breaking Alerts',
+      subtitle: 'Choose topics and regions for browser notifications on this device.',
+      honestNote: 'No account needed. Preferences are saved on this device and only synced when alerts are ON. Alerts send only when breaking dispatches are triggered by DWU24.',
+      statusChecking: 'Checking',
+      statusOff: 'OFF',
+      statusOn: 'ON',
+      statusBlocked: 'Blocked',
+      statusUnsupported: 'Unsupported',
+      statusUnavailable: 'Unavailable',
+      statusError: 'Error',
+      enableBtn: 'Enable Alerts',
+      finishBtn: 'Finish setup',
+      disableBtn: 'Disable Alerts',
+      savePrefsBtn: 'Save Preferences',
+      unsavedChanges: 'Unsaved changes',
+      savedLocalOnly: 'Saved on this device only (alerts are OFF).',
+      savedServerOk: 'Preferences saved.',
+      cleanupPending: 'Alerts turned OFF on this device. Server cleanup is pending.',
+      blockedGuide: 'Notifications are blocked in browser settings. Open your browser site settings for DWU24 and allow Notifications to turn alerts back on.',
+      iosGuide: 'Install DWU24 to Home Screen to enable alerts.',
+      unsupportedGuide: 'Push alerts are not supported in this browser or context.',
+      unavailableGuide: 'Alert service is not available right now. Please try again later.',
+      countriesLabel: 'Countries',
+      statesLabel: 'States',
+      categoriesLabel: 'Categories',
+      languageLabel: 'Language',
+      breakingOnlyLabel: 'Breaking only',
+      allCountries: 'All countries',
+      allStates: 'All states',
+      allCategories: 'All categories',
+      searchCountries: 'Search countries...',
+      searchStates: 'Search states...',
+      maxReached: 'Max 20 selected',
+      toggleOn: 'ON',
+      toggleOff: 'OFF',
+      clearSelection: 'Clear',
+      close: 'Close',
+      adminTestTitle: 'Admin Device Test',
+      adminTestBtn: 'Send Test to This Device',
+      adminTestHint: 'Sends a test alert only to this device subscription.',
+      adminTestOk: 'Test alert sent to this device.',
+      adminTestFail: 'Failed to send test alert.',
+      serverSaveFailed: 'Could not save subscription on server. Alerts remain OFF.',
+      enableFailed: 'Could not enable alerts. Please try again.',
+      disableFailed: 'Could not turn off alerts in browser.',
+      saveFailed: 'Could not update preferences on server.',
+      working: 'Working...',
+      selectedCount: 'selected',
+    },
+    hi: {
+      btnLabel: 'अलर्ट',
+      title: 'ब्रेकिंग अलर्ट',
+      subtitle: 'इस डिवाइस पर ब्राउज़र सूचनाओं के लिए विषय और क्षेत्र चुनें।',
+      honestNote: 'किसी खाते की जरूरत नहीं। प्राथमिकताएं इस डिवाइस पर सहेजी जाती हैं और अलर्ट चालू होने पर ही सर्वर से सिंक होती हैं।',
+      statusChecking: 'जांच हो रही है',
+      statusOff: 'बंद (OFF)',
+      statusOn: 'चालू (ON)',
+      statusBlocked: 'अवरुद्ध (Blocked)',
+      statusUnsupported: 'असमर्थित',
+      statusUnavailable: 'अनुपलब्ध',
+      statusError: 'त्रुटि',
+      enableBtn: 'अलर्ट चालू करें',
+      finishBtn: 'सेटअप पूरा करें',
+      disableBtn: 'अलर्ट बंद करें',
+      savePrefsBtn: 'प्राथमिकताएं सहेजें',
+      unsavedChanges: 'असहेजे बदलाव',
+      savedLocalOnly: 'केवल इस डिवाइस पर सहेजा गया (अलर्ट बंद हैं)।',
+      savedServerOk: 'प्राथमिकताएं सहेजी गईं।',
+      cleanupPending: 'इस डिवाइस पर अलर्ट बंद हो गए। सर्वर क्लीनअप लंबित है।',
+      blockedGuide: 'ब्राउज़र सेटिंग्स में सूचनाएं ब्लॉक हैं। फिर से चालू करने के लिए DWU24 साइट सेटिंग्स में जाकर सूचनाओं की अनुमति दें।',
+      iosGuide: 'अलर्ट चालू करने के लिए DWU24 को होम स्क्रीन पर इंस्टॉल करें।',
+      unsupportedGuide: 'इस ब्राउज़र या संदर्भ में पुश अलर्ट समर्थित नहीं हैं।',
+      unavailableGuide: 'अलर्ट सेवा अभी उपलब्ध नहीं है। कृपया बाद में पुनः प्रयास करें।',
+      countriesLabel: 'देश',
+      statesLabel: 'राज्य',
+      categoriesLabel: 'श्रेणियाँ',
+      languageLabel: 'भाषा',
+      breakingOnlyLabel: 'केवल ब्रेकिंग',
+      allCountries: 'सभी देश',
+      allStates: 'सभी राज्य',
+      allCategories: 'सभी श्रेणियाँ',
+      searchCountries: 'देश खोजें...',
+      searchStates: 'राज्य खोजें...',
+      maxReached: 'अधिकतम 20 चयनित',
+      toggleOn: 'ON',
+      toggleOff: 'OFF',
+      clearSelection: 'साफ़ करें',
+      close: 'बंद करें',
+      adminTestTitle: 'एडमिन डिवाइस परीक्षण',
+      adminTestBtn: 'इस डिवाइस पर टेस्ट भेजें',
+      adminTestHint: 'टेस्ट अलर्ट केवल इसी डिवाइस सब्सक्रिप्शन को भेजा जाएगा।',
+      adminTestOk: 'इस डिवाइस पर टेस्ट अलर्ट भेजा गया।',
+      adminTestFail: 'टेस्ट अलर्ट भेजना विफल रहा।',
+      serverSaveFailed: 'सर्वर पर सब्सक्रिप्शन सहेजा नहीं जा सका। अलर्ट बंद हैं।',
+      enableFailed: 'अलर्ट चालू नहीं हो सके। कृपया पुनः प्रयास करें।',
+      disableFailed: 'ब्राउज़र में अलर्ट बंद नहीं हो सके।',
+      saveFailed: 'सर्वर पर प्राथमिकताएं अपडेट नहीं हो सकीं।',
+      working: 'प्रक्रिया जारी...',
+      selectedCount: 'चयनित',
+    },
+    mr: {
+      btnLabel: 'अलर्ट',
+      title: 'ब्रेकिंग अलर्ट',
+      subtitle: 'या डिव्हाइसवर ब्राउझर सूचनांसाठी विषय आणि प्रदेश निवडा.',
+      honestNote: 'खात्याची गरज नाही. पसंती या डिव्हाइसवर सेव्ह राहतात आणि अलर्ट सुरू असल्यासच सर्व्हरसोबत सिंक होतात.',
+      statusChecking: 'तपासत आहे',
+      statusOff: 'बंद (OFF)',
+      statusOn: 'सुरू (ON)',
+      statusBlocked: 'ब्लॉक केले',
+      statusUnsupported: 'असमर्थित',
+      statusUnavailable: 'अनुपलब्ध',
+      statusError: 'त्रुटी',
+      enableBtn: 'अलर्ट सुरू करा',
+      finishBtn: 'सेटअप पूर्ण करा',
+      disableBtn: 'अलर्ट बंद करा',
+      savePrefsBtn: 'पसंती सेव्ह करा',
+      unsavedChanges: 'न सेव्ह केलेले बदल',
+      savedLocalOnly: 'फक्त या डिव्हाइसवर सेव्ह झाले (अलर्ट बंद आहेत).',
+      savedServerOk: 'पसंती सेव्ह झाल्या.',
+      cleanupPending: 'या डिव्हाइसवर अलर्ट बंद झाले. सर्व्हर क्लीनअप बाकी आहे.',
+      blockedGuide: 'ब्राउझर सेटिंग्जमध्ये सूचना ब्लॉक आहेत. अलर्ट पुन्हा सुरू करण्यासाठी DWU24 साइट सेटिंग्जमध्ये सूचनांना परवानगी द्या.',
+      iosGuide: 'अलर्ट सुरू करण्यासाठी DWU24 होम स्क्रीनवर इन्स्टॉल करा.',
+      unsupportedGuide: 'या ब्राउझरमध्ये पुश अलर्ट समर्थित नाहीत.',
+      unavailableGuide: 'अलर्ट सेवा सध्या उपलब्ध नाही. कृपया नंतर पुन्हा प्रयत्न करा.',
+      countriesLabel: 'देश',
+      statesLabel: 'राज्ये',
+      categoriesLabel: 'विभाग',
+      languageLabel: 'भाषा',
+      breakingOnlyLabel: 'फक्त ब्रेकिंग',
+      allCountries: 'सर्व देश',
+      allStates: 'सर्व राज्ये',
+      allCategories: 'सर्व विभाग',
+      searchCountries: 'देश शोधा...',
+      searchStates: 'राज्य शोधा...',
+      maxReached: 'कमाल 20 निवडले',
+      toggleOn: 'ON',
+      toggleOff: 'OFF',
+      clearSelection: 'काढा',
+      close: 'बंद करा',
+      adminTestTitle: 'अॅडमिन डिव्हाइस चाचणी',
+      adminTestBtn: 'या डिव्हाइसवर टेस्ट पाठवा',
+      adminTestHint: 'फक्त याच डिव्हाइसवर टेस्ट अलर्ट पाठवला जातो.',
+      adminTestOk: 'या डिव्हाइसवर टेस्ट अलर्ट पाठवला.',
+      adminTestFail: 'टेस्ट अलर्ट पाठवता आला नाही.',
+      serverSaveFailed: 'सर्व्हरवर सबस्क्रिप्शन सेव्ह झाले नाही. अलर्ट बंद आहेत.',
+      enableFailed: 'अलर्ट सुरू करता आले नाहीत. पुन्हा प्रयत्न करा.',
+      disableFailed: 'ब्राउझरमध्ये अलर्ट बंद करता आले नाहीत.',
+      saveFailed: 'सर्व्हरवर पसंती अपडेट करता आल्या नाहीत.',
+      working: 'सुरू आहे...',
+      selectedCount: 'निवडले',
+    },
+    es: {
+      btnLabel: 'Alertas',
+      title: 'Alertas de última hora',
+      subtitle: 'Elige temas y regiones para las notificaciones en este dispositivo.',
+      honestNote: 'Sin cuenta. Las preferencias se guardan en este dispositivo y solo se sincronizan cuando las alertas están activadas.',
+      statusChecking: 'Comprobando',
+      statusOff: 'APAGADO (OFF)',
+      statusOn: 'ACTIVO (ON)',
+      statusBlocked: 'Bloqueado',
+      statusUnsupported: 'No compatible',
+      statusUnavailable: 'No disponible',
+      statusError: 'Error',
+      enableBtn: 'Activar alertas',
+      finishBtn: 'Completar configuración',
+      disableBtn: 'Desactivar alertas',
+      savePrefsBtn: 'Guardar preferencias',
+      unsavedChanges: 'Cambios sin guardar',
+      savedLocalOnly: 'Guardado solo en este dispositivo (alertas desactivadas).',
+      savedServerOk: 'Preferencias guardadas.',
+      cleanupPending: 'Alertas desactivadas en este dispositivo. Limpieza del servidor pendiente.',
+      blockedGuide: 'Las notificaciones están bloqueadas en la configuración del navegador. Permite notificaciones para DWU24 y vuelve a intentarlo.',
+      iosGuide: 'Instala DWU24 en la pantalla de inicio para activar las alertas.',
+      unsupportedGuide: 'Las alertas push no son compatibles con este navegador.',
+      unavailableGuide: 'El servicio de alertas no está disponible en este momento.',
+      countriesLabel: 'Países',
+      statesLabel: 'Estados',
+      categoriesLabel: 'Categorías',
+      languageLabel: 'Idioma',
+      breakingOnlyLabel: 'Solo última hora',
+      allCountries: 'Todos los países',
+      allStates: 'Todos los estados',
+      allCategories: 'Todas las categorías',
+      searchCountries: 'Buscar países...',
+      searchStates: 'Buscar estados...',
+      maxReached: 'Máx. 20 seleccionados',
+      toggleOn: 'ON',
+      toggleOff: 'OFF',
+      clearSelection: 'Limpiar',
+      close: 'Cerrar',
+      adminTestTitle: 'Prueba admin en este dispositivo',
+      adminTestBtn: 'Enviar prueba a este dispositivo',
+      adminTestHint: 'Envía una alerta de prueba solo a este dispositivo.',
+      adminTestOk: 'Alerta de prueba enviada a este dispositivo.',
+      adminTestFail: 'No se pudo enviar la alerta de prueba.',
+      serverSaveFailed: 'No se pudo guardar en el servidor. Las alertas siguen desactivadas.',
+      enableFailed: 'No se pudieron activar las alertas.',
+      disableFailed: 'No se pudieron desactivar las alertas en el navegador.',
+      saveFailed: 'No se pudieron actualizar las preferencias.',
+      working: 'Procesando...',
+      selectedCount: 'seleccionados',
+    },
+    fr: {
+      btnLabel: 'Alertes',
+      title: 'Alertes info',
+      subtitle: 'Choisissez vos thèmes et régions pour les notifications sur cet appareil.',
+      honestNote: 'Aucun compte requis. Vos préférences sont enregistrées sur cet appareil et synchronisées uniquement lorsque les alertes sont activées.',
+      statusChecking: 'Vérification',
+      statusOff: 'DÉSACTIVÉ (OFF)',
+      statusOn: 'ACTIVÉ (ON)',
+      statusBlocked: 'Bloqué',
+      statusUnsupported: 'Non pris en charge',
+      statusUnavailable: 'Indisponible',
+      statusError: 'Erreur',
+      enableBtn: 'Activer les alertes',
+      finishBtn: 'Terminer la configuration',
+      disableBtn: 'Désactiver les alertes',
+      savePrefsBtn: 'Enregistrer les préférences',
+      unsavedChanges: 'Modifications non enregistrées',
+      savedLocalOnly: 'Enregistré sur cet appareil uniquement (alertes désactivées).',
+      savedServerOk: 'Préférences enregistrées.',
+      cleanupPending: 'Alertes désactivées sur cet appareil. Nettoyage serveur en attente.',
+      blockedGuide: 'Les notifications sont bloquées dans les paramètres du navigateur. Autorisez DWU24 dans les paramètres du site.',
+      iosGuide: 'Ajoutez DWU24 à l’écran d’accueil pour activer les alertes.',
+      unsupportedGuide: 'Les alertes push ne sont pas prises en charge sur ce navigateur.',
+      unavailableGuide: 'Le service d’alertes est indisponible pour le moment.',
+      countriesLabel: 'Pays',
+      statesLabel: 'États / Régions',
+      categoriesLabel: 'Catégories',
+      languageLabel: 'Langue',
+      breakingOnlyLabel: 'Urgent uniquement',
+      allCountries: 'Tous les pays',
+      allStates: 'Tous les états',
+      allCategories: 'Toutes les catégories',
+      searchCountries: 'Rechercher un pays...',
+      searchStates: 'Rechercher un état...',
+      maxReached: 'Max. 20 sélectionnés',
+      toggleOn: 'ON',
+      toggleOff: 'OFF',
+      clearSelection: 'Effacer',
+      close: 'Fermer',
+      adminTestTitle: 'Test admin sur cet appareil',
+      adminTestBtn: 'Envoyer un test sur cet appareil',
+      adminTestHint: 'Envoie une alerte test uniquement sur cet appareil.',
+      adminTestOk: 'Alerte test envoyée sur cet appareil.',
+      adminTestFail: 'Échec de l’envoi du test.',
+      serverSaveFailed: 'Impossible d’enregistrer sur le serveur. Les alertes restent désactivées.',
+      enableFailed: 'Impossible d’activer les alertes.',
+      disableFailed: 'Impossible de désactiver les alertes dans le navigateur.',
+      saveFailed: 'Impossible de mettre à jour les préférences.',
+      working: 'Traitement...',
+      selectedCount: 'sélectionnés',
+    },
+  };
+  return m[langCode] || m.en;
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+  const padded = String(base64Url || '').replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  const raw = atob(padded + '='.repeat(padLen));
+  const buf = new ArrayBuffer(raw.length);
+  const arr = new Uint8Array(buf);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
+
+function sanitizeAlertStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 60);
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      out.push(clean);
+      if (out.length >= PUSH_MAX_PREF_ITEMS) break;
+    }
+  }
+  return out;
+}
+
+function idbWritePushPrefs(prefs: AlertPrefs): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') return resolve();
+      const req = indexedDB.open(PUSH_IDB_NAME, PUSH_IDB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(PUSH_IDB_STORE)) {
+          db.createObjectStore(PUSH_IDB_STORE);
+        }
+      };
+      req.onerror = () => resolve();
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction(PUSH_IDB_STORE, 'readwrite');
+          tx.objectStore(PUSH_IDB_STORE).put(prefs, PUSH_IDB_KEY);
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => { db.close(); resolve(); };
+        } catch {
+          try { db.close(); } catch {}
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function loadLocalAlertPrefs(): AlertPrefs | null {
+  try {
+    const raw = localStorage.getItem(ALERT_PREFS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const lang = typeof parsed.language === 'string' && LANGUAGES.some(l => l.code === parsed.language)
+      ? parsed.language
+      : 'en';
+    return {
+      countries: sanitizeAlertStringList(parsed.countries),
+      states: sanitizeAlertStringList(parsed.states),
+      categories: sanitizeAlertStringList(parsed.categories),
+      language: lang,
+      breakingOnly: typeof parsed.breakingOnly === 'boolean' ? parsed.breakingOnly : true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalAlertPrefs(prefs: AlertPrefs) {
+  try {
+    localStorage.setItem(ALERT_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {}
+  void idbWritePushPrefs(prefs);
+}
+
+function serializeAlertPrefs(prefs: AlertPrefs): string {
+  return JSON.stringify({
+    countries: [...prefs.countries].sort((a, b) => a.localeCompare(b)),
+    states: [...prefs.states].sort((a, b) => a.localeCompare(b)),
+    categories: [...prefs.categories].sort((a, b) => a.localeCompare(b)),
+    language: prefs.language,
+    breakingOnly: Boolean(prefs.breakingOnly),
+  });
+}
+
+function getSwRegistrationReady(timeoutMs = 5000): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve(null);
+  return Promise.race([
+    navigator.serviceWorker.ready.catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+  ]);
+}
+
 function Dwu24BrandedCard({
   headline,
   category,
@@ -2003,6 +2957,7 @@ interface MemoNewsCardProps {
   forCreatorsLabel: string;
   verifiedSourceFallback: string;
   translationFallbackNote?: string;
+  langCode?: string;
   onOpenDetail: (item: any) => void;
   onShowTrustModal: () => void;
   onTrackShare: () => void;
@@ -2050,6 +3005,7 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   forCreatorsLabel,
   verifiedSourceFallback,
   translationFallbackNote,
+  langCode = 'en',
   onOpenDetail,
   onShowTrustModal,
   onTrackShare,
@@ -2057,6 +3013,9 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
   onOpenCreatorKit,
   onToggleSave,
 }: MemoNewsCardProps) {
+  const [showAllClusterSources, setShowAllClusterSources] = useState(false);
+  const clusterMeta = extractClusterMeta(item);
+  const cUi = getClusterUiText(langCode);
 
   return (
     <article
@@ -2124,28 +3083,98 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
         </div>
       )}
 
-      {/* E-E-A-T Honest Verification & Multi-Source Truth Score (2+ sources only) */}
-      <div className="flex items-center flex-wrap gap-1.5 text-[10px]">
-        <span className={`px-1.5 py-0.5 rounded font-black ${dwuVerifiedClass}`}>{dwuVerifiedLabel}</span>
-        {confirmedCount >= 2 && (
-          <span title={truthBreakdown} className={`px-1.5 py-0.5 rounded font-black cursor-help ${truthBadgeClass}`}>
-            {truthScoreLabel} {truthScore}/100 · {confirmedCount} {sourcesWordLabel}
+      {/* Cross-Source Cluster Badge (honest reporting count, no truth score) or Single-Source Badge */}
+      {clusterMeta.isCluster ? (
+        <div className="space-y-1.5 text-[10px] min-w-0">
+          <div className="flex items-center flex-wrap gap-1.5">
+            <span className="px-2 py-0.5 rounded bg-blue-700 text-white font-black whitespace-normal break-words">
+              {cUi.reportedBy(clusterMeta.sourceCount)}
+            </span>
+            {firstBadgeText && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-black font-black">{firstBadgeText}</span>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowAllClusterSources(prev => !prev);
+              }}
+              className="font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              {showAllClusterSources ? cUi.hideSources : cUi.viewAllSources}
+            </button>
+          </div>
+          {clusterMeta.displaySourceNames.length > 0 && (
+            <div className="text-[11px] font-semibold text-gray-700 dark:text-gray-300 break-words leading-snug">
+              {clusterMeta.displaySourceNames.join(' · ')}
+              {clusterMeta.extraSourcesCount > 0 ? ` ${cUi.moreCount(clusterMeta.extraSourcesCount)}` : ''}
+            </div>
+          )}
+          {(clusterMeta.firstReportedText || clusterMeta.hasDistinctLatestUpdate) && (
+            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+              {clusterMeta.firstReportedText && (
+                <span>{cUi.firstReported}: {clusterMeta.firstReportedText}</span>
+              )}
+              {clusterMeta.hasDistinctLatestUpdate && (
+                <span>{cUi.latestUpdate}: {clusterMeta.latestUpdateText}</span>
+              )}
+            </div>
+          )}
+          {showAllClusterSources && clusterMeta.clusterSources.length > 0 && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1 p-2 rounded-md border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/30 space-y-1.5 overflow-hidden"
+            >
+              {clusterMeta.clusterSources.map((src, sIdx) => (
+                <div key={`${clusterMeta.clusterId}-src-${sIdx}`} className="border-b last:border-b-0 border-blue-100 dark:border-blue-900/40 pb-1.5 last:pb-0 space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                    <span className="font-black text-gray-900 dark:text-white break-words">{src.source}</span>
+                    {src.publishedAt > 0 && (
+                      <span className="text-gray-500 dark:text-gray-400">{formatClusterTimestamp(src.publishedAt)}</span>
+                    )}
+                  </div>
+                  {src.title && (
+                    <div className="text-[11px] text-gray-700 dark:text-gray-300 leading-snug break-words">{src.title}</div>
+                  )}
+                  {src.url && (
+                    <a
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-block text-[10px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline break-all"
+                    >
+                      {cUi.originalLink} ↗
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center flex-wrap gap-1.5 text-[10px]">
+          <span className={`px-1.5 py-0.5 rounded font-black ${dwuVerifiedClass}`}>{dwuVerifiedLabel}</span>
+          {confirmedCount >= 2 && (
+            <span title={truthBreakdown} className={`px-1.5 py-0.5 rounded font-black cursor-help ${truthBadgeClass}`}>
+              {truthScoreLabel} {truthScore}/100 · {confirmedCount} {sourcesWordLabel}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onShowTrustModal(); }}
+            className="font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            {whyTrustLabel}
+          </button>
+          {firstBadgeText && (
+            <span className="px-1.5 py-0.5 rounded bg-amber-400 text-black font-black">{firstBadgeText}</span>
+          )}
+          <span className="text-gray-500 dark:text-gray-400 truncate">
+            {sourcesListLength > 1 ? `${sourcesWordLabel}: ${(item as any).sourcesList.join(' + ')} | ` : ''}{checkedLabel}: {todayChecked} | {typeWordLabel}: {sourceType}
           </span>
-        )}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onShowTrustModal(); }}
-          className="font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
-        >
-          {whyTrustLabel}
-        </button>
-        {firstBadgeText && (
-          <span className="px-1.5 py-0.5 rounded bg-amber-400 text-black font-black">{firstBadgeText}</span>
-        )}
-        <span className="text-gray-500 dark:text-gray-400 truncate">
-          {sourcesListLength > 1 ? `${sourcesWordLabel}: ${(item as any).sourcesList.join(' + ')} | ` : ''}{checkedLabel}: {todayChecked} | {typeWordLabel}: {sourceType}
-        </span>
-      </div>
+        </div>
+      )}
 
       {/* Share To AI + For Creators Compact Row */}
       <div className="flex flex-wrap items-center gap-1 text-[10px]">
@@ -2193,9 +3222,11 @@ const MemoNewsCard = React.memo(function MemoNewsCard({
       </div>
 
       {/* 5. Footer */}
-      <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center gap-2 text-xs">
-        <span className="font-bold text-gray-800 dark:text-gray-200 truncate max-w-[45%]">
-          {sourcesListLength > 1 ? `${sourcesWordLabel}: ${item.source}` : (item.source || verifiedSourceFallback)}
+      <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex flex-wrap justify-between items-center gap-2 text-xs">
+        <span className="font-bold text-gray-800 dark:text-gray-200 break-words max-w-[60%] leading-snug">
+          {clusterMeta.isCluster
+            ? getAggregatedCreditLabel(item.source)
+            : (sourcesListLength > 1 ? `${sourcesWordLabel}: ${item.source}` : (item.source || verifiedSourceFallback))}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -5342,6 +6373,9 @@ function AppCore() {
     engine: { running: true }
   });
   const [newsSearchAdmin, setNewsSearchAdmin] = useState('');
+  const [sourceHealthQuery, setSourceHealthQuery] = useState('');
+  const [sourceHealthStatusFilter, setSourceHealthStatusFilter] = useState('all');
+  const [sourceHealthRefreshing, setSourceHealthRefreshing] = useState(false);
   const [rejectedNewsIds, setRejectedNewsIds] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('dwu_rejected') || '[]'); } catch { return []; }
   });
@@ -6495,6 +7529,400 @@ function AppCore() {
     try { localStorage.setItem('dwu24_saved_articles', JSON.stringify(savedArticles)); } catch {}
   }, [savedArticles]);
   const [showOnlySaved, setShowOnlySaved] = useState(false);
+  const [showDailyBrief, setShowDailyBrief] = useState(false);
+  const [dailyBriefTab, setDailyBriefTab] = useState<'brief' | 'saved'>('brief');
+  const [savedDailyBrief, setSavedDailyBrief] = useState<OfflineDailyBriefRecord | null>(null);
+  const [offlineSavedArticles, setOfflineSavedArticles] = useState<OfflineBriefArticle[]>([]);
+  const [offlineStorageError, setOfflineStorageError] = useState<string>('');
+  const [confirmClearOffline, setConfirmClearOffline] = useState(false);
+
+  // STEP 16D: Web Push Alerts modal & preferences state (never requests permission on load)
+  const [showAlertsModal, setShowAlertsModal] = useState(false);
+  const [alertStatus, setAlertStatus] = useState<AlertStatus>('checking');
+  const [alertNeedsFinishSetup, setAlertNeedsFinishSetup] = useState(false);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertFeedback, setAlertFeedback] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
+  const [alertCountryQuery, setAlertCountryQuery] = useState('');
+  const [alertStateQuery, setAlertStateQuery] = useState('');
+  const [alertTestBusy, setAlertTestBusy] = useState(false);
+  const [alertTestResult, setAlertTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [alertPrefs, setAlertPrefs] = useState<AlertPrefs>(() => {
+    const saved = loadLocalAlertPrefs();
+    if (saved) return saved;
+    const defCountry = initialGeoLoc.current.country && initialGeoLoc.current.country !== 'All World'
+      ? [initialGeoLoc.current.country]
+      : [];
+    const defLang = (() => {
+      try {
+        const l = localStorage.getItem('dwu24_lang') || 'en';
+        return LANGUAGES.some(x => x.code === l) ? l : 'en';
+      } catch {
+        return 'en';
+      }
+    })();
+    return {
+      countries: defCountry,
+      states: [],
+      categories: [],
+      language: defLang,
+      breakingOnly: true,
+    };
+  });
+  const [savedAlertPrefsSig, setSavedAlertPrefsSig] = useState<string>(() => serializeAlertPrefs(alertPrefs));
+  const alertPrefsDirty = serializeAlertPrefs(alertPrefs) !== savedAlertPrefsSig;
+
+  const alertCountryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of geoCountries) {
+      if (c && c !== 'All World') set.add(c);
+    }
+    for (const c of Object.keys(GEO_HIERARCHY_FALLBACK.states)) {
+      if (c && c !== 'All World') set.add(c);
+    }
+    return Array.from(set);
+  }, [geoCountries]);
+
+  const alertStateOptions = useMemo(() => {
+    const set = new Set<string>();
+    const activeCountries = alertPrefs.countries.length > 0
+      ? alertPrefs.countries
+      : Object.keys(GEO_HIERARCHY_FALLBACK.states);
+    for (const country of activeCountries) {
+      const list = GEO_HIERARCHY_FALLBACK.states[country] || [];
+      for (const s of list) if (s) set.add(s);
+    }
+    return Array.from(set);
+  }, [alertPrefs.countries]);
+
+  const alertCategoryOptions = useMemo(
+    () => CATEGORIES.filter(c => c.id !== 'All').map(c => c.id),
+    []
+  );
+
+  const openAlertsModal = useCallback(() => {
+    setAlertFeedback(null);
+    setAlertTestResult(null);
+    setAlertStatus('checking');
+    // Pre-fill defaults from current filters only if user has never saved preferences yet
+    if (!loadLocalAlertPrefs()) {
+      const nextDef: AlertPrefs = {
+        countries: selectedCountry && selectedCountry !== 'All World' ? [selectedCountry] : [],
+        states: [],
+        categories: currentCategory && currentCategory !== 'All' ? [currentCategory] : [],
+        language: LANGUAGES.some(l => l.code === currentLang) ? currentLang : 'en',
+        breakingOnly: true,
+      };
+      setAlertPrefs(nextDef);
+      setSavedAlertPrefsSig(serializeAlertPrefs(nextDef));
+    }
+    setShowAlertsModal(true);
+  }, [selectedCountry, currentCategory, currentLang]);
+
+  const refreshAlertStatus = useCallback(async () => {
+    setAlertStatus('checking');
+    setAlertNeedsFinishSetup(false);
+    const hasSupport =
+      typeof window !== 'undefined' &&
+      Boolean(window.isSecureContext) &&
+      'Notification' in window &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window;
+    if (!hasSupport) {
+      setAlertStatus('unsupported');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      setAlertStatus('blocked');
+      return;
+    }
+    try {
+      const reg = await getSwRegistrationReady(4500);
+      if (!reg) {
+        setAlertStatus('unavailable');
+        return;
+      }
+      const existingSub = await reg.pushManager.getSubscription();
+      if (existingSub) {
+        setAlertStatus('on');
+        const currentSaved = loadLocalAlertPrefs();
+        if (currentSaved) {
+          void idbWritePushPrefs(currentSaved);
+        } else {
+          void idbWritePushPrefs(alertPrefs);
+        }
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        setAlertNeedsFinishSetup(true);
+        setAlertStatus('off');
+        return;
+      }
+      const keyRes = await fetch('/api/push/public-key', { cache: 'no-store' });
+      if (!keyRes.ok) {
+        setAlertStatus('unavailable');
+        return;
+      }
+      const keyJson = await keyRes.json().catch(() => null);
+      if (!keyJson?.success || typeof keyJson.publicKey !== 'string' || !keyJson.publicKey.trim()) {
+        setAlertStatus('unavailable');
+        return;
+      }
+      setAlertStatus('off');
+    } catch {
+      setAlertStatus('error');
+    }
+  }, [alertPrefs]);
+
+  useEffect(() => {
+    if (!showAlertsModal) return;
+    void refreshAlertStatus();
+    // Intentionally run when modal opens only; never request permission here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showAlertsModal]);
+
+  // Listen for SW pushsubscriptionchange resync request (no permission prompt!)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = async (event: MessageEvent) => {
+      if (event.data?.type !== 'DWU24_PUSH_RESYNC_REQUIRED') return;
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      try {
+        const reg = await getSwRegistrationReady(4500);
+        const sub = await reg?.pushManager.getSubscription();
+        if (!sub) return;
+        const prefsToSync = loadLocalAlertPrefs();
+        if (!prefsToSync) return;
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub.toJSON(), preferences: prefsToSync }),
+        });
+      } catch {}
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, []);
+
+  const toggleAlertMultiItem = (field: 'countries' | 'states' | 'categories', value: string) => {
+    setAlertPrefs(prev => {
+      const list = prev[field];
+      const exists = list.some(x => x.toLowerCase() === value.toLowerCase());
+      if (exists) {
+        const nextList = list.filter(x => x.toLowerCase() !== value.toLowerCase());
+        const next = { ...prev, [field]: nextList };
+        if (field === 'countries' && nextList.length > 0) {
+          const allowedStates = new Set(
+            nextList.flatMap(c => GEO_HIERARCHY_FALLBACK.states[c] || []).map(s => s.toLowerCase())
+          );
+          next.states = prev.states.filter(s => allowedStates.has(s.toLowerCase()));
+        }
+        return next;
+      }
+      if (list.length >= PUSH_MAX_PREF_ITEMS) return prev;
+      return { ...prev, [field]: [...list, value] };
+    });
+  };
+
+  const handleEnableAlerts = async () => {
+    const aUi = getAlertsUiText(currentLang);
+    setAlertFeedback(null);
+    setAlertTestResult(null);
+    const hasSupport =
+      typeof window !== 'undefined' &&
+      Boolean(window.isSecureContext) &&
+      'Notification' in window &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window;
+    if (!hasSupport) {
+      setAlertStatus('unsupported');
+      return;
+    }
+
+    setAlertBusy(true);
+    let createdSub: PushSubscription | null = null;
+    try {
+      const keyRes = await fetch('/api/push/public-key', { cache: 'no-store' });
+      if (!keyRes.ok) {
+        setAlertStatus('unavailable');
+        setAlertFeedback({ kind: 'warn', text: aUi.unavailableGuide });
+        return;
+      }
+      const keyJson = await keyRes.json().catch(() => null);
+      const vapidPublicKey = typeof keyJson?.publicKey === 'string' ? keyJson.publicKey.trim() : '';
+      if (!keyJson?.success || !vapidPublicKey) {
+        setAlertStatus('unavailable');
+        setAlertFeedback({ kind: 'warn', text: aUi.unavailableGuide });
+        return;
+      }
+
+      const permission = await Notification.requestPermission();
+      if (permission === 'denied') {
+        setAlertStatus('blocked');
+        setAlertNeedsFinishSetup(false);
+        setAlertFeedback({ kind: 'warn', text: aUi.blockedGuide });
+        return;
+      }
+      if (permission !== 'granted') {
+        setAlertStatus('off');
+        setAlertNeedsFinishSetup(false);
+        return;
+      }
+
+      const reg = await getSwRegistrationReady(6000);
+      if (!reg) {
+        setAlertStatus('error');
+        setAlertFeedback({ kind: 'error', text: aUi.enableFailed });
+        return;
+      }
+
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToUint8Array(vapidPublicKey),
+        });
+        createdSub = sub;
+      }
+
+      const saveRes = await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON(), preferences: alertPrefs }),
+      });
+      const saveJson = await saveRes.json().catch(() => null);
+      if (!saveRes.ok || !saveJson?.success) {
+        if (createdSub) {
+          await createdSub.unsubscribe().catch(() => {});
+        }
+        setAlertStatus('error');
+        setAlertFeedback({ kind: 'error', text: aUi.serverSaveFailed });
+        return;
+      }
+
+      saveLocalAlertPrefs(alertPrefs);
+      setSavedAlertPrefsSig(serializeAlertPrefs(alertPrefs));
+      setAlertNeedsFinishSetup(false);
+      setAlertStatus('on');
+      setAlertFeedback({ kind: 'ok', text: aUi.savedServerOk });
+    } catch {
+      if (createdSub) {
+        await createdSub.unsubscribe().catch(() => {});
+      }
+      setAlertStatus('error');
+      setAlertFeedback({ kind: 'error', text: aUi.enableFailed });
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const handleDisableAlerts = async () => {
+    const aUi = getAlertsUiText(currentLang);
+    setAlertBusy(true);
+    setAlertFeedback(null);
+    setAlertTestResult(null);
+    try {
+      const reg = await getSwRegistrationReady(5000);
+      const sub = await reg?.pushManager.getSubscription();
+      let serverCleanupOk = true;
+      if (sub) {
+        try {
+          const unsubRes = await fetch('/api/push/unsubscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          if (!unsubRes.ok) serverCleanupOk = false;
+        } catch {
+          serverCleanupOk = false;
+        }
+        const browserUnsubOk = await sub.unsubscribe().catch(() => false);
+        if (!browserUnsubOk) {
+          setAlertFeedback({ kind: 'error', text: aUi.disableFailed });
+          return;
+        }
+      }
+      saveLocalAlertPrefs(alertPrefs);
+      setAlertNeedsFinishSetup(false);
+      setAlertStatus('off');
+      if (!serverCleanupOk) {
+        setAlertFeedback({ kind: 'warn', text: aUi.cleanupPending });
+      }
+    } catch {
+      setAlertFeedback({ kind: 'error', text: aUi.disableFailed });
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const handleSaveAlertPrefs = async () => {
+    const aUi = getAlertsUiText(currentLang);
+    setAlertFeedback(null);
+    if (alertStatus !== 'on') {
+      saveLocalAlertPrefs(alertPrefs);
+      setSavedAlertPrefsSig(serializeAlertPrefs(alertPrefs));
+      setAlertFeedback({ kind: 'ok', text: aUi.savedLocalOnly });
+      return;
+    }
+
+    setAlertBusy(true);
+    try {
+      const reg = await getSwRegistrationReady(5000);
+      const sub = await reg?.pushManager.getSubscription();
+      if (!sub) {
+        setAlertStatus('off');
+        setAlertNeedsFinishSetup(Notification.permission === 'granted');
+        setAlertFeedback({ kind: 'error', text: aUi.saveFailed });
+        return;
+      }
+      const res = await fetch('/api/push/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: sub.endpoint, preferences: alertPrefs }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setAlertFeedback({ kind: 'error', text: aUi.saveFailed });
+        return;
+      }
+      saveLocalAlertPrefs(alertPrefs);
+      setSavedAlertPrefsSig(serializeAlertPrefs(alertPrefs));
+      setAlertFeedback({ kind: 'ok', text: aUi.savedServerOk });
+    } catch {
+      setAlertFeedback({ kind: 'error', text: aUi.saveFailed });
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const handleAdminTestThisDevice = async () => {
+    const aUi = getAlertsUiText(currentLang);
+    if (!isAdminAuthenticated || !getAdminSessionToken() || alertStatus !== 'on') return;
+    setAlertTestBusy(true);
+    setAlertTestResult(null);
+    try {
+      const reg = await getSwRegistrationReady(5000);
+      const sub = await reg?.pushManager.getSubscription();
+      if (!sub) {
+        setAlertTestResult({ ok: false, text: aUi.adminTestFail });
+        return;
+      }
+      const res = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Number(data?.sent || 0) >= 1) {
+        setAlertTestResult({ ok: true, text: aUi.adminTestOk });
+      } else {
+        setAlertTestResult({ ok: false, text: aUi.adminTestFail });
+      }
+    } catch {
+      setAlertTestResult({ ok: false, text: aUi.adminTestFail });
+    } finally {
+      setAlertTestBusy(false);
+    }
+  };
   
   const [showMyFeedModal, setShowMyFeedModal] = useState(false);
   const [myFeedCategories, setMyFeedCategories] = useState<{ [key: string]: boolean }>({
@@ -6762,6 +8190,7 @@ function AppCore() {
 
   // Progressive card windowing (20 news at a time + Load More on scroll)
   const [visibleCardCount, setVisibleCardCount] = useState<number>(20);
+  const [expandedHeroClusterId, setExpandedHeroClusterId] = useState<string | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Enforce max 1s initial cold-start skeleton shimmer
@@ -7589,6 +9018,189 @@ function AppCore() {
     });
   }, [filteredNews, myCity, myCityFallbackState, hasExactMyCityMatches, localFirst, activeLocation, breakingNewsIds, pinnedNewsIds]);
 
+  const groupedNews = useMemo(() => groupItemsByCluster(sortedNews), [sortedNews]);
+
+  const dailyBriefItems = useMemo<OfflineBriefArticle[]>(() => {
+    if (!groupedNews || groupedNews.length === 0) return [];
+    const now = Date.now();
+    const candidates = groupedNews
+      .map((item) => {
+        const pubTs = Number(item?.pubDate || 0);
+        const hasValidDate = Number.isFinite(pubTs) && pubTs > 0 && pubTs <= now + 6 * 3600_000;
+        const ageMs = hasValidDate ? Math.max(0, now - pubTs) : Number.POSITIVE_INFINITY;
+        const cMeta = extractClusterMeta(item);
+        const hasRealImg = Boolean(item?.image && !String(item.image).includes('unsplash.com') && /^https?:\/\//i.test(String(item.image)));
+        const titleLoc = getLocalizedField(item, 'title', currentLang) || '';
+        const summaryLoc = getLocalizedField(item, 'summary', currentLang) || '';
+        const hasRealSummary = Boolean(summaryLoc && summaryLoc.trim() && summaryLoc.trim() !== titleLoc.trim());
+        const isRecentBreaking = hasValidDate && ageMs <= 6 * 3600_000 && isItemBreakingNow(item);
+        let score = 0;
+        if (hasValidDate) {
+          if (ageMs <= 24 * 3600_000) score += 60;
+          else if (ageMs <= 3 * 24 * 3600_000) score += 40;
+          else if (ageMs <= 14 * 24 * 3600_000) score += 20;
+          else score += 5;
+        }
+        if (cMeta.isCluster) score += 35 + Math.min(20, (cMeta.sourceCount - 1) * 6);
+        if (isRecentBreaking) score += 25;
+        if (currentCountry && currentCountry !== 'All World' && String(item?.country || '').toLowerCase() === currentCountry.toLowerCase()) score += 15;
+        if (currentCategory && currentCategory !== 'All' && String(item?.category || '').toLowerCase() === currentCategory.toLowerCase()) score += 15;
+        if (hasRealImg) score += 6;
+        if (hasRealSummary) score += 8;
+        return { item, pubTs: hasValidDate ? pubTs : 0, hasValidDate, score, titleLoc, summaryLoc };
+      })
+      .sort((a, b) => {
+        if (a.hasValidDate !== b.hasValidDate) return a.hasValidDate ? -1 : 1;
+        if (b.score !== a.score) return b.score - a.score;
+        return b.pubTs - a.pubTs;
+      });
+
+    const MAX_BRIEF = 10;
+    const enforceCatDiversity = !currentCategory || currentCategory === 'All';
+    const picked: typeof candidates = [];
+    const pickedIds = new Set<string>();
+    const catCount = new Map<string, number>();
+    const pubCount = new Map<string, number>();
+
+    // Pass 1: enforce category & publisher diversity
+    for (const c of candidates) {
+      if (picked.length >= MAX_BRIEF) break;
+      const cid = String(c.item?.id || c.item?.link || c.titleLoc);
+      if (pickedIds.has(cid)) continue;
+      const cat = String(c.item?.category || 'World');
+      const pub = cleanClusterEntityName(c.item?.source).toLowerCase() || 'unknown';
+      if (enforceCatDiversity && (catCount.get(cat) || 0) >= 2) continue;
+      if ((pubCount.get(pub) || 0) >= 2) continue;
+      picked.push(c);
+      pickedIds.add(cid);
+      catCount.set(cat, (catCount.get(cat) || 0) + 1);
+      pubCount.set(pub, (pubCount.get(pub) || 0) + 1);
+    }
+
+    // Pass 2: backfill remaining slots up to 10 if diversity cap left fewer stories
+    if (picked.length < MAX_BRIEF) {
+      for (const c of candidates) {
+        if (picked.length >= MAX_BRIEF) break;
+        const cid = String(c.item?.id || c.item?.link || c.titleLoc);
+        if (pickedIds.has(cid)) continue;
+        picked.push(c);
+        pickedIds.add(cid);
+      }
+    }
+
+    return picked.map((c) => buildOfflineArticleRecord(c.item, c.titleLoc, c.summaryLoc, now));
+  }, [groupedNews, currentLang, currentCountry, currentCategory, breakingNewsIds, pinnedNewsIds]);
+
+  const estimateBriefReadMin = (items: OfflineBriefArticle[]): number => {
+    const words = items.reduce((acc, it) => {
+      const txt = `${it.headline || ''} ${it.summary || ''}`.trim();
+      return acc + (txt ? txt.split(/\s+/).length : 0);
+    }, 0);
+    return Math.max(1, Math.round(words / 180));
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [brief, saved] = await Promise.all([idbGetDailyBrief(), idbGetAllSavedArticles()]);
+        if (!active) return;
+        if (brief && Array.isArray(brief.items) && brief.items.length > 0) setSavedDailyBrief(brief);
+        setOfflineSavedArticles(saved);
+        setOfflineStorageError('');
+      } catch {
+        if (active) setOfflineStorageError(getDailyBriefUiText(currentLang).storageError);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const persistDailyBrief = useCallback(async (itemsToSave: OfflineBriefArticle[], langCode: string) => {
+    if (!itemsToSave || itemsToSave.length === 0) return;
+    const now = Date.now();
+    const record: OfflineDailyBriefRecord = {
+      id: 'latest',
+      dateIst: formatIstDate(now),
+      generatedAt: now,
+      language: langCode,
+      readTimeMin: estimateBriefReadMin(itemsToSave),
+      items: itemsToSave.slice(0, 10),
+    };
+    try {
+      await idbSaveDailyBrief(record);
+      setSavedDailyBrief(record);
+      setOfflineStorageError('');
+    } catch {
+      setOfflineStorageError(getDailyBriefUiText(langCode).storageError);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOnline || dailyBriefItems.length === 0) return;
+    const timer = setTimeout(() => {
+      persistDailyBrief(dailyBriefItems, currentLang);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [isOnline, dailyBriefItems.map((x) => x.id).join('|'), currentLang, persistDailyBrief]);
+
+  const handleToggleOfflineArticle = async (article: OfflineBriefArticle) => {
+    const exists = offlineSavedArticles.some((a) => a.id === article.id);
+    try {
+      if (exists) {
+        await idbRemoveArticle(article.id);
+        setOfflineSavedArticles((prev) => prev.filter((a) => a.id !== article.id));
+      } else {
+        const next = await idbSaveArticle({ ...article, savedAt: Date.now() });
+        setOfflineSavedArticles(next);
+      }
+      setOfflineStorageError('');
+    } catch {
+      setOfflineStorageError(getDailyBriefUiText(currentLang).storageError);
+    }
+  };
+
+  const handleClearOfflineData = async () => {
+    try {
+      await idbClearAllOfflineData();
+      setSavedDailyBrief(null);
+      setOfflineSavedArticles([]);
+      setConfirmClearOffline(false);
+      setOfflineStorageError('');
+      setToastMessage(getDailyBriefUiText(currentLang).clearedMsg);
+      setTimeout(() => setToastMessage(null), 2200);
+    } catch {
+      setOfflineStorageError(getDailyBriefUiText(currentLang).storageError);
+    }
+  };
+
+  const openArticleFromBrief = (art: OfflineBriefArticle) => {
+    const match = newsList.find((n: any) => String(n?.id || '') === art.id || (art.url && sanitizeExternalUrl(n?.link) === art.url));
+    if (match) {
+      setShowDailyBrief(false);
+      openDetail(match);
+      return;
+    }
+    const synthetic = {
+      id: art.id,
+      title: { en: art.headlineEn || art.headline, [currentLang]: art.headline },
+      summary: { en: art.summary, [currentLang]: art.summary },
+      fullStory: { en: art.articleText || art.summary },
+      source: art.source,
+      category: art.category,
+      country: art.country,
+      pubDate: art.publishedAt || 0,
+      link: art.url || '',
+      image: art.image || '',
+      isRealImage: Boolean(art.image),
+      clusterId: art.clusterId || undefined,
+      sourceCount: art.sourceCount || 1,
+      confirmedSources: art.confirmedSources || [art.source],
+      clusterSources: art.clusterSources || [],
+    };
+    setShowDailyBrief(false);
+    openDetail(synthetic);
+  };
+
   useEffect(() => {
     setVisibleCardCount(20);
   }, [currentCountry, currentCategory, myFeedBarFilter, debouncedSearchQuery, showOnlySaved, showOnlyMyFeed, geoFilteredNews]);
@@ -7596,12 +9208,12 @@ function AppCore() {
   // Visible-only signature so updating translation cache doesn't re-trigger/abort ongoing batch
   const visibleSliceForTrans = useMemo(() => {
     const startIdx = visibleCardCount > 20 ? visibleCardCount - 20 : 0;
-    const cardWindow = sortedNews.slice(startIdx, 1 + visibleCardCount);
+    const cardWindow = groupedNews.slice(startIdx, 1 + visibleCardCount);
     const extras = visibleCardCount <= 20
       ? [...newsList.slice(0, 8), ...recentlyRead.slice(0, 4)]
       : [];
     return [...cardWindow, ...extras];
-  }, [sortedNews, visibleCardCount, newsList, recentlyRead]);
+  }, [groupedNews, visibleCardCount, newsList, recentlyRead]);
 
   const visibleBatchSig = useMemo(
     () => visibleSliceForTrans.map(it => getCardTransCacheKey(currentLang, it)).filter(Boolean).slice(0, 32).join('|'),
@@ -7635,7 +9247,7 @@ function AppCore() {
   useEffect(() => {
     const el = loadMoreSentinelRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const totalCards = Math.max(0, sortedNews.length - 1);
+    const totalCards = Math.max(0, groupedNews.length - 1);
     if (visibleCardCount >= totalCards) return;
 
     const obs = new IntersectionObserver(
@@ -7648,7 +9260,7 @@ function AppCore() {
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [visibleCardCount, sortedNews.length]);
+  }, [visibleCardCount, groupedNews.length]);
 
   // Toggle Save (⭐ Save) - Persistent across refreshes via stable key + localStorage
   const toggleSaveNews = (itemOrId: any) => {
@@ -7723,8 +9335,9 @@ function AppCore() {
     if (!newsList || newsList.length === 0) return [];
     const sortedBase = [...newsList].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
     const breakingOnly = sortedBase.filter(isItemBreakingNow);
-    const chosen = breakingOnly.length > 0 ? breakingOnly : sortedBase;
+    const chosen = groupItemsByCluster(breakingOnly.length > 0 ? breakingOnly : sortedBase);
     const seenNormalized = new Set<string>();
+    const seenClusterIds = new Set<string>();
     const normalizeTickerHeadline = (text: string) =>
       text
         .toLowerCase()
@@ -7735,6 +9348,11 @@ function AppCore() {
     const uniqueEntries: TickerHeadlineEntry[] = [];
     for (let idx = 0; idx < chosen.length && uniqueEntries.length < 8; idx++) {
       const item = chosen[idx];
+      const cm = extractClusterMeta(item);
+      if (cm.isCluster && cm.clusterId) {
+        if (seenClusterIds.has(cm.clusterId)) continue;
+        seenClusterIds.add(cm.clusterId);
+      }
       const rawTitle = getLocalizedField(item, 'title', currentLang).replace(/\s+/g, ' ').trim();
       if (!rawTitle) continue;
       const normFull = normalizeTickerHeadline(rawTitle);
@@ -10247,6 +11865,8 @@ STRICT RULES:
                   )}
                 </div>
                 <div className="pt-2 border-t border-gray-800 grid grid-cols-3 gap-1.5 text-[11px]">
+                  <button type="button" onClick={() => { setShowDailyBrief(true); setDailyBriefTab('brief'); setMobileMenuOpen(false); }} className="px-2 py-1.5 rounded bg-indigo-900 text-indigo-100 text-left truncate cursor-pointer font-bold">📰 {getDailyBriefUiText(currentLang).btnLabel}</button>
+                  <button type="button" onClick={() => { openAlertsModal(); setMobileMenuOpen(false); }} aria-label={getAlertsUiText(currentLang).title} className="px-2 py-1.5 rounded bg-amber-900 text-amber-100 text-left truncate cursor-pointer font-bold flex items-center gap-1"><Bell className="w-3.5 h-3.5 shrink-0" /><span>{getAlertsUiText(currentLang).btnLabel}</span></button>
                   <button type="button" onClick={() => navigateTo('/epaper')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.epaperNav}</button>
                   <button type="button" onClick={() => navigateTo('/topic')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.topicsNav}</button>
                   <button type="button" onClick={() => navigateTo('/research')} className="px-2 py-1.5 rounded bg-gray-900 text-gray-200 text-left truncate cursor-pointer">{ui.researchNav}</button>
@@ -11276,6 +12896,13 @@ STRICT RULES:
             <button onClick={() => { navigateTo('/'); setActiveTab('quiz'); }} className={`py-4 px-2 font-bold text-sm border-b-2 shrink-0 cursor-pointer ${routePath === '/' && activeTab === 'quiz' ? 'border-red-600 text-red-600 dark:text-red-400 font-black' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>{ui.tabQuiz}</button>
           </div>
           <div className="flex items-center gap-2 shrink-0 py-2">
+            <button type="button" onClick={() => { setShowDailyBrief(true); setDailyBriefTab('brief'); }} className="px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors bg-indigo-600 hover:bg-indigo-700 text-white">
+              📰 {getDailyBriefUiText(currentLang).btnLabel}
+            </button>
+            <button type="button" onClick={openAlertsModal} aria-label={getAlertsUiText(currentLang).title} className="px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span>{getAlertsUiText(currentLang).btnLabel}</span>
+            </button>
             <button type="button" onClick={() => navigateTo('/epaper')} className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-colors ${routePath === '/epaper' ? 'bg-red-600 text-white' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-950/70'}`}>
               {ui.epaperNav}
             </button>
@@ -12853,6 +14480,25 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 </div>
               </div>
 
+              {/* OFFLINE SAVED DAILY BRIEF BANNER (only when offline or feed load failed with saved brief) */}
+              {(!isOnline || (groupedNews.length === 0 && isLoadErrorEmpty)) && savedDailyBrief && savedDailyBrief.items.length > 0 && (() => {
+                const dbUi = getDailyBriefUiText(currentLang);
+                return (
+                  <div className="mb-4 p-3 rounded-xl border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-amber-900 dark:text-amber-200">
+                      {dbUi.offlineSavedPrefix} {formatIstDateTime(savedDailyBrief.generatedAt)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => { setShowDailyBrief(true); setDailyBriefTab('brief'); }}
+                      className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-black cursor-pointer"
+                    >
+                      {dbUi.viewSavedBrief}
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* GEO-LOCATION HEADING & FALLBACK NOTICE */}
               {(geoFilteredNews !== null || selectedCountry !== 'All World' || debouncedSearchQuery.trim() !== '') && (
                 <div className="mb-4 space-y-2">
@@ -12947,7 +14593,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               )}
 
               {/* TRANSLATION STATUS BAR (Only when non-English is active) */}
-              {currentLang !== 'en' && (isTranslatingCards || translationUnavailable || sortedNews.slice(0, 1 + visibleCardCount).some(it => !hasGenuineTranslation(it, currentLang))) && (
+              {currentLang !== 'en' && (isTranslatingCards || translationUnavailable || groupedNews.slice(0, 1 + visibleCardCount).some(it => !hasGenuineTranslation(it, currentLang))) && (
                 <div className="mb-3 flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-bold bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
                   {isTranslatingCards ? (
                     <span className="animate-pulse text-[#0645AD] dark:text-blue-400">🌐 {ui.translatingBadge}</span>
@@ -13187,8 +14833,11 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
               <h1 className="text-base sm:text-xl font-black tracking-tight text-gray-900 dark:text-white mb-3">
                 {ui.heroSubtitleTag}
               </h1>
-              {currentCategory !== 'Jobs' && currentCategory !== 'Farmer' && currentCategory !== 'Auto' && currentCategory !== 'Crime' && currentCategory !== 'Astrology' && sortedNews.length > 0 && (() => {
-                const heroItem = sortedNews[0];
+              {currentCategory !== 'Jobs' && currentCategory !== 'Farmer' && currentCategory !== 'Auto' && currentCategory !== 'Crime' && currentCategory !== 'Astrology' && groupedNews.length > 0 && (() => {
+                const heroItem = groupedNews[0];
+                const heroCluster = extractClusterMeta(heroItem);
+                const heroCUi = getClusterUiText(currentLang);
+                const heroSourcesExpanded = heroCluster.isCluster && expandedHeroClusterId === heroCluster.clusterId;
                 const title = getLocalizedField(heroItem, 'title', currentLang);
                 const summary = getLocalizedField(heroItem, 'summary', currentLang);
                 const isSaved = isItemSaved(heroItem);
@@ -13301,36 +14950,109 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         </div>
                         <div className="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-4">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <div className="flex items-center flex-wrap gap-1.5">
-                              {(() => {
-                                const hAuth = computeSourceAuthority(heroItem, newsList);
-                                const hVerified = getHonestVerificationBadge(heroItem, hAuth, undefined, ui.dwuVerifiedBadge);
-                                return (
-                                  <>
-                                    <span className={`px-2 py-0.5 rounded font-black ${hVerified.badgeClass}`}>{hVerified.label}</span>
-                                    {hAuth.confirmedSources.length >= 2 && (
-                                      <span title={hAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${hAuth.badgeClass}`}>
-                                        {ui.truthScoreLabel} {hAuth.score}/100 · {hAuth.confirmedSources.length} {ui.sourcesWord}
-                                      </span>
+                            <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                              {heroCluster.isCluster ? (
+                                <>
+                                  <div className="flex items-center flex-wrap gap-1.5">
+                                    <span className="px-2 py-0.5 rounded bg-blue-700 text-white font-black">
+                                      {heroCUi.reportedBy(heroCluster.sourceCount)}
+                                    </span>
+                                    {getFirstBadgeText(heroItem) && (
+                                      <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-black">{getFirstBadgeText(heroItem)}</span>
                                     )}
-                                  </>
-                                );
-                              })()}
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); setShowTrustModal(true); }}
-                                className="text-[11px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
-                              >
-                                {ui.whyTrustFull}
-                              </button>
-                              {getFirstBadgeText(heroItem) && (
-                                <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-black">{getFirstBadgeText(heroItem)}</span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setExpandedHeroClusterId(prev => prev === heroCluster.clusterId ? null : heroCluster.clusterId);
+                                      }}
+                                      className="text-[11px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
+                                    >
+                                      {heroSourcesExpanded ? heroCUi.hideSources : heroCUi.viewAllSources}
+                                    </button>
+                                  </div>
+                                  {heroCluster.displaySourceNames.length > 0 && (
+                                    <div className="text-[11px] font-semibold text-gray-700 dark:text-gray-300 break-words">
+                                      {heroCluster.displaySourceNames.join(' · ')}
+                                      {heroCluster.extraSourcesCount > 0 ? ` ${heroCUi.moreCount(heroCluster.extraSourcesCount)}` : ''}
+                                    </div>
+                                  )}
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+                                    {heroCluster.firstReportedText && (
+                                      <span>{heroCUi.firstReported}: {heroCluster.firstReportedText}</span>
+                                    )}
+                                    {heroCluster.hasDistinctLatestUpdate && (
+                                      <span>{heroCUi.latestUpdate}: {heroCluster.latestUpdateText}</span>
+                                    )}
+                                    <span className="font-semibold text-gray-600 dark:text-gray-300">
+                                      {getAggregatedCreditLabel(heroItem.source)}
+                                    </span>
+                                  </div>
+                                  {heroSourcesExpanded && heroCluster.clusterSources.length > 0 && (
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="mt-1 p-2.5 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/30 space-y-2 overflow-hidden"
+                                    >
+                                      {heroCluster.clusterSources.map((src, sIdx) => (
+                                        <div key={`hero-${heroCluster.clusterId}-${sIdx}`} className="border-b last:border-b-0 border-blue-100 dark:border-blue-900/40 pb-1.5 last:pb-0 space-y-0.5 min-w-0">
+                                          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                                            <span className="font-black text-gray-900 dark:text-white break-words">{src.source}</span>
+                                            {src.publishedAt > 0 && (
+                                              <span className="text-gray-500 dark:text-gray-400">{formatClusterTimestamp(src.publishedAt)}</span>
+                                            )}
+                                          </div>
+                                          {src.title && (
+                                            <div className="text-[11px] text-gray-700 dark:text-gray-300 leading-snug break-words">{src.title}</div>
+                                          )}
+                                          {src.url && (
+                                            <a
+                                              href={src.url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              onClick={(e) => e.stopPropagation()}
+                                              className="inline-block text-[10px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline break-all"
+                                            >
+                                              {heroCUi.originalLink} ↗
+                                            </a>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="flex items-center flex-wrap gap-1.5">
+                                  {(() => {
+                                    const hAuth = computeSourceAuthority(heroItem, newsList);
+                                    const hVerified = getHonestVerificationBadge(heroItem, hAuth, undefined, ui.dwuVerifiedBadge);
+                                    return (
+                                      <>
+                                        <span className={`px-2 py-0.5 rounded font-black ${hVerified.badgeClass}`}>{hVerified.label}</span>
+                                        {hAuth.confirmedSources.length >= 2 && (
+                                          <span title={hAuth.breakdown} className={`px-2 py-0.5 rounded font-black cursor-help ${hAuth.badgeClass}`}>
+                                            {ui.truthScoreLabel} {hAuth.score}/100 · {hAuth.confirmedSources.length} {ui.sourcesWord}
+                                          </span>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); setShowTrustModal(true); }}
+                                    className="text-[11px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline cursor-pointer"
+                                  >
+                                    {ui.whyTrustFull}
+                                  </button>
+                                  {getFirstBadgeText(heroItem) && (
+                                    <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-black">{getFirstBadgeText(heroItem)}</span>
+                                  )}
+                                  <span className="text-gray-600 dark:text-gray-400 font-semibold">
+                                    {(heroItem as any).sourcesList?.length > 1 ? `${ui.sourcesWord}: ${(heroItem as any).sourcesList.join(' + ')}` : `${ui.sourceWord}: ${decodeHtmlEntities(heroItem.source || ui.verifiedSourceFallback)}`} | {ui.checkedLabel}: {formatLatnDate()} | {ui.typeWord}: {getSourceTrustType(heroItem.source)}
+                                  </span>
+                                </div>
                               )}
-                              <span className="text-gray-600 dark:text-gray-400 font-semibold">
-                                {(heroItem as any).sourcesList?.length > 1 ? `${ui.sourcesWord}: ${(heroItem as any).sourcesList.join(' + ')}` : `${ui.sourceWord}: ${decodeHtmlEntities(heroItem.source || ui.verifiedSourceFallback)}`} | {ui.checkedLabel}: {formatLatnDate()} | {ui.typeWord}: {getSourceTrustType(heroItem.source)}
-                              </span>
                             </div>
-                            <span className={`px-2 py-0.5 rounded font-black ${getLiveBadgeInfo(heroItem.pubDate).badgeClass}`}>
+                            <span className={`px-2 py-0.5 rounded font-black shrink-0 ${getLiveBadgeInfo(heroItem.pubDate).badgeClass}`}>
                               {getLiveBadgeInfo(heroItem.pubDate).label}
                             </span>
                           </div>
@@ -13530,7 +15252,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 );
               })() : currentCategory === 'Crime' ? (
-                sortedNews.length === 0 ? (
+                groupedNews.length === 0 ? (
                   <div className="p-12 text-center rounded-xl border-2 border-red-600 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚨</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
@@ -13539,18 +15261,24 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                    {groupedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
                       const cInfo = extractCrimeAlertInfo(item, currentLang);
+                      const cMeta = extractClusterMeta(item);
                       return (
                         <article
                           key={`crime-${item.id || getStableNewsKey(item) || cardIdx}`}
                           className={`rounded-xl border-2 border-red-600 p-5 shadow-sm flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
                         >
                           <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <div className="flex items-center flex-wrap justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
                                 🚨 {getCategoryLabel('Crime')}
                               </span>
+                              {cMeta.isCluster && (
+                                <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                  {getClusterUiText(currentLang).reportedBy(cMeta.sourceCount)}
+                                </span>
+                              )}
                               <span className="text-gray-500 dark:text-gray-400">
                                 {cInfo.timeText}
                               </span>
@@ -13596,7 +15324,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 )
               ) : currentCategory === 'Auto' ? (
-                sortedNews.length === 0 ? (
+                groupedNews.length === 0 ? (
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🚗</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
@@ -13605,8 +15333,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                    {groupedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
                       const autoInfo = extractAutoCardInfo(item, currentLang);
+                      const aMeta = extractClusterMeta(item);
                       return (
                         <article
                           key={`auto-${item.id || getStableNewsKey(item) || cardIdx}`}
@@ -13630,10 +15359,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           )}
                           <div className="p-5 flex-1 flex flex-col justify-between gap-3">
                             <div className="space-y-2.5">
-                              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                              <div className="flex items-center flex-wrap justify-between gap-2 text-[11px] font-bold">
                                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
                                   🚗 {getCategoryLabel('Auto')}
                                 </span>
+                                {aMeta.isCluster && (
+                                  <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                    {getClusterUiText(currentLang).reportedBy(aMeta.sourceCount)}
+                                  </span>
+                                )}
                                 <span className="text-gray-500 dark:text-gray-400">
                                   🕒 {formatTimeAgo(item.pubDate)}
                                 </span>
@@ -13683,7 +15417,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 )
               ) : currentCategory === 'Farmer' ? (
-                sortedNews.length === 0 ? (
+                groupedNews.length === 0 ? (
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">🌾</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
@@ -13692,8 +15426,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                    {groupedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
                       const fInfo = extractFarmerCardInfo(item, currentLang);
+                      const fMeta = extractClusterMeta(item);
                       return (
                         <article
                           key={`farmer-${item.id || getStableNewsKey(item) || cardIdx}`}
@@ -13701,10 +15436,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           className={`rounded-xl border border-lime-200 dark:border-lime-800 p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
                         >
                           <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <div className="flex items-center flex-wrap justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-300">
                                 🌾 {getCategoryLabel('Farmer')}
                               </span>
+                              {fMeta.isCluster && (
+                                <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                  {getClusterUiText(currentLang).reportedBy(fMeta.sourceCount)}
+                                </span>
+                              )}
                               <span className="text-gray-500 dark:text-gray-400">
                                 🕒 {formatTimeAgo(item.pubDate)}
                               </span>
@@ -13759,7 +15499,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 )
               ) : currentCategory === 'Jobs' ? (
-                sortedNews.length === 0 ? (
+                groupedNews.length === 0 ? (
                   <div className="p-12 text-center rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
                     <div className="text-3xl mb-2">💼</div>
                     <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white">
@@ -13768,8 +15508,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                    {sortedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
+                    {groupedNews.slice(0, visibleCardCount).map((item, cardIdx) => {
                       const jobInfo = extractJobCardInfo(item, currentLang);
+                      const jMeta = extractClusterMeta(item);
                       return (
                         <article
                           key={`job-${item.id || getStableNewsKey(item) || cardIdx}`}
@@ -13777,10 +15518,15 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                           className={`rounded-xl border border-indigo-200 dark:border-indigo-800 p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between gap-3 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}
                         >
                           <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <div className="flex items-center flex-wrap justify-between gap-2 text-[11px] font-bold">
                               <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
                                 💼 {getCategoryLabel('Jobs')}
                               </span>
+                              {jMeta.isCluster && (
+                                <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                  {getClusterUiText(currentLang).reportedBy(jMeta.sourceCount)}
+                                </span>
+                              )}
                               <span className="text-gray-500 dark:text-gray-400">
                                 🕒 {formatTimeAgo(item.pubDate)}
                               </span>
@@ -13832,7 +15578,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     })}
                   </div>
                 )
-              ) : sortedNews.length === 0 ? (
+              ) : groupedNews.length === 0 ? (
                 isInitialLoading ? null : isLoadErrorEmpty ? (
                   <div className="p-10 text-center rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-gray-900 space-y-3">
                     <h3 className="text-lg font-black text-gray-900 dark:text-white">
@@ -13884,7 +15630,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 )
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                  {sortedNews.slice(1, 1 + visibleCardCount).map((item, cardIdx) => {
+                  {groupedNews.slice(1, 1 + visibleCardCount).map((item, cardIdx) => {
                     const title = getLocalizedField(item, 'title', currentLang);
                     const summary = getLocalizedField(item, 'summary', currentLang);
                     const isSaved = isItemSaved(item);
@@ -13945,6 +15691,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                         forCreatorsLabel={ui.forCreatorsBtn}
                         verifiedSourceFallback={ui.verifiedSourceFallback}
                         translationFallbackNote={currentLang !== 'en' && !isTranslatingCards && !hasGenuineTranslation(item, currentLang) ? ui.translationUnavailable : ''}
+                        langCode={currentLang}
                         onOpenDetail={handleCardOpenDetail}
                         onShowTrustModal={handleShowTrustModal}
                         onTrackShare={handleTrackShare}
@@ -13956,14 +15703,14 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                   })}
                 </div>
               )}
-              {sortedNews.length - 1 > visibleCardCount && (
+              {groupedNews.length - 1 > visibleCardCount && (
                 <div ref={loadMoreSentinelRef} className="mt-6 flex justify-center">
                   <button
                     type="button"
                     onClick={() => setVisibleCardCount(c => c + 20)}
                     className="px-5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
                   >
-                    {ui.loadMoreBtn} ({sortedNews.length - 1 - visibleCardCount})
+                    {ui.loadMoreBtn} ({groupedNews.length - 1 - visibleCardCount})
                   </button>
                 </div>
               )}
@@ -13971,9 +15718,9 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
             {/* TOP 10 TRENDING SIDEBAR */}
             {(() => {
-              const realTrendingTop10 = [...newsList]
-                .sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0))
-                .slice(0, 10);
+              const realTrendingTop10 = groupItemsByCluster(
+                [...newsList].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0))
+              ).slice(0, 10);
               const realTrendingTop5 = realTrendingTop10.slice(0, 5);
 
               return (
@@ -15876,6 +17623,39 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       {peopleList.length > 0 && (
                         <div className="pt-1 flex justify-between gap-2"><span>{ui.entitiesLabel}:</span> <strong className="text-right">{peopleList.slice(0, 2).map(p => p.name).join(', ')}</strong></div>
                       )}
+                      {(() => {
+                        const mCluster = extractClusterMeta(selectedArticle);
+                        const mUi = getClusterUiText(currentLang);
+                        if (mCluster.isCluster) {
+                          return (
+                            <div className="pt-2 space-y-1.5">
+                              <span className="inline-block px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                {mUi.reportedBy(mCluster.sourceCount)}
+                              </span>
+                              <div className="text-[10px] font-black text-gray-700 dark:text-gray-300">{mUi.sourceTimeline}</div>
+                              <div className="space-y-1.5 pl-2 border-l-2 border-blue-300 dark:border-blue-800">
+                                {mCluster.clusterSources.map((src, sIdx) => (
+                                  <div key={`mob-tl-${mCluster.clusterId}-${sIdx}`} className="text-[11px] space-y-0.5 break-words">
+                                    <div className="font-bold text-gray-900 dark:text-white">{src.source}</div>
+                                    {src.publishedAt > 0 && <div className="text-[10px] text-gray-500 dark:text-gray-400">{formatClusterTimestamp(src.publishedAt)}</div>}
+                                    {src.url && (
+                                      <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline break-all">
+                                        {mUi.originalLink} ↗
+                                      </a>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="pt-1 flex justify-between gap-2">
+                            <span>{ui.statusLabel}:</span>
+                            <strong className="text-right text-slate-600 dark:text-slate-300">{mUi.singleSource}</strong>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -16985,9 +18765,49 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </div>
                     )}
                     {selectedArticle.category && <div className="pt-1.5 flex justify-between gap-2"><span>{ui.categoryLabel}:</span> <strong className="text-right">{getCategoryLabel(selectedArticle.category)}</strong></div>}
-                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.sourceScoreLabel}:</span> <strong className="text-right" title={detailAuth.confirmedSources.length >= 2 ? detailAuth.breakdown : getSingleSourceLabel()}>{detailAuth.confirmedSources.length >= 2 ? `${detailAuth.score}/100 (${detailAuth.trustLabel})` : getSingleSourceLabel()}</strong></div>
+                    {(() => {
+                      const sCluster = extractClusterMeta(selectedArticle);
+                      const sUi = getClusterUiText(currentLang);
+                      if (sCluster.isCluster) {
+                        return (
+                          <div className="pt-2 space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                {sUi.reportedBy(sCluster.sourceCount)}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-black text-gray-800 dark:text-gray-200">{sUi.sourceTimeline}</div>
+                            <div className="space-y-2 pl-2.5 border-l-2 border-blue-300 dark:border-blue-800">
+                              {sCluster.clusterSources.map((src, sIdx) => (
+                                <div key={`aside-tl-${sCluster.clusterId}-${sIdx}`} className="text-[11px] space-y-0.5 min-w-0 break-words">
+                                  <div className="font-bold text-gray-900 dark:text-white">{src.source}</div>
+                                  {src.publishedAt > 0 && (
+                                    <div className="text-[10px] text-gray-500 dark:text-gray-400">{formatClusterTimestamp(src.publishedAt)}</div>
+                                  )}
+                                  {src.url && (
+                                    <a
+                                      href={src.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-block text-[10px] font-bold text-[#0645AD] dark:text-blue-400 hover:underline break-all"
+                                    >
+                                      {sUi.originalLink} ↗
+                                    </a>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="pt-1.5 flex justify-between gap-2">
+                          <span>{ui.statusLabel}:</span>
+                          <strong className="text-right text-slate-600 dark:text-slate-300">{sUi.singleSource}</strong>
+                        </div>
+                      );
+                    })()}
                     <div className="pt-1.5 flex justify-between gap-2"><span>{ui.factCheckLabel}:</span> <strong className="text-right">{detailFactCheckDisplay}</strong></div>
-                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.statusLabel}:</span> <strong className={`text-right ${detailVerified.verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}`}>{detailVerified.label}</strong></div>
                   </div>
 
                   <div className="pt-3 border-t border-gray-300 dark:border-gray-700">
@@ -17997,6 +19817,214 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                     </div>
                   </div>
 
+                  {/* 4B. SOURCE HEALTH PANEL (ADMIN ONLY) */}
+                  {(() => {
+                    const sh = adminMetrics?.sourceHealth || healthInfo?.sourceHealth || null;
+                    const hasSh = Boolean(sh && typeof sh === 'object' && typeof sh.totalFeeds === 'number');
+                    const statusRank: Record<string, number> = {
+                      down: 0,
+                      cooldown: 1,
+                      stale: 2,
+                      slow: 3,
+                      'duplicate-heavy': 4,
+                      healthy: 5,
+                    };
+                    const getStatusStyle = (st: string) => {
+                      if (st === 'healthy') return 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40';
+                      if (st === 'slow') return 'bg-yellow-950/80 text-yellow-300 border-yellow-500/40';
+                      if (st === 'stale') return 'bg-orange-950/80 text-orange-300 border-orange-500/40';
+                      if (st === 'duplicate-heavy') return 'bg-purple-950/80 text-purple-300 border-purple-500/40';
+                      if (st === 'down') return 'bg-red-950/80 text-red-300 border-red-500/40';
+                      if (st === 'cooldown') return 'bg-gray-800 text-red-300 border-red-500/40';
+                      return 'bg-gray-800 text-gray-300 border-gray-600/40';
+                    };
+                    const safeLabel = (val: any) =>
+                      String(val || 'unknown').split('?')[0].split('#')[0].replace(/^https?:\/\//i, '').replace(/^www\./i, '').trim() || 'unknown';
+                    const formatTs = (val: any) => {
+                      const ms = typeof val === 'number' ? val : (val ? new Date(val).getTime() : NaN);
+                      if (!Number.isFinite(ms) || ms <= 0) return '—';
+                      return formatLatnDate(ms, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                    };
+                    const rawSources: any[] = hasSh && Array.isArray(sh.sources) ? sh.sources : [];
+                    const qLow = sourceHealthQuery.trim().toLowerCase();
+                    const sortedSources = rawSources
+                      .filter((row: any) => {
+                        const st = String(row?.healthStatus || '').toLowerCase();
+                        if (sourceHealthStatusFilter !== 'all' && st !== sourceHealthStatusFilter) return false;
+                        if (qLow) {
+                          const hay = `${safeLabel(row?.source)} ${safeLabel(row?.hostname)}`.toLowerCase();
+                          if (!hay.includes(qLow)) return false;
+                        }
+                        return true;
+                      })
+                      .sort((a: any, b: any) => {
+                        const ra = statusRank[String(a?.healthStatus || '').toLowerCase()] ?? 99;
+                        const rb = statusRank[String(b?.healthStatus || '').toLowerCase()] ?? 99;
+                        if (ra !== rb) return ra - rb;
+                        const fa = Number(b?.consecutiveFailures || 0) - Number(a?.consecutiveFailures || 0);
+                        if (fa !== 0) return fa;
+                        return safeLabel(a?.source || a?.hostname).localeCompare(safeLabel(b?.source || b?.hostname));
+                      });
+
+                    return (
+                      <div className="bg-gray-900 border border-cyan-500/30 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4 overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                              <span>🩺</span> Source Health
+                            </h3>
+                            {hasSh && sh.storageMode === 'in-memory' && (
+                              <p className="text-[11px] font-semibold text-amber-300 mt-0.5">
+                                In-memory health · resets on server restart
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={sourceHealthRefreshing}
+                            onClick={async () => {
+                              setSourceHealthRefreshing(true);
+                              try {
+                                await fetchAdminMetrics();
+                              } finally {
+                                setSourceHealthRefreshing(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-black text-xs font-black cursor-pointer shrink-0"
+                          >
+                            {sourceHealthRefreshing ? 'Refreshing...' : 'Refresh'}
+                          </button>
+                        </div>
+
+                        {!hasSh ? (
+                          <div className="p-4 rounded-xl bg-black/50 border border-gray-700 text-xs font-bold text-gray-300 text-center">
+                            Source health data unavailable
+                          </div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                              <div className="bg-black/60 border border-cyan-500/20 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-gray-400 uppercase">Total Feeds</div>
+                                <div className="text-xl font-black text-white mt-0.5">{Number(sh.totalFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-emerald-500/30 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-emerald-300 uppercase">Healthy</div>
+                                <div className="text-xl font-black text-emerald-400 mt-0.5">{Number(sh.healthyFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-yellow-500/30 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-yellow-300 uppercase">Slow</div>
+                                <div className="text-xl font-black text-yellow-400 mt-0.5">{Number(sh.slowFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-orange-500/30 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-orange-300 uppercase">Stale</div>
+                                <div className="text-xl font-black text-orange-400 mt-0.5">{Number(sh.staleFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-red-500/30 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-red-300 uppercase">Down</div>
+                                <div className="text-xl font-black text-red-400 mt-0.5">{Number(sh.downFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-red-500/25 p-3 rounded-xl">
+                                <div className="text-[10px] font-bold text-gray-300 uppercase">Cooldown</div>
+                                <div className="text-xl font-black text-red-300 mt-0.5">{Number(sh.cooldownFeeds ?? 0)}</div>
+                              </div>
+                              <div className="bg-black/60 border border-cyan-500/20 p-3 rounded-xl col-span-2 sm:col-span-2 lg:col-span-1">
+                                <div className="text-[10px] font-bold text-gray-400 uppercase">Last Checked</div>
+                                <div className="text-xs font-bold text-cyan-300 mt-1 break-words">{formatTs(sh.lastCheckedAt)}</div>
+                              </div>
+                            </div>
+
+                            {Array.isArray(sh.sources) && sh.sources.length > 0 ? (
+                              <>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <input
+                                    type="text"
+                                    value={sourceHealthQuery}
+                                    onChange={(e) => setSourceHealthQuery(e.target.value)}
+                                    placeholder="Filter by source or hostname..."
+                                    className="flex-1 bg-black/70 border border-cyan-500/30 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-400"
+                                  />
+                                  <select
+                                    value={sourceHealthStatusFilter}
+                                    onChange={(e) => setSourceHealthStatusFilter(e.target.value)}
+                                    className="bg-black/70 border border-cyan-500/30 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                                  >
+                                    <option value="all">All statuses</option>
+                                    <option value="down">down</option>
+                                    <option value="cooldown">cooldown</option>
+                                    <option value="stale">stale</option>
+                                    <option value="slow">slow</option>
+                                    <option value="duplicate-heavy">duplicate-heavy</option>
+                                    <option value="healthy">healthy</option>
+                                  </select>
+                                </div>
+                                <div className="w-full overflow-x-auto max-h-96 overflow-y-auto rounded-xl border border-gray-800 bg-black/50">
+                                  <table className="w-full min-w-[780px] text-left text-[11px] text-gray-200 border-collapse">
+                                    <thead className="bg-gray-950/90 sticky top-0 text-[10px] uppercase text-gray-400">
+                                      <tr>
+                                        <th className="px-3 py-2">Source</th>
+                                        <th className="px-2 py-2">Status</th>
+                                        <th className="px-2 py-2">Last Success</th>
+                                        <th className="px-2 py-2 text-right">Latency</th>
+                                        <th className="px-2 py-2 text-right">Items</th>
+                                        <th className="px-2 py-2 text-right">Fresh</th>
+                                        <th className="px-2 py-2 text-right">Stale</th>
+                                        <th className="px-2 py-2 text-right">Duplicates</th>
+                                        <th className="px-2 py-2 text-right">Missing Images %</th>
+                                        <th className="px-2 py-2">Cooldown Until</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-800/80">
+                                      {sortedSources.length === 0 ? (
+                                        <tr>
+                                          <td colSpan={10} className="px-3 py-4 text-center text-gray-400">
+                                            No matching sources
+                                          </td>
+                                        </tr>
+                                      ) : (
+                                        sortedSources.map((row: any, rIdx: number) => {
+                                          const st = String(row?.healthStatus || 'unknown').toLowerCase();
+                                          const srcName = safeLabel(row?.hostname || row?.source);
+                                          const fresh = Number(row?.freshItemCount ?? 0);
+                                          const missPct = typeof row?.missingImagePct === 'number'
+                                            ? row.missingImagePct
+                                            : (fresh > 0 ? Math.round((Number(row?.missingImageCount ?? 0) / fresh) * 100) : 0);
+                                          return (
+                                            <tr key={row?.feedId || `${srcName}-${rIdx}`} className="hover:bg-gray-800/40">
+                                              <td className="px-3 py-2 font-bold text-white whitespace-nowrap">{srcName}</td>
+                                              <td className="px-2 py-2 whitespace-nowrap">
+                                                <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-black uppercase ${getStatusStyle(st)}`}>
+                                                  {st}
+                                                </span>
+                                              </td>
+                                              <td className="px-2 py-2 text-gray-300 whitespace-nowrap">{formatTs(row?.lastSuccessAt)}</td>
+                                              <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">
+                                                {typeof row?.lastLatencyMs === 'number' ? `${Math.round(row.lastLatencyMs)}ms` : '—'}
+                                              </td>
+                                              <td className="px-2 py-2 text-right tabular-nums">{Number(row?.lastItemCount ?? 0)}</td>
+                                              <td className="px-2 py-2 text-right tabular-nums text-emerald-300">{fresh}</td>
+                                              <td className="px-2 py-2 text-right tabular-nums text-orange-300">{Number(row?.staleItemCount ?? 0)}</td>
+                                              <td className="px-2 py-2 text-right tabular-nums text-purple-300">{Number(row?.duplicateItemCount ?? 0)}</td>
+                                              <td className="px-2 py-2 text-right tabular-nums">{missPct}%</td>
+                                              <td className="px-2 py-2 text-gray-300 whitespace-nowrap">{formatTs(row?.cooldownUntil)}</td>
+                                            </tr>
+                                          );
+                                        })
+                                      )}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="p-3 rounded-xl bg-black/50 border border-gray-800 text-xs text-gray-400">
+                                Per-source list unavailable
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* 5. USERS - REAL VISITS */}
                   <div className="bg-gray-900 border border-cyan-500/30 p-6 rounded-2xl shadow-sm">
                     <h3 className="text-sm font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -18716,6 +20744,542 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 >
                   ⬇️ Download .txt
                 </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* DAILY BRIEF & OFFLINE READ-LATER MODAL (LOCAL DEVICE ONLY) */}
+      {showDailyBrief && (() => {
+        const dbUi = getDailyBriefUiText(currentLang);
+        const cUi = getClusterUiText(currentLang);
+        const usingSavedOffline = (!isOnline || dailyBriefItems.length === 0) && Boolean(savedDailyBrief && savedDailyBrief.items.length > 0);
+        const activeBriefItems = usingSavedOffline
+          ? (savedDailyBrief?.items || [])
+          : dailyBriefItems;
+        const activeDateIst = usingSavedOffline
+          ? (savedDailyBrief?.dateIst || formatIstDate(Date.now()))
+          : formatIstDate(Date.now());
+        const activeGenTs = usingSavedOffline
+          ? Number(savedDailyBrief?.generatedAt || 0)
+          : (savedDailyBrief?.generatedAt || Date.now());
+        const activeLang = usingSavedOffline
+          ? (savedDailyBrief?.language || currentLang)
+          : currentLang;
+        const activeReadMin = usingSavedOffline
+          ? (savedDailyBrief?.readTimeMin || estimateBriefReadMin(activeBriefItems))
+          : estimateBriefReadMin(activeBriefItems);
+        const listToRender = dailyBriefTab === 'saved' ? offlineSavedArticles : activeBriefItems;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 sm:p-4"
+            onClick={() => setShowDailyBrief(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-3xl max-h-[92vh] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-xl flex flex-col overflow-hidden"
+            >
+              <div className="p-4 border-b border-gray-200 dark:border-gray-800 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-xl font-black text-gray-900 dark:text-white">
+                      {dbUi.title}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-gray-600 dark:text-gray-400 mt-1">
+                      <span>{activeDateIst} (IST)</span>
+                      <span>{dbUi.generatedLabel}: {formatIstDateTime(activeGenTs)}</span>
+                      <span>{dbUi.minRead(activeReadMin)}</span>
+                      <span>{dbUi.languageLabel}: {activeLang.toUpperCase()}</span>
+                      {savedDailyBrief && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold">
+                          {dbUi.savedOnDevice}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDailyBrief(false)}
+                    className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0"
+                  >
+                    {dbUi.closeLabel}
+                  </button>
+                </div>
+
+                {usingSavedOffline && savedDailyBrief && (
+                  <div className="px-3 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-200">
+                    {dbUi.offlineSavedPrefix} {formatIstDateTime(savedDailyBrief.generatedAt)}
+                  </div>
+                )}
+
+                {offlineStorageError && (
+                  <div className="px-3 py-1.5 rounded-lg bg-red-100 dark:bg-red-950/60 border border-red-300 dark:border-red-800 text-xs font-bold text-red-800 dark:text-red-300">
+                    {offlineStorageError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDailyBriefTab('brief')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer ${dailyBriefTab === 'brief' ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
+                    >
+                      {dbUi.briefTab} ({activeBriefItems.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDailyBriefTab('saved')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer ${dailyBriefTab === 'saved' ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
+                    >
+                      {dbUi.savedTab} ({offlineSavedArticles.length}/{OFFLINE_SAVED_MAX})
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isOnline && dailyBriefItems.length > 0 && dailyBriefTab === 'brief' && (
+                      <button
+                        type="button"
+                        onClick={() => persistDailyBrief(dailyBriefItems, currentLang)}
+                        className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-[11px] font-bold text-gray-800 dark:text-gray-200 cursor-pointer"
+                      >
+                        {dbUi.refreshBrief}
+                      </button>
+                    )}
+                    {!confirmClearOffline ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearOffline(true)}
+                        className="px-2.5 py-1 rounded-lg border border-red-300 dark:border-red-800 text-[11px] font-bold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                      >
+                        {dbUi.clearOffline}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleClearOfflineData}
+                          className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-black cursor-pointer"
+                        >
+                          {dbUi.confirmClear}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearOffline(false)}
+                          className="px-2 py-1 rounded-lg bg-gray-200 dark:bg-gray-700 text-[11px] font-bold text-gray-800 dark:text-gray-200 cursor-pointer"
+                        >
+                          {dbUi.cancel}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-3 flex-1">
+                {listToRender.length === 0 ? (
+                  <div className="p-8 text-center text-xs font-bold text-gray-500 dark:text-gray-400">
+                    {dailyBriefTab === 'saved' ? dbUi.emptySaved : dbUi.emptyBrief}
+                  </div>
+                ) : (
+                  listToRender.map((art, idx) => {
+                    const isSavedOffline = offlineSavedArticles.some((a) => a.id === art.id);
+                    const timeText = art.publishedAt > 0 ? formatIstDateTime(art.publishedAt) : dbUi.dateUnknown;
+                    return (
+                      <article
+                        key={`brief-${dailyBriefTab}-${art.id}-${idx}`}
+                        className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 space-y-2"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-gray-500 dark:text-gray-400">
+                              <span className="uppercase text-indigo-700 dark:text-indigo-300">{art.category}</span>
+                              <span>·</span>
+                              <span>{art.country}</span>
+                              <span>·</span>
+                              <span>{timeText}</span>
+                              {art.clusterId && art.sourceCount >= 2 && (
+                                <span className="px-1.5 py-0.5 rounded bg-blue-700 text-white text-[10px] font-black">
+                                  {cUi.reportedBy(art.sourceCount)}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-sm sm:text-base font-black text-gray-900 dark:text-white leading-snug break-words">
+                              {art.headline}
+                            </h3>
+                            {art.summary && art.summary.trim() !== art.headline.trim() && (
+                              <p className="text-xs text-gray-700 dark:text-gray-300 line-clamp-1">
+                                {art.summary}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 break-words">
+                                {getAggregatedCreditLabel(art.source)}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openArticleFromBrief(art)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#0645AD] hover:bg-blue-800 text-white text-[11px] font-black cursor-pointer"
+                                >
+                                  {dbUi.readArticle}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleOfflineArticle(art)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                                    isSavedOffline
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-300'
+                                      : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'
+                                  }`}
+                                >
+                                  {isSavedOffline ? dbUi.removeOffline : dbUi.saveOffline}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* STEP 16D: WEB PUSH ALERTS MODAL */}
+      {showAlertsModal && (() => {
+        const aUi = getAlertsUiText(currentLang);
+        const statusLabel =
+          alertStatus === 'checking' ? aUi.statusChecking
+            : alertStatus === 'on' ? aUi.statusOn
+              : alertStatus === 'blocked' ? aUi.statusBlocked
+                : alertStatus === 'unsupported' ? aUi.statusUnsupported
+                  : alertStatus === 'unavailable' ? aUi.statusUnavailable
+                    : alertStatus === 'error' ? aUi.statusError
+                      : aUi.statusOff;
+        const statusBadgeClass =
+          alertStatus === 'on'
+            ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-400'
+            : alertStatus === 'blocked' || alertStatus === 'error'
+              ? 'bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border-red-400'
+              : alertStatus === 'unsupported' || alertStatus === 'unavailable'
+                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 border-amber-400'
+                : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600';
+        const filteredCountries = alertCountryOptions.filter(c =>
+          c.toLowerCase().includes(alertCountryQuery.trim().toLowerCase())
+        );
+        const filteredStates = alertStateOptions.filter(s =>
+          s.toLowerCase().includes(alertStateQuery.trim().toLowerCase())
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-[125] flex items-center justify-center p-2 sm:p-4 bg-black/70 overflow-x-hidden"
+            onClick={() => setShowAlertsModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={aUi.title}
+              className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-gray-900 dark:to-gray-900 shrink-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <Bell className="w-5 h-5 text-amber-600 shrink-0" />
+                        <span>{aUi.title}</span>
+                      </h2>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-black border ${statusBadgeClass}`}>
+                        {statusLabel}
+                      </span>
+                      {alertStatus === 'on' && alertPrefsDirty && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-400">
+                          {aUi.unsavedChanges}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-700 dark:text-gray-300 mt-1">{aUi.subtitle}</p>
+                    <p className="text-[11px] text-gray-600 dark:text-gray-400 mt-1">{aUi.honestNote}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={aUi.close}
+                    onClick={() => setShowAlertsModal(false)}
+                    className="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Primary Controls */}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {alertStatus === 'on' ? (
+                    <button
+                      type="button"
+                      disabled={alertBusy}
+                      aria-label={aUi.disableBtn}
+                      onClick={() => void handleDisableAlerts()}
+                      className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-black cursor-pointer"
+                    >
+                      {alertBusy ? aUi.working : aUi.disableBtn}
+                    </button>
+                  ) : alertStatus === 'unsupported' ? null : (
+                    <button
+                      type="button"
+                      disabled={alertBusy || alertStatus === 'checking' || alertStatus === 'blocked' || alertStatus === 'unavailable'}
+                      aria-label={alertNeedsFinishSetup ? aUi.finishBtn : aUi.enableBtn}
+                      onClick={() => void handleEnableAlerts()}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
+                    >
+                      {alertBusy ? aUi.working : (alertNeedsFinishSetup ? aUi.finishBtn : aUi.enableBtn)}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={alertBusy}
+                    aria-label={aUi.savePrefsBtn}
+                    onClick={() => void handleSaveAlertPrefs()}
+                    className="px-3.5 py-2 rounded-lg bg-[#0645AD] hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-black cursor-pointer"
+                  >
+                    {aUi.savePrefsBtn}
+                  </button>
+                </div>
+
+                {alertStatus === 'blocked' && (
+                  <p className="mt-2.5 text-xs font-semibold text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 rounded-lg px-3 py-2">
+                    {aUi.blockedGuide}
+                  </p>
+                )}
+                {alertStatus === 'unsupported' && (
+                  <p className="mt-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded-lg px-3 py-2">
+                    {isIOS ? aUi.iosGuide : aUi.unsupportedGuide}
+                  </p>
+                )}
+                {alertStatus === 'unavailable' && (
+                  <p className="mt-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded-lg px-3 py-2">
+                    {aUi.unavailableGuide}
+                  </p>
+                )}
+                {alertFeedback && (
+                  <p className={`mt-2.5 text-xs font-semibold rounded-lg px-3 py-2 border ${
+                    alertFeedback.kind === 'ok'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800'
+                      : alertFeedback.kind === 'warn'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                        : 'bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200 border-red-300 dark:border-red-800'
+                  }`}>
+                    {alertFeedback.text}
+                  </p>
+                )}
+              </div>
+
+              {/* Scrollable Preferences Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 min-w-0">
+                {/* Breaking Only + Language */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-gray-900 dark:text-white">{aUi.breakingOnlyLabel}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={alertPrefs.breakingOnly}
+                      aria-label={`${aUi.breakingOnlyLabel}: ${alertPrefs.breakingOnly ? aUi.toggleOn : aUi.toggleOff}`}
+                      onClick={() => setAlertPrefs(prev => ({ ...prev, breakingOnly: !prev.breakingOnly }))}
+                      className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
+                        alertPrefs.breakingOnly
+                          ? 'bg-emerald-600 text-white border-emerald-700'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600'
+                      }`}
+                    >
+                      {alertPrefs.breakingOnly ? aUi.toggleOn : aUi.toggleOff}
+                    </button>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex items-center justify-between gap-2">
+                    <label htmlFor="dwu24-alert-lang" className="text-xs font-black text-gray-900 dark:text-white shrink-0">
+                      {aUi.languageLabel}
+                    </label>
+                    <select
+                      id="dwu24-alert-lang"
+                      value={alertPrefs.language}
+                      onChange={e => setAlertPrefs(prev => ({ ...prev, language: e.target.value }))}
+                      className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white max-w-[160px]"
+                    >
+                      {LANGUAGES.map(l => (
+                        <option key={l.code} value={l.code}>{l.native} ({l.code})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Categories */}
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                      {aUi.categoriesLabel}: {alertPrefs.categories.length === 0 ? aUi.allCategories : `${alertPrefs.categories.length}/${PUSH_MAX_PREF_ITEMS} ${aUi.selectedCount}`}
+                    </h3>
+                    {alertPrefs.categories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAlertPrefs(prev => ({ ...prev, categories: [] }))}
+                        className="text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer"
+                      >
+                        {aUi.clearSelection}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {alertCategoryOptions.map(cat => {
+                      const active = alertPrefs.categories.some(x => x.toLowerCase() === cat.toLowerCase());
+                      const disabled = !active && alertPrefs.categories.length >= PUSH_MAX_PREF_ITEMS;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={active}
+                          onClick={() => toggleAlertMultiItem('categories', cat)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-40 ${
+                            active
+                              ? 'bg-[#0645AD] text-white border-[#0645AD]'
+                              : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-700'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Countries */}
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                      {aUi.countriesLabel}: {alertPrefs.countries.length === 0 ? aUi.allCountries : `${alertPrefs.countries.length}/${PUSH_MAX_PREF_ITEMS} ${aUi.selectedCount}`}
+                    </h3>
+                    {alertPrefs.countries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAlertPrefs(prev => ({ ...prev, countries: [] }))}
+                        className="text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer"
+                      >
+                        {aUi.clearSelection}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={alertCountryQuery}
+                    onChange={e => setAlertCountryQuery(e.target.value)}
+                    placeholder={aUi.searchCountries}
+                    aria-label={aUi.searchCountries}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-white"
+                  />
+                  <div className="max-h-28 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950">
+                    {filteredCountries.map(country => {
+                      const active = alertPrefs.countries.some(x => x.toLowerCase() === country.toLowerCase());
+                      const disabled = !active && alertPrefs.countries.length >= PUSH_MAX_PREF_ITEMS;
+                      return (
+                        <button
+                          key={country}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={active}
+                          onClick={() => toggleAlertMultiItem('countries', country)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-40 ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-700'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{country}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* States */}
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                      {aUi.statesLabel}: {alertPrefs.states.length === 0 ? aUi.allStates : `${alertPrefs.states.length}/${PUSH_MAX_PREF_ITEMS} ${aUi.selectedCount}`}
+                    </h3>
+                    {alertPrefs.states.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAlertPrefs(prev => ({ ...prev, states: [] }))}
+                        className="text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer"
+                      >
+                        {aUi.clearSelection}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={alertStateQuery}
+                    onChange={e => setAlertStateQuery(e.target.value)}
+                    placeholder={aUi.searchStates}
+                    aria-label={aUi.searchStates}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-white"
+                  />
+                  <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950">
+                    {filteredStates.map(st => {
+                      const active = alertPrefs.states.some(x => x.toLowerCase() === st.toLowerCase());
+                      const disabled = !active && alertPrefs.states.length >= PUSH_MAX_PREF_ITEMS;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={active}
+                          onClick={() => toggleAlertMultiItem('states', st)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-40 ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-700'
+                              : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-700'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Admin-only Send Test to This Device */}
+                {isAdminAuthenticated && Boolean(getAdminSessionToken()) && (
+                  <section className="p-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 space-y-2">
+                    <div className="text-xs font-black text-amber-900 dark:text-amber-200">{aUi.adminTestTitle}</div>
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300">{aUi.adminTestHint}</p>
+                    <button
+                      type="button"
+                      disabled={alertStatus !== 'on' || alertTestBusy}
+                      onClick={() => void handleAdminTestThisDevice()}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer"
+                    >
+                      {alertTestBusy ? aUi.working : aUi.adminTestBtn}
+                    </button>
+                    {alertTestResult && (
+                      <p className={`text-[11px] font-bold ${alertTestResult.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>
+                        {alertTestResult.text}
+                      </p>
+                    )}
+                  </section>
+                )}
               </div>
             </div>
           </div>

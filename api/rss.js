@@ -469,7 +469,7 @@ function classifyNewsCategory(title, summary, feedCategory, country) {
   return 'World';
 }
 
-function parseXmlFeed(xmlText, feedUrl) {
+function parseXmlFeed(xmlText, feedUrl, healthStats = null) {
   const items = [];
   const { category, isLocal, defaultSource } = detectFeedCategoryAndSource(feedUrl);
 
@@ -506,7 +506,10 @@ function parseXmlFeed(xmlText, feedUrl) {
     const link = rawLink.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '#';
     const pubDate = parseFeedTimestamp(rawPub);
     const hasValidDate = pubDate > 0;
-    if (hasValidDate && Date.now() - pubDate > MAX_LIVE_AGE_MS) continue;
+    if (hasValidDate && Date.now() - pubDate > MAX_LIVE_AGE_MS) {
+      if (healthStats) healthStats.staleCount += 1;
+      continue;
+    }
     const imgInfo = extractImage(itemXml);
     const source = (defaultSource === 'Google News' && srcTag) ? srcTag : defaultSource;
     const country = detectCountryFromItem(title, cleanDesc, source);
@@ -540,6 +543,10 @@ function parseXmlFeed(xmlText, feedUrl) {
         image: imgInfo.url,
         isRealImage: imgInfo.isReal
       });
+      if (healthStats) {
+        healthStats.freshCount += 1;
+        if (!imgInfo.isReal) healthStats.missingImageCount += 1;
+      }
     }
   }
   return items;
@@ -623,10 +630,737 @@ function setLastGoodFeed(url, items, now = Date.now()) {
   lastGoodFeedCache.set(url, { items, fetchedAt: now });
 }
 
-async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS) {
+const CL_STOPWORDS = new Set([
+  'the', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'of', 'by', 'with', 'from', 'as', 'is', 'are', 'was', 'were',
+  'be', 'been', 'has', 'have', 'had', 'will', 'would', 'shall', 'should', 'may', 'might', 'can', 'could', 'do',
+  'does', 'did', 'this', 'that', 'these', 'those', 'it', 'its', 'into', 'over', 'after', 'before', 'during',
+  'under', 'about', 'amid', 'new', 'today', 'latest', 'report', 'reports', 'reported', 'news', 'breaking',
+  'live', 'update', 'updates', 'say', 'says', 'said', 'tell', 'tells', 'told', 'via', 'and', 'or', 'but', 'not',
+  'up', 'out', 'all', 'more', 'most', 'now', 'here', 'what', 'why', 'how', 'who', 'when', 'where', 'just',
+  'day', 'days', 'week', 'month', 'year', 'years', 'time', 'first', 'last', 'back', 'also', 'than', 'then',
+  'their', 'there', 'they', 'his', 'her', 'our', 'your', 'him', 'she', 'he', 'we', 'us', 'who', 'which'
+]);
+
+const CL_WORD_NUMS = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9',
+  ten: '10', eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16',
+  seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20', thirty: '30', forty: '40', fifty: '50',
+  sixty: '60', seventy: '70', eighty: '80', ninety: '90'
+};
+
+const CL_SYNONYMS = {
+  beat: 'win', beats: 'win', beaten: 'win', defeat: 'win', defeats: 'win', defeated: 'win',
+  win: 'win', wins: 'win', won: 'win', clinch: 'win', clinches: 'win', clinched: 'win',
+  victory: 'win', triumph: 'win', triumphs: 'win',
+  kill: 'death', kills: 'death', killed: 'death', dead: 'death', die: 'death', dies: 'death',
+  died: 'death', death: 'death', deaths: 'death', fatality: 'death', fatalities: 'death',
+  versus: 'vs', against: 'vs', vs: 'vs'
+};
+
+const CL_MAJOR_PLACES = new Set([
+  'india', 'usa', 'us', 'america', 'uk', 'britain', 'england', 'china', 'russia', 'ukraine', 'israel', 'gaza',
+  'palestine', 'iran', 'iraq', 'syria', 'lebanon', 'yemen', 'pakistan', 'afghanistan', 'bangladesh', 'nepal',
+  'srilanka', 'myanmar', 'australia', 'japan', 'korea', 'taiwan', 'france', 'germany', 'italy', 'spain',
+  'canada', 'mexico', 'brazil', 'africa', 'delhi', 'mumbai', 'bengaluru', 'bangalore', 'hyderabad', 'chennai',
+  'kolkata', 'pune', 'ahmedabad', 'jaipur', 'lucknow', 'patna', 'bhopal', 'indore', 'surat', 'nagpur',
+  'sangli', 'kolhapur', 'satara', 'thane', 'nashik', 'vijayawada', 'kanakapura', 'kerala', 'maharashtra',
+  'gujarat', 'karnataka', 'tamilnadu', 'london', 'paris', 'berlin', 'moscow', 'kyiv', 'beijing', 'tokyo',
+  'washington', 'york', 'california', 'texas', 'dubai', 'tehran', 'jerusalem'
+]);
+
+const CL_SPORTS_TEAMS = new Set([
+  'india', 'australia', 'pakistan', 'england', 'southafrica', 'newzealand', 'srilanka', 'bangladesh',
+  'afghanistan', 'westindies', 'ireland', 'zimbabwe', 'netherlands', 'scotland', 'nepal',
+  'mumbaiindians', 'csk', 'rcb', 'kkr', 'srh', 'dc', 'rr', 'pbks', 'lsg', 'gt', 'usa', 'brazil',
+  'argentina', 'france', 'germany', 'spain', 'portugal', 'italy'
+]);
+
+const CL_PUB_PRIORITY = new Map([
+  ['reuters', 3], ['associated press', 3], ['ap', 3], ['afp', 3], ['bbc', 3], ['al jazeera', 3],
+  ['the hindu', 3], ['indian express', 3], ['the guardian', 3], ['new york times', 3], ['washington post', 3],
+  ['ndtv', 2], ['times of india', 2], ['hindustan times', 2], ['cnn', 2], ['dw', 2], ['pti', 2], ['ani', 2],
+  ['loksatta', 2], ['maharashtra times', 2], ['sakal', 2], ['cnbc', 2], ['bloomberg', 2], ['financial times', 2]
+]);
+
+const CL_WIRE_RX = /\b(?:via|by|source|inputs\s+from|credit)?\s*(pti|ani|ians|reuters|afp|associated\s+press|\bap\b)\b/i;
+const CL_NUMBER_UNITS = new Set(['wicket', 'run', 'goal', 'death', 'injured', 'hurt', 'arrested', 'crore', 'lakh', 'million', 'billion', 'percent', 'year', 'seat', 'vote']);
+
+function clHashFnv1a(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function clCleanTitle(raw) {
+  let s = String(raw || '').replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1').trim();
+  s = s.replace(/^[A-Za-z][A-Za-z0-9 .&'-]{1,28}:\s+/, '');
+  s = s.replace(/\s+(?:[-–—|•]+)\s+[A-Za-z0-9 .&'()/-]{2,40}$/, '');
+  s = s.replace(/\s+\bvia\s+[A-Za-z0-9 .&'-]{2,30}$/i, '');
+  return s.trim();
+}
+
+function clNormPublisher(raw) {
+  const s = String(raw || '')
+    .replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1')
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(news|india|tv|digital|online|com|in|org|net|desk|world|live|english|bureau)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s === 'associated press') return 'ap';
+  return s || 'unknown';
+}
+
+function clGetDisplayPublisher(raw) {
+  return String(raw || '')
+    .replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1')
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .trim() || 'Verified Source';
+}
+
+function clDetectWireTag(rawTitle, rawSummary, rawSource) {
+  const combined = `${rawSource || ''} ${rawTitle || ''} ${String(rawSummary || '').slice(0, 220)}`;
+  const explicit = combined.match(/\((pti|ani|ians|reuters|afp|ap)\)|(?:^|\s)(pti|ani|ians)\s*[-:–—]|(?:via|inputs\s+from|courtesy)\s+(pti|ani|ians|reuters|afp|ap|associated\s+press)/i);
+  if (!explicit) return '';
+  const tag = (explicit[1] || explicit[2] || explicit[3] || '').toLowerCase().trim();
+  return tag === 'associated press' ? 'ap' : tag;
+}
+
+function clStemToken(tok) {
+  if (tok.length > 4 && tok.endsWith('ies')) return tok.slice(0, -3) + 'y';
+  if (tok.length > 4 && /(ches|shes|xes|zes)$/.test(tok)) return tok.slice(0, -2);
+  if (tok.length > 3 && tok.endsWith('s') && !tok.endsWith('ss') && tok !== 'series' && tok !== 'news' && tok !== 'us' && tok !== 'vs') {
+    return tok.slice(0, -1);
+  }
+  return tok;
+}
+
+function clTokenize(text) {
+  let s = String(text || '').toLowerCase();
+  s = s.replace(/【entity-[^¦]+¦canonical_name=([^】]+)】/g, '$1');
+  s = s.replace(/(\d+)\s*[-–]\s*([a-z]+)/g, '$1 $2');
+  s = s.replace(/([a-z]+)\s*[-–]\s*([a-z]+)/g, '$1 $2');
+  s = s.replace(/[^a-z0-9.\u0900-\u097F\s]/g, ' ');
+  const raw = s.split(/\s+/).filter(Boolean);
+  const tokens = [];
+  const numbers = new Set();
+  const scaledNumbers = new Set();
+  const unitNumbers = new Map();
+
+  for (let i = 0; i < raw.length; i++) {
+    let w = raw[i];
+    if (CL_WORD_NUMS[w] !== undefined) w = CL_WORD_NUMS[w];
+    if (CL_SYNONYMS[w] !== undefined) {
+      w = CL_SYNONYMS[w];
+      if (!w) continue;
+    }
+    if (/^\d+(?:\.\d+)?$/.test(w)) {
+      numbers.add(w);
+      const nextRaw = raw[i + 1] || '';
+      const next = clStemToken(CL_SYNONYMS[nextRaw] || nextRaw);
+      if (next === 'crore' || next === 'lakh' || next === 'million' || next === 'billion' || next === 'thousand') {
+        scaledNumbers.add(`${w}_${next}`);
+      }
+      if (CL_NUMBER_UNITS.has(next)) {
+        unitNumbers.set(next, w);
+      } else {
+        const prevRaw = raw[i - 1] || '';
+        const prev = clStemToken(CL_SYNONYMS[prevRaw] || prevRaw);
+        if (CL_NUMBER_UNITS.has(prev)) {
+          unitNumbers.set(prev, w);
+        }
+      }
+      tokens.push(w);
+      continue;
+    }
+    if (CL_STOPWORDS.has(w)) continue;
+    w = clStemToken(w);
+    if (w.length < 2 && !/^\d+$/.test(w)) continue;
+    if (CL_STOPWORDS.has(w)) continue;
+    tokens.push(w);
+  }
+  return { tokens, tokenSet: new Set(tokens), numbers, scaledNumbers, unitNumbers };
+}
+
+function clDetectSubtype(rawTitle) {
+  const s = String(rawTitle || '').toLowerCase();
+  if (/\b(live\s+updates?|live\s+blog|live\s+score|ball-by-ball|minute-by-minute|as\s+it\s+happened)\b/.test(s)) return 'liveblog';
+  if (/\b(announce[sd]?\s+squad|squad\s+announced|named?\s+squad|squad\s+for|picks?\s+squad|drops?\s+.{0,20}squad|injury\s+update|ruled\s+out)\b/.test(s)) return 'squad';
+  if (/\b(preview|ahead of|speaks?\s+before|talks?\s+before|gearing up|likely xi|playing xi|set to face|probable xi|watch out)\b/.test(s)) return 'preview';
+  if (/\b(reacts?|reaction|speaks?\s+after|post-match|press\s+conference|admits|blames|praises|lauds|slams|hails)\b/.test(s)) return 'reaction';
+  if (/\b(beat|beats|defeat|defeats|defeated|win|wins|won|clinch|clinches|clinched|eliminated|qualified|crowned|champions?|final\s+over|wickets?)\b/.test(s)) return 'result';
+  return 'general';
+}
+
+function clExtractEntities(origTitle, tokenSet) {
+  const entities = new Set();
+  const places = new Set();
+  const teams = new Set();
+  const clean = clCleanTitle(origTitle);
+  const words = clean.split(/\s+/);
+  for (let i = 0; i < words.length; i++) {
+    const bare = words[i].replace(/[^A-Za-z0-9'-]/g, '');
+    if (bare.length >= 2 && /^[A-Z][a-zA-Z0-9'-]+$/.test(bare)) {
+      const low = bare.toLowerCase();
+      if (!CL_STOPWORDS.has(low) && !CL_SYNONYMS[low] && !CL_WORD_NUMS[low]) {
+        entities.add(low);
+        if (CL_MAJOR_PLACES.has(low)) places.add(low);
+        if (CL_SPORTS_TEAMS.has(low)) teams.add(low);
+      }
+    }
+  }
+  for (const tok of tokenSet) {
+    if (CL_MAJOR_PLACES.has(tok)) {
+      entities.add(tok);
+      places.add(tok);
+    }
+    if (CL_SPORTS_TEAMS.has(tok)) {
+      teams.add(tok);
+    }
+  }
+  return { entities, places, teams };
+}
+
+function clCompatibleCategory(catA, catB) {
+  if (!catA || !catB || catA === catB) return true;
+  const general = new Set(['World', 'India', 'Politics', 'Crime', 'Economy', 'Local']);
+  if (general.has(catA) && general.has(catB)) return true;
+  const techSci = new Set(['Tech', 'Science']);
+  if (techSci.has(catA) && techSci.has(catB)) return true;
+  const sport = new Set(['Sports', 'Cricket']);
+  if (sport.has(catA) && sport.has(catB)) return true;
+  return false;
+}
+
+function clExtractFeatures(item, idx) {
+  const rawTitle = String(item?.title?.en || item?.headline || (typeof item?.title === 'string' ? item.title : '') || '').trim();
+  const rawSummary = String(item?.summary?.en || item?.summary || '').trim();
+  const cleanTitle = clCleanTitle(rawTitle);
+  const titleTok = clTokenize(cleanTitle);
+  const sumTok = clTokenize(rawSummary.slice(0, 500));
+  const { entities, places, teams } = clExtractEntities(rawTitle, titleTok.tokenSet);
+  const pubDate = Number(item?.pubDate || 0);
+  const validPubDate = Number.isFinite(pubDate) && pubDate > 0 ? pubDate : 0;
+  const category = String(item?.category || 'World').trim();
+  const url = String(item?.link || item?.url || '').trim();
+
+  const rawSources = Array.isArray(item?.confirmedSources) && item.confirmedSources.length > 0
+    ? item.confirmedSources
+    : (Array.isArray(item?.sourcesList) && item.sourcesList.length > 0 ? item.sourcesList : [item?.source || 'Verified Source']);
+  const displaySource = clGetDisplayPublisher(rawSources[0] || item?.source);
+  const normSource = clNormPublisher(displaySource);
+  const wireTag = clDetectWireTag(rawTitle, rawSummary, displaySource);
+
+  const hasRealImg = Boolean(item?.isRealImage) || (typeof item?.image === 'string' && item.image.startsWith('https://'));
+  const pubPriority = CL_PUB_PRIORITY.get(normSource) || (normSource !== 'unknown' ? 1 : 0);
+  const summaryQuality = Math.min(400, rawSummary.length);
+
+  return {
+    idx,
+    item,
+    rawTitle,
+    cleanTitle,
+    rawSummary,
+    titleNormStr: cleanTitle.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim(),
+    tokens: titleTok.tokens,
+    tokenSet: titleTok.tokenSet,
+    numbers: titleTok.numbers,
+    scaledNumbers: titleTok.scaledNumbers,
+    unitNumbers: titleTok.unitNumbers,
+    sumTokenSet: sumTok.tokenSet,
+    entities,
+    places,
+    teams,
+    subtype: clDetectSubtype(cleanTitle),
+    category,
+    pubDate: validPubDate,
+    url,
+    displaySource,
+    normSource,
+    wireTag,
+    hasRealImg,
+    pubPriority,
+    summaryQuality,
+    rawSources: rawSources.map(clGetDisplayPublisher),
+  };
+}
+
+function clJaccard(setA, setB) {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  for (const v of small) if (big.has(v)) inter++;
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function clIntersectionCount(setA, setB) {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  for (const v of small) if (big.has(v)) inter++;
+  return inter;
+}
+
+function clHasNumberConflict(a, b) {
+  if (a.scaledNumbers.size > 0 && b.scaledNumbers.size > 0) {
+    if (clIntersectionCount(a.scaledNumbers, b.scaledNumbers) === 0) return true;
+  }
+  for (const [unit, valA] of a.unitNumbers.entries()) {
+    const valB = b.unitNumbers.get(unit);
+    if (valB !== undefined && valB !== valA) return true;
+  }
+  if (a.numbers.size > 0 && b.numbers.size > 0) {
+    const overlap = clIntersectionCount(a.numbers, b.numbers);
+    if (overlap === 0) {
+      const eventNumContext = a.tokenSet.has('death') || b.tokenSet.has('death') ||
+        a.tokenSet.has('fire') || b.tokenSet.has('fire') ||
+        a.tokenSet.has('crash') || b.tokenSet.has('crash') ||
+        a.tokenSet.has('blast') || b.tokenSet.has('blast') ||
+        a.tokenSet.has('wicket') || b.tokenSet.has('wicket') ||
+        a.tokenSet.has('run') || b.tokenSet.has('run') ||
+        a.tokenSet.has('score') || b.tokenSet.has('score') ||
+        a.tokenSet.has('crore') || b.tokenSet.has('crore') ||
+        a.tokenSet.has('lakh') || b.tokenSet.has('lakh');
+      if (eventNumContext) return true;
+    }
+  }
+  return false;
+}
+
+function clMatchScore(a, b) {
+  if (a.pubDate <= 0 || b.pubDate <= 0) return null;
+  const timeDiffMs = Math.abs(a.pubDate - b.pubDate);
+  const isLongWindow = a.category === 'Sports' || a.category === 'Cricket' || b.category === 'Sports' || b.category === 'Cricket' || a.category === 'Politics' || b.category === 'Politics';
+  const maxWindowMs = (isLongWindow ? 24 : 12) * 3600000;
+  if (timeDiffMs > maxWindowMs) return null;
+  if (!clCompatibleCategory(a.category, b.category)) return null;
+
+  // Event subtype guard (preview / squad / reaction / liveblog vs result)
+  if (a.subtype !== 'general' && b.subtype !== 'general' && a.subtype !== b.subtype) return null;
+  // Number conflict guard
+  if (clHasNumberConflict(a, b)) return null;
+  // Disjoint place guard
+  if (a.places.size > 0 && b.places.size > 0 && clIntersectionCount(a.places, b.places) === 0) return null;
+  // Conflicting sports teams when both list 2+ teams
+  if (a.teams.size >= 2 && b.teams.size >= 2 && clIntersectionCount(a.teams, b.teams) < 2) return null;
+
+  const sharedTokens = clIntersectionCount(a.tokenSet, b.tokenSet);
+  if (sharedTokens < 2) return null;
+
+  const jac = clJaccard(a.tokenSet, b.tokenSet);
+  const cos = (a.tokenSet.size > 0 && b.tokenSet.size > 0)
+    ? sharedTokens / Math.sqrt(a.tokenSet.size * b.tokenSet.size)
+    : 0;
+  const entInter = clIntersectionCount(a.entities, b.entities);
+  const entMin = Math.min(a.entities.size, b.entities.size);
+  const entScore = entMin > 0 ? entInter / entMin : 0;
+
+  const bothHaveSummary = a.rawSummary.length >= 25 && b.rawSummary.length >= 25;
+  const sumJac = bothHaveSummary ? clJaccard(a.sumTokenSet, b.sumTokenSet) : 0;
+
+  let score = bothHaveSummary
+    ? jac * 0.38 + cos * 0.22 + entScore * 0.20 + sumJac * 0.12
+    : jac * 0.42 + cos * 0.26 + entScore * 0.22;
+
+  const numOverlap = clIntersectionCount(a.numbers, b.numbers);
+  if (numOverlap > 0) score += 0.10;
+  if (timeDiffMs <= 3 * 3600000) score += 0.05;
+  else if (timeDiffMs <= 6 * 3600000) score += 0.02;
+  if (a.category === b.category) score += 0.03;
+
+  const hasUnitMatch = (() => {
+    for (const [u, v] of a.unitNumbers.entries()) {
+      if (b.unitNumbers.get(u) === v) return true;
+    }
+    return false;
+  })();
+
+  const minThreshold = (sharedTokens >= 3 && hasUnitMatch) ? 0.40 : 0.46;
+  if (score < minThreshold) return null;
+  return Math.min(0.99, Math.round(score * 100) / 100);
+}
+
+function clIsSyndicatedDuplicate(member, groupMembers) {
+  for (const existing of groupMembers) {
+    if (member.normSource === existing.normSource) return true;
+    if (member.wireTag && existing.wireTag && member.wireTag === existing.wireTag) return true;
+    const headJac = clJaccard(member.tokenSet, existing.tokenSet);
+    const exactTitle = member.titleNormStr && member.titleNormStr === existing.titleNormStr;
+    const sumJac = (member.rawSummary.length >= 30 && existing.rawSummary.length >= 30)
+      ? clJaccard(member.sumTokenSet, existing.sumTokenSet)
+      : 0;
+    const nearCopy = exactTitle || (headJac >= 0.90 && (sumJac >= 0.85 || member.rawSummary.length < 30 || existing.rawSummary.length < 30));
+    if (nearCopy && (member.wireTag || existing.wireTag || CL_WIRE_RX.test(member.rawTitle) || CL_WIRE_RX.test(existing.rawTitle))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function applyCrossSourceClustering(items) {
+  if (!Array.isArray(items) || items.length === 0) return items;
+
+  const features = items.map((it, idx) => clExtractFeatures(it, idx));
+  const docFreq = new Map();
+  for (const f of features) {
+    for (const tok of f.tokenSet) {
+      docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+    }
+  }
+  const maxCommonDf = Math.max(40, Math.floor(features.length * 0.12));
+
+  // Primary selection order: valid recent pubDate, real image, summary quality, established publisher
+  const order = [...features].sort((a, b) => {
+    const aHas = a.pubDate > 0 ? 1 : 0;
+    const bHas = b.pubDate > 0 ? 1 : 0;
+    if (bHas !== aHas) return bHas - aHas;
+    if (b.pubDate !== a.pubDate) return b.pubDate - a.pubDate;
+    if (b.hasRealImg !== a.hasRealImg) return (b.hasRealImg ? 1 : 0) - (a.hasRealImg ? 1 : 0);
+    if (b.summaryQuality !== a.summaryQuality) return b.summaryQuality - a.summaryQuality;
+    if (b.pubPriority !== a.pubPriority) return b.pubPriority - a.pubPriority;
+    return a.idx - b.idx;
+  });
+
+  const clusters = [];
+  const invertedIndex = new Map();
+
+  for (const f of order) {
+    if (f.pubDate <= 0) {
+      clusters.push({ primary: f, members: [f], matchScores: new Map([[f.idx, 1]]) });
+      continue;
+    }
+
+    const candidates = new Set();
+    const rareTokens = [];
+    for (const tok of f.tokenSet) {
+      const df = docFreq.get(tok) || 0;
+      if (df <= maxCommonDf) rareTokens.push({ tok, df });
+    }
+    rareTokens.sort((a, b) => a.df - b.df || (a.tok < b.tok ? -1 : 1));
+    const blockTokens = rareTokens.slice(0, 12).map((x) => x.tok);
+
+    for (const tok of blockTokens) {
+      const hits = invertedIndex.get(tok);
+      if (!hits) continue;
+      for (const cIdx of hits) {
+        candidates.add(cIdx);
+        if (candidates.size >= 60) break;
+      }
+      if (candidates.size >= 60) break;
+    }
+
+    let bestIdx = -1;
+    let bestScore = -1;
+    // Anti-chain: only compare candidate against cluster primary/medoid
+    const sortedCandidates = Array.from(candidates).sort((a, b) => a - b);
+    for (const cIdx of sortedCandidates) {
+      const sc = clMatchScore(clusters[cIdx].primary, f);
+      if (sc !== null && sc > bestScore) {
+        bestScore = sc;
+        bestIdx = cIdx;
+      }
+    }
+
+    if (bestIdx >= 0) {
+      clusters[bestIdx].members.push(f);
+      clusters[bestIdx].matchScores.set(f.idx, bestScore);
+    } else {
+      const newIdx = clusters.length;
+      clusters.push({ primary: f, members: [f], matchScores: new Map([[f.idx, 1]]) });
+      for (const tok of blockTokens) {
+        let arr = invertedIndex.get(tok);
+        if (!arr) { arr = []; invertedIndex.set(tok, arr); }
+        if (arr.length < 40) arr.push(newIdx);
+      }
+    }
+  }
+
+  for (const cl of clusters) {
+    const members = cl.members;
+    const independentAccepted = [];
+    const independentDisplay = [];
+    const seenIndependentKeys = new Set();
+
+    for (const m of members) {
+      if (!clIsSyndicatedDuplicate(m, independentAccepted)) {
+        independentAccepted.push(m);
+        if (!seenIndependentKeys.has(m.normSource)) {
+          seenIndependentKeys.add(m.normSource);
+          independentDisplay.push(m.displaySource);
+        }
+      }
+    }
+
+    // Preserve any distinct publishers already merged by exact-title dedup
+    for (const rs of cl.primary.rawSources) {
+      const nk = clNormPublisher(rs);
+      if (nk && nk !== 'unknown' && !seenIndependentKeys.has(nk)) {
+        seenIndependentKeys.add(nk);
+        independentDisplay.push(rs);
+      }
+    }
+
+    const independentCount = independentDisplay.length;
+    const isConfirmedMulti = independentCount >= 2;
+
+    if (!isConfirmedMulti) {
+      for (const m of members) {
+        const ts = m.pubDate > 0 ? m.pubDate : null;
+        m.item.clusterId = null;
+        m.item.clusterSize = 1;
+        m.item.sourceCount = 1;
+        m.item.confirmedSources = [m.displaySource];
+        m.item.isClusterPrimary = true;
+        m.item.clusterFirstReportedAt = ts;
+        m.item.clusterLatestUpdateAt = ts;
+        m.item.clusterSources = [{
+          source: m.displaySource,
+          title: m.rawTitle,
+          url: m.url,
+          publishedAt: ts,
+          category: m.category
+        }];
+        m.item.clusterMatchConfidence = null;
+      }
+      continue;
+    }
+
+    // Confirmed multi-source cluster (2+ independent publishers)
+    const primary = cl.primary;
+    const validDates = members.map((m) => m.pubDate).filter((d) => d > 0);
+    const firstReportedAt = validDates.length > 0 ? Math.min(...validDates) : null;
+    const latestUpdateAt = validDates.length > 0 ? Math.max(...validDates) : null;
+    const dateKey = firstReportedAt ? new Date(firstReportedAt).toISOString().slice(0, 10) : 'undated';
+    const topToks = Array.from(primary.tokenSet).sort().slice(0, 6).join('-');
+    const clusterId = `cl-${clHashFnv1a(`${dateKey}|${primary.category}|${topToks}|${primary.titleNormStr.slice(0, 40)}`)}`;
+
+    const clusterSources = [...members]
+      .sort((a, b) => (b.pubDate - a.pubDate) || (a.displaySource < b.displaySource ? -1 : 1))
+      .slice(0, 8)
+      .map((m) => ({
+        source: m.displaySource,
+        title: m.rawTitle,
+        url: m.url,
+        publishedAt: m.pubDate > 0 ? m.pubDate : null,
+        category: m.category
+      }));
+
+    const peerScores = members.filter((m) => m.idx !== primary.idx).map((m) => cl.matchScores.get(m.idx) || 0.5);
+    const avgConfidence = peerScores.length > 0
+      ? Math.round((peerScores.reduce((s, v) => s + v, 0) / peerScores.length) * 100) / 100
+      : null;
+
+    for (const m of members) {
+      const isPrim = m.idx === primary.idx;
+      m.item.clusterId = clusterId;
+      m.item.clusterSize = members.length;
+      m.item.sourceCount = independentCount;
+      m.item.confirmedSources = independentDisplay;
+      m.item.isClusterPrimary = isPrim;
+      m.item.clusterFirstReportedAt = firstReportedAt;
+      m.item.clusterLatestUpdateAt = latestUpdateAt;
+      m.item.clusterSources = clusterSources;
+      m.item.clusterMatchConfidence = isPrim ? avgConfidence : (cl.matchScores.get(m.idx) ?? avgConfidence);
+    }
+  }
+
+  return items;
+}
+
+const SH_SLOW_MS = 8000;
+const SH_COOLDOWN_2_MS = 5 * 60 * 1000;
+const SH_COOLDOWN_3_MS = 15 * 60 * 1000;
+const SH_COOLDOWN_4_MS = 60 * 60 * 1000;
+const sourceHealthMap = new Map();
+const shItemFeedUrl = new WeakMap();
+let shLastCheckedAt = null;
+
+function shHashId(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fh-${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function shGetEntry(url) {
+  let entry = sourceHealthMap.get(url);
+  if (!entry) {
+    const info = detectFeedCategoryAndSource(url);
+    const hostname = getFeedHost(url);
+    entry = {
+      feedId: shHashId(url),
+      source: info.defaultSource || hostname || 'Unknown',
+      hostname: hostname || 'unknown',
+      category: info.category || 'World',
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      consecutiveFailures: 0,
+      lastHttpStatus: null,
+      lastLatencyMs: null,
+      lastItemCount: 0,
+      freshItemCount: 0,
+      staleItemCount: 0,
+      duplicateItemCount: 0,
+      missingImageCount: 0,
+      missingImagePct: 0,
+      healthStatus: 'healthy',
+      cooldownUntil: null,
+    };
+    sourceHealthMap.set(url, entry);
+  }
+  return entry;
+}
+
+function shGetCooldownDurationMs(failures) {
+  if (failures <= 1) return 0;
+  if (failures === 2) return SH_COOLDOWN_2_MS;
+  if (failures === 3) return SH_COOLDOWN_3_MS;
+  return SH_COOLDOWN_4_MS;
+}
+
+function shRecordFailure(url, status, latencyMs, explicitCooldownMs = 0, now = Date.now()) {
+  const entry = shGetEntry(url);
+  entry.lastAttemptAt = now;
+  entry.lastFailureAt = now;
+  entry.consecutiveFailures += 1;
+  entry.lastHttpStatus = status;
+  entry.lastLatencyMs = latencyMs;
+  const cdMs = Math.min(SH_COOLDOWN_4_MS, Math.max(explicitCooldownMs || 0, shGetCooldownDurationMs(entry.consecutiveFailures)));
+  if (cdMs > 0) {
+    entry.cooldownUntil = now + cdMs;
+    entry.healthStatus = 'cooldown';
+    feedCooldownUntil.set(url, entry.cooldownUntil);
+  } else {
+    entry.cooldownUntil = null;
+    entry.healthStatus = 'down';
+  }
+  shLastCheckedAt = now;
+  return entry;
+}
+
+function shRecordSuccess(url, status, latencyMs, freshCount, staleCount, missingImageCount, now = Date.now()) {
+  const entry = shGetEntry(url);
+  entry.lastAttemptAt = now;
+  entry.lastSuccessAt = now;
+  entry.consecutiveFailures = 0;
+  entry.cooldownUntil = null;
+  feedCooldownUntil.delete(url);
+  entry.lastHttpStatus = status;
+  entry.lastLatencyMs = latencyMs;
+  entry.freshItemCount = freshCount;
+  entry.staleItemCount = staleCount;
+  entry.lastItemCount = freshCount + staleCount;
+  entry.duplicateItemCount = 0;
+  entry.missingImageCount = missingImageCount;
+  entry.missingImagePct = freshCount > 0 ? Math.round((missingImageCount / freshCount) * 100) : 0;
+
+  if ((staleCount > 0 && freshCount === 0) || (staleCount > freshCount && entry.lastItemCount > 0)) {
+    entry.healthStatus = 'stale';
+  } else if (freshCount === 0) {
+    entry.healthStatus = 'down';
+  } else if (latencyMs > SH_SLOW_MS) {
+    entry.healthStatus = 'slow';
+  } else {
+    entry.healthStatus = 'healthy';
+  }
+  shLastCheckedAt = now;
+  return entry;
+}
+
+function shApplyDuplicateStats(dupByUrl, totalByUrl) {
+  for (const [url, total] of totalByUrl.entries()) {
+    const entry = sourceHealthMap.get(url);
+    if (!entry) continue;
+    const dupCount = dupByUrl.get(url) || 0;
+    entry.duplicateItemCount = dupCount;
+    if (total >= 2 && dupCount > total / 2 && (entry.healthStatus === 'healthy' || entry.healthStatus === 'slow')) {
+      entry.healthStatus = 'duplicate-heavy';
+    }
+  }
+}
+
+function shBuildCategoryProbeSet(urls, now = Date.now()) {
+  const byCategory = new Map();
+  for (const url of urls) {
+    const entry = shGetEntry(url);
+    const cat = entry.category || 'World';
+    if (!byCategory.has(cat)) byCategory.set(cat, []);
+    byCategory.get(cat).push({ url, entry });
+  }
+  const probeSet = new Set();
+  for (const list of byCategory.values()) {
+    if (list.length === 0) continue;
+    const hasEligible = list.some(({ url, entry }) => {
+      const cd = Math.max(entry.cooldownUntil || 0, feedCooldownUntil.get(url) || 0);
+      return cd <= now;
+    });
+    if (!hasEligible) {
+      let oldest = list[0];
+      let minCd = Math.max(oldest.entry.cooldownUntil || 0, feedCooldownUntil.get(oldest.url) || 0);
+      for (let i = 1; i < list.length; i++) {
+        const cd = Math.max(list[i].entry.cooldownUntil || 0, feedCooldownUntil.get(list[i].url) || 0);
+        if (cd < minCd) {
+          minCd = cd;
+          oldest = list[i];
+        }
+      }
+      probeSet.add(oldest.url);
+    }
+  }
+  return probeSet;
+}
+
+function shShouldSkipFeed(url, now = Date.now(), probeSet = null) {
+  if (probeSet && probeSet.has(url)) return false;
+  const entry = sourceHealthMap.get(url);
+  const cd = Math.max(entry?.cooldownUntil || 0, feedCooldownUntil.get(url) || 0);
+  return cd > now;
+}
+
+function getSourceHealthSummary(urls = [], now = Date.now()) {
+  let healthyFeeds = 0;
+  let slowFeeds = 0;
+  let staleFeeds = 0;
+  let duplicateHeavyFeeds = 0;
+  let downFeeds = 0;
+  let cooldownFeeds = 0;
+  const targetUrls = urls.length > 0 ? urls : Array.from(sourceHealthMap.keys());
+  for (const url of targetUrls) {
+    const entry = shGetEntry(url);
+    const activeCd = Math.max(entry.cooldownUntil || 0, feedCooldownUntil.get(url) || 0);
+    const status = activeCd > now ? 'cooldown' : entry.healthStatus;
+    if (status === 'cooldown') cooldownFeeds += 1;
+    else if (status === 'down') downFeeds += 1;
+    else if (status === 'stale') staleFeeds += 1;
+    else if (status === 'duplicate-heavy') duplicateHeavyFeeds += 1;
+    else if (status === 'slow') slowFeeds += 1;
+    else healthyFeeds += 1;
+  }
+  return {
+    storageMode: 'in-memory',
+    totalFeeds: targetUrls.length,
+    healthyFeeds,
+    slowFeeds,
+    staleFeeds,
+    duplicateHeavyFeeds,
+    downFeeds,
+    cooldownFeeds,
+    lastCheckedAt: shLastCheckedAt,
+  };
+}
+
+async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS, probeSet = null) {
   const now = Date.now();
-  const cooldownAt = feedCooldownUntil.get(url) || 0;
-  if (cooldownAt > now) {
+  if (shShouldSkipFeed(url, now, probeSet)) {
     return getLastGoodFeed(url, now);
   }
 
@@ -636,6 +1370,7 @@ async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS) {
   const waitedMs = Date.now() - startWait;
   const remainingTimeout = Math.max(400, timeoutMs - waitedMs);
 
+  const reqStart = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), remainingTimeout);
   try {
@@ -647,17 +1382,25 @@ async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS) {
       signal: controller.signal
     });
     clearTimeout(timer);
+    const latencyMs = Date.now() - reqStart;
     if (resp.status === 429) {
       const cooldownMs = parseRetryAfterMs(resp.headers?.get?.('retry-after'));
-      feedCooldownUntil.set(url, Date.now() + cooldownMs);
+      shRecordFailure(url, 429, latencyMs, cooldownMs, Date.now());
       console.warn(`[DWU24 RSS] Publisher rate-limited (${host}); cooling down.`);
       return getLastGoodFeed(url);
     }
     if (!resp.ok) {
+      shRecordFailure(url, resp.status, latencyMs, 0, Date.now());
       return getLastGoodFeed(url);
     }
     const txt = await resp.text();
-    const parsed = parseXmlFeed(txt, url);
+    const healthStats = { freshCount: 0, staleCount: 0, missingImageCount: 0 };
+    const parsed = parseXmlFeed(txt, url, healthStats);
+    if (parsed.length > 0 || healthStats.staleCount > 0) {
+      shRecordSuccess(url, resp.status, latencyMs, healthStats.freshCount, healthStats.staleCount, healthStats.missingImageCount, Date.now());
+    } else {
+      shRecordFailure(url, resp.status, latencyMs, 0, Date.now());
+    }
     if (parsed.length > 0) {
       setLastGoodFeed(url, parsed);
       return parsed;
@@ -665,6 +1408,7 @@ async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS) {
     return getLastGoodFeed(url);
   } catch {
     clearTimeout(timer);
+    shRecordFailure(url, null, Date.now() - reqStart, 0, Date.now());
     return getLastGoodFeed(url);
   } finally {
     releaseHostSlot(host);
@@ -672,7 +1416,9 @@ async function fetchRssUrl(url, timeoutMs = FEED_TIMEOUT_MS) {
 }
 
 async function fetchFeedsWithConcurrency(urls, concurrency = FEED_CONCURRENCY, perFeedTimeoutMs = FEED_TIMEOUT_MS, budgetMs = OVERALL_FETCH_BUDGET_MS) {
-  const deadlineAt = Date.now() + budgetMs;
+  const now = Date.now();
+  const probeSet = shBuildCategoryProbeSet(urls, now);
+  const deadlineAt = now + budgetMs;
   const results = new Array(urls.length).fill(null);
   let nextIdx = 0;
 
@@ -683,7 +1429,14 @@ async function fetchFeedsWithConcurrency(urls, concurrency = FEED_CONCURRENCY, p
       const remaining = deadlineAt - Date.now();
       if (remaining < 400) break;
       const effectiveTimeout = Math.min(perFeedTimeoutMs, remaining);
-      results[idx] = await fetchRssUrl(urls[idx], effectiveTimeout).catch(() => getLastGoodFeed(urls[idx]));
+      const url = urls[idx];
+      const fetched = await fetchRssUrl(url, effectiveTimeout, probeSet).catch(() => getLastGoodFeed(url));
+      if (Array.isArray(fetched)) {
+        for (const it of fetched) {
+          if (it && typeof it === 'object') shItemFeedUrl.set(it, url);
+        }
+      }
+      results[idx] = fetched;
     }
   }
 
@@ -702,7 +1455,11 @@ export async function getAllHomeNews(force = false) {
 
   const unique = new Map();
   const linkToKey = new Map();
+  const shDupByUrl = new Map();
+  const shTotalByUrl = new Map();
   for (const item of raw) {
+    const srcFeedUrl = shItemFeedUrl.get(item);
+    if (srcFeedUrl) shTotalByUrl.set(srcFeedUrl, (shTotalByUrl.get(srcFeedUrl) || 0) + 1);
     const titleKey = normalizeHeadlineKey(item.title?.en || item.id) || item.id;
     const linkKey = normalizeLinkKey(item.link);
     const matchedKey = unique.has(titleKey) ? titleKey : (linkKey && linkToKey.get(linkKey)) || '';
@@ -717,6 +1474,7 @@ export async function getAllHomeNews(force = false) {
       });
       if (linkKey) linkToKey.set(linkKey, titleKey);
     } else {
+      if (srcFeedUrl) shDupByUrl.set(srcFeedUrl, (shDupByUrl.get(srcFeedUrl) || 0) + 1);
       const merged = Array.from(new Set([...(prev.sourcesList || []), item.source].filter(Boolean)));
       const bestPubDate = Math.max(prev.pubDate || 0, item.pubDate || 0);
       unique.set(matchedKey, {
@@ -734,6 +1492,7 @@ export async function getAllHomeNews(force = false) {
       });
     }
   }
+  shApplyDuplicateStats(shDupByUrl, shTotalByUrl);
 
   const sorted = Array.from(unique.values())
     .filter(it => !(Number(it.pubDate || 0) > 0 && (now - Number(it.pubDate) > MAX_LIVE_AGE_MS || Number(it.pubDate) > now + MAX_FUTURE_SKEW_MS)))
@@ -758,6 +1517,8 @@ export async function getAllHomeNews(force = false) {
     news.push(cleanItem);
   }
 
+  applyCrossSourceClustering(news);
+
   if (news.length === 0 && rssCache?.news?.length && now - rssCache.fetchedAt <= LAST_GOOD_CACHE_TTL_MS) {
     return { ...rssCache, showingCached: true };
   }
@@ -779,7 +1540,8 @@ export async function getAllHomeNews(force = false) {
       Economy: { count: news.filter(n => n.category === 'Economy').length, lastTime: timeString },
       Sports: { count: news.filter(n => n.category === 'Sports').length, lastTime: timeString },
       Maharashtra: { count: news.filter(n => n.isLocal).length, lastTime: timeString }
-    }
+    },
+    sourceHealth: getSourceHealthSummary(HOME_RSS_FEEDS, now)
   };
   return rssCache;
 }
