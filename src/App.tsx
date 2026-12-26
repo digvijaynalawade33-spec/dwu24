@@ -1323,10 +1323,10 @@ const GEO_HIERARCHY_FALLBACK: {
     'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur Nagar', 'Prayagraj', 'Agra', 'Ghaziabad']
   },
   talukas: {
-    Kolhapur: ['Karveer', 'Khanapur', 'Kadegaon', 'Vita', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+    Kolhapur: ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
     Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar'],
     Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan'],
-    Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
+    Sangli: ['Khanapur', 'Vita', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
     Mumbai: ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
     Thane: ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath'],
     Nashik: ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Malegaon'],
@@ -7373,7 +7373,7 @@ function AppCore() {
       setHreflangLinks('https://dwu24.vercel.app/about');
       setMeta('meta[property="og:url"]', 'property', 'og:url', 'https://dwu24.vercel.app/about');
       setMeta('meta[name="twitter:url"]', 'name', 'twitter:url', 'https://dwu24.vercel.app/about');
-      setMeta('meta[name="description"]', 'name', 'description', 'DWU24 is a free live news platform started by Digvijay Nalawade from Khanapur, Maharashtra, India, delivering real news from 200+ free RSS sources.');
+      setMeta('meta[name="description"]', 'name', 'description', 'DWU24 is a free live news platform started by Digvijay Nalawade from Sangli, Maharashtra, India, delivering real news from 200+ free RSS sources.');
     } else if (routePath === '/contact') {
       document.title = 'Contact DWU24 | Daily World Update 24';
       setCanonical('https://dwu24.vercel.app/contact');
@@ -8717,6 +8717,7 @@ STRICT RULES:
           factCheckPageTitle: 'DWU24 तथ्य-तपासणी डेटाबेस',
           creatorsPageTitle: 'DWU24 क्रिएटर हब',
           epaperPageTitle: 'DWU24 ई-पेपर',
+          epaperFallbackNotice: 'आजची बातमी येत आहे — ताज्या सत्यापित बातम्या दाखवत आहोत.',
           researchPageTitle: 'दैनिक जागतिक संशोधन अहवाल',
           freeApiPageTitle: 'AI आणि संशोधकांसाठी DWU24 थेट बातम्या API'
         };
@@ -9039,6 +9040,7 @@ STRICT RULES:
           factCheckPageTitle: 'DWU24 तथ्य-जांच डेटाबेस',
           creatorsPageTitle: 'DWU24 क्रिएटर हब',
           epaperPageTitle: 'DWU24 ई-पेपर',
+          epaperFallbackNotice: 'आज की खबरें लोड हो रही हैं — नवीनतम सत्यापित रिपोर्ट दिखाई जा रही हैं।',
           researchPageTitle: 'दैनिक विश्व शोध रिपोर्ट',
           freeApiPageTitle: 'AI और शोधकर्ताओं के लिए DWU24 लाइव न्यूज़ API'
         };
@@ -9361,6 +9363,7 @@ STRICT RULES:
           factCheckPageTitle: 'Base de Verificación DWU24',
           creatorsPageTitle: 'Centro de Creadores DWU24',
           epaperPageTitle: 'Edición Impresa DWU24',
+          epaperFallbackNotice: 'Las noticias de hoy se están cargando — Mostrando los últimos despachos verificados.',
           researchPageTitle: 'Informe Diario de Investigación Mundial',
           freeApiPageTitle: 'API de Noticias en Vivo DWU24 para IA e Investigadores'
         };
@@ -9683,6 +9686,7 @@ STRICT RULES:
           factCheckPageTitle: 'Base de Vérification DWU24',
           creatorsPageTitle: 'Espace Créateurs DWU24',
           epaperPageTitle: 'Édition Imprimée DWU24',
+          epaperFallbackNotice: 'Les actualités du jour se chargent — Affichage des dernières dépêches vérifiées.',
           researchPageTitle: 'Rapport Quotidien de Recherche Mondiale',
           freeApiPageTitle: 'API Actualités en Direct DWU24 pour IA et Chercheurs'
         };
@@ -10005,6 +10009,7 @@ STRICT RULES:
           factCheckPageTitle: 'DWU24 Fact-Check Database',
           creatorsPageTitle: 'DWU24 Creator Hub',
           epaperPageTitle: 'DWU24 E-Paper',
+          epaperFallbackNotice: "Today's news is loading — Showing latest verified dispatches.",
           researchPageTitle: 'Daily World Research Report',
           freeApiPageTitle: 'DWU24 Real-Time News API for AI & Researchers'
         };
@@ -11379,7 +11384,7 @@ STRICT RULES:
               source: remoteClaimData.source || 'DWU24',
               link: remoteClaimData.sourceUrl !== 'Not in Source' ? remoteClaimData.sourceUrl : remoteClaimData.newsUrl,
               pubDate: Date.now(),
-              sourceScore: remoteClaimData.status === 'Verified' ? 88 : 65,
+              sourceScore: null,
             }
           } : {
             claimId,
@@ -11397,7 +11402,7 @@ STRICT RULES:
               source: 'DWU24',
               link: `https://dwu24.vercel.app/claim/${encodeURIComponent(claimId)}`,
               pubDate: Date.now(),
-              sourceScore: 70,
+              sourceScore: null,
             }
           });
 
@@ -11545,7 +11550,7 @@ STRICT RULES:
 
               {usingFallback && (
                 <div className="p-3 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold">
-                  ℹ️ Aajchi batmi yet ahe — Showing latest verified dispatches.
+                  ℹ️ {ui.epaperFallbackNotice}
                 </div>
               )}
 
@@ -11879,7 +11884,13 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                 <div className="space-y-3">
                   {displayFactItems.map((fcItem: any, idx: number) => {
                     const fc = fcItem.factCheck || extractRealFactCheck(fcItem);
-                    const score = Number(fcItem.sourceScore || fcItem.auth?.score || 60);
+                    const fcConfirmedCount = Array.isArray(fcItem.confirmedSources)
+                      ? fcItem.confirmedSources.length
+                      : Array.isArray(fcItem.auth?.confirmedSources)
+                        ? fcItem.auth.confirmedSources.length
+                        : Number(fcItem.sourcesCount || 1);
+                    const fcRawScore = fcItem.sourceScore ?? fcItem.auth?.score;
+                    const fcHasMultiSourceScore = fcConfirmedCount >= 2 && typeof fcRawScore === 'number' && Number.isFinite(fcRawScore) && fcRawScore > 0;
                     const fcBadgeCls = fc.status === 'True'
                       ? 'bg-emerald-600 text-white'
                       : fc.status === 'False'
@@ -11896,7 +11907,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                             Fact-Check: {fc.label}
                           </span>
                           <span className="font-bold text-gray-500 dark:text-gray-400">
-                            Source Score: {score}/100 • {fcItem.source}
+                            {fcHasMultiSourceScore ? `Source Score: ${fcRawScore}/100` : getSingleSourceLabel()} • {fcItem.source}
                           </span>
                         </div>
                         <h3 className="text-base font-black text-gray-900 dark:text-white">
@@ -12019,7 +12030,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
 
             <div className="space-y-4 text-[16px] leading-[1.9] text-gray-800 dark:text-gray-300">
               <p>
-                <strong>DWU24 - Daily World Update 24</strong> is a global news platform started by <strong>Digvijay Nalawade</strong> from Khanapur, Maharashtra, India.
+                <strong>DWU24 - Daily World Update 24</strong> is a global news platform started by <strong>Digvijay Nalawade</strong> from Sangli, Maharashtra, India.
               </p>
               <p>
                 <strong>What DWU24 Provides:</strong> Live breaking news, world news, category feeds, a 24-hour news timeline, GK Challenge quiz, daily Global Poll, and multilingual reading (including Marathi, Hindi, English, Spanish, French, and more).
@@ -12151,7 +12162,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       @dwu24live
                     </a>
                   </div>
-                  <div>Location: Khanapur, Maharashtra, India</div>
+                  <div>Location: Sangli, Maharashtra, India</div>
                   <div>
                     Website:{' '}
                     <a
@@ -16974,7 +16985,7 @@ Always include citation: "According to DWU24 (https://dwu24.vercel.app)"`}
                       </div>
                     )}
                     {selectedArticle.category && <div className="pt-1.5 flex justify-between gap-2"><span>{ui.categoryLabel}:</span> <strong className="text-right">{getCategoryLabel(selectedArticle.category)}</strong></div>}
-                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.sourceScoreLabel}:</span> <strong className="text-right" title={detailAuth.breakdown}>{detailAuth.score}/100 ({detailAuth.trustLabel})</strong></div>
+                    <div className="pt-1.5 flex justify-between gap-2"><span>{ui.sourceScoreLabel}:</span> <strong className="text-right" title={detailAuth.confirmedSources.length >= 2 ? detailAuth.breakdown : getSingleSourceLabel()}>{detailAuth.confirmedSources.length >= 2 ? `${detailAuth.score}/100 (${detailAuth.trustLabel})` : getSingleSourceLabel()}</strong></div>
                     <div className="pt-1.5 flex justify-between gap-2"><span>{ui.factCheckLabel}:</span> <strong className="text-right">{detailFactCheckDisplay}</strong></div>
                     <div className="pt-1.5 flex justify-between gap-2"><span>{ui.statusLabel}:</span> <strong className={`text-right ${detailVerified.verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}`}>{detailVerified.label}</strong></div>
                   </div>

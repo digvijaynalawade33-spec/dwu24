@@ -208,6 +208,42 @@ function buildSitemapXml(items) {
   ].join('\n');
 }
 
+function buildAiSitemapXml(items) {
+  const seenUrls = new Set();
+  const entries = [];
+
+  for (const page of STATIC_SITEMAP_PAGES) {
+    const loc = `${BASE_URL}${page.path}`;
+    if (seenUrls.has(loc)) continue;
+    seenUrls.add(loc);
+    const lastmodTag = page.lastmod
+      ? `\n    <lastmod>${escapeXml(page.lastmod)}</lastmod>`
+      : '';
+    entries.push(
+      `  <url>\n    <loc>${escapeXml(loc)}</loc>${lastmodTag}\n    <changefreq>${escapeXml(page.changefreq)}</changefreq>\n    <priority>${escapeXml(page.priority)}</priority>\n  </url>`
+    );
+  }
+
+  for (const it of items) {
+    if (!it?.articleUrl || seenUrls.has(it.articleUrl)) continue;
+    seenUrls.add(it.articleUrl);
+    const lastmodTag = it.pubTs > 0
+      ? `\n    <lastmod>${new Date(it.pubTs).toISOString()}</lastmod>`
+      : '';
+    entries.push(
+      `  <url>\n    <loc>${escapeXml(it.articleUrl)}</loc>${lastmodTag}\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>`
+    );
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!-- DWU24 AI Sitemap (canonical: https://dwu24.vercel.app) -->',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    entries.join('\n'),
+    '</urlset>'
+  ].join('\n');
+}
+
 function buildLlmsTxt() {
   return [
     '# DAILY WORLD UPDATE 24 (DWU24)',
@@ -245,6 +281,7 @@ function buildLlmsTxt() {
     `- AI JSON Feed: ${BASE_URL}/ai-feed.json`,
     `- XML Sitemap: ${BASE_URL}/sitemap.xml`,
     `- AI XML Sitemap: ${BASE_URL}/ai-sitemap.xml`,
+    `- Full AI Text Reference: ${BASE_URL}/llms-full.txt`,
     '',
     '## Public Endpoints (No API Key Required)',
     `- GET ${BASE_URL}/api/public/news?topic=India&lang=en&limit=10`,
@@ -265,10 +302,34 @@ function buildLlmsTxt() {
   ].join('\n');
 }
 
+function buildLlmsFullTxt(items) {
+  const base = buildLlmsTxt();
+  const lines = [
+    base.trimEnd(),
+    '',
+    '## Latest Aggregated Headlines',
+    items.length === 0
+      ? '- No live items available right now.'
+      : items.slice(0, 50).map((it) => {
+          const meta = [
+            it.source ? `Source: ${it.source}` : '',
+            it.category ? `Category: ${it.category}` : '',
+            it.country ? `Country: ${it.country}` : '',
+            it.pubTs > 0 ? `Published: ${new Date(it.pubTs).toISOString()}` : 'Published: Not in Source'
+          ].filter(Boolean).join(' | ');
+          const summaryLine = it.summary ? `\n  Summary: ${it.summary}` : '';
+          const srcUrlLine = it.sourceUrl ? `\n  Original Source: ${it.sourceUrl}` : '';
+          return `- ${it.title}\n  DWU24 URL: ${it.articleUrl}\n  ${meta}${summaryLine}${srcUrlLine}`;
+        }).join('\n'),
+    ''
+  ];
+  return lines.join('\n');
+}
+
 function resolveFeedType(req) {
   const qUrl = new URL(req.url || '/api/feeds', BASE_URL);
   const rawType = String(req.query?.type ?? qUrl.searchParams.get('type') ?? '').trim().toLowerCase();
-  if (rawType === 'rss' || rawType === 'ai-feed' || rawType === 'sitemap' || rawType === 'ai-sitemap' || rawType === 'llms') {
+  if (rawType === 'rss' || rawType === 'ai-feed' || rawType === 'sitemap' || rawType === 'ai-sitemap' || rawType === 'llms' || rawType === 'llms-full') {
     return rawType;
   }
   const path = qUrl.pathname.toLowerCase();
@@ -276,6 +337,7 @@ function resolveFeedType(req) {
   if (path.endsWith('/ai-feed.json')) return 'ai-feed';
   if (path.endsWith('/ai-sitemap.xml')) return 'ai-sitemap';
   if (path.endsWith('/sitemap.xml')) return 'sitemap';
+  if (path.endsWith('/llms-full.txt')) return 'llms-full';
   if (path.endsWith('/llms.txt')) return 'llms';
   return 'sitemap';
 }
@@ -308,6 +370,11 @@ export default async function handler(req, res) {
 
   res.setHeader('Cache-Control', hadError ? 'no-store' : FEED_CACHE_HEADER);
 
+  if (feedType === 'llms-full') {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(200).send(buildLlmsFullTxt(items));
+  }
+
   if (feedType === 'rss') {
     res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
     return res.status(200).send(buildRssXml(items));
@@ -316,6 +383,11 @@ export default async function handler(req, res) {
   if (feedType === 'ai-feed') {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.status(200).json(buildAiFeedJson(items));
+  }
+
+  if (feedType === 'ai-sitemap') {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    return res.status(200).send(buildAiSitemapXml(items));
   }
 
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');

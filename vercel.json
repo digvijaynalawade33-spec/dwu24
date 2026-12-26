@@ -14,16 +14,23 @@
     { "source": "/sitemap.xml", "destination": "/api/feeds?type=sitemap" },
     { "source": "/ai-sitemap.xml", "destination": "/api/feeds?type=ai-sitemap" },
     { "source": "/llms.txt", "destination": "/api/feeds?type=llms" },
+    { "source": "/llms-full.txt", "destination": "/api/feeds?type=llms-full" },
     { "source": "/about", "destination": "/about.html" },
     { "source": "/about/", "destination": "/about.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/contact/", "destination": "/contact.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/privacy/", "destination": "/privacy.html" },
+    { "source": "/api/wiki", "destination": "/api/extra?type=wiki" },
+    { "source": "/api/click", "destination": "/api/extra?type=click" },
+    { "source": "/api/article/expand", "destination": "/api/extra?type=expand" },
+    { "source": "/api/poll/today", "destination": "/api/extra?type=poll-today" },
+    { "source": "/api/poll/vote", "destination": "/api/extra?type=poll-vote" },
+    { "source": "/api/ai/chat", "destination": "/api/extra?type=ai-chat" },
     { "source": "/api/admin/(.*)", "destination": "/api/admin?path=$1" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     {
-      "source": "/((?!api/|assets/|about(?:$|/)|contact(?:$|/)|privacy(?:$|/)|about\\.html|contact\\.html|privacy\\.html|robots\\.txt|rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
+      "source": "/((?!api/|assets/|about(?:$|/)|contact(?:$|/)|privacy(?:$|/)|about\\.html|contact\\.html|privacy\\.html|robots\\.txt|rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest|sw\\.js|favicon\\.ico|apple-touch-icon\\.png|icon-|googleQhVMDgRHHwESOdhOUk0oW65_R4rBDrmYmhRETrYyiOQ\\.html).*)",
       "destination": "/index.html"
     }
   ],
@@ -75,7 +82,7 @@
       ]
     },
     {
-      "source": "/(rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt)",
+      "source": "/(rss\\.xml|ai-feed\\.json|sitemap\\.xml|ai-sitemap\\.xml|llms\\.txt|llms-full\\.txt)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET,OPTIONS" }

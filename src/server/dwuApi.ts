@@ -5,6 +5,8 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 
@@ -66,6 +68,44 @@ interface RssCacheData {
   fetchedAt: number;
   total: number;
   stats: Record<string, { count: number; lastTime: string }>;
+}
+
+export interface LivePoolStats {
+  livePoolCount: number;
+  breakingCount: number;
+  sourceCount: number;
+  countryCount: number;
+}
+
+export function computeLivePoolStats(items: any[], now = Date.now()): LivePoolStats {
+  const list = Array.isArray(items) ? items : [];
+  const sourceSet = new Set<string>();
+  const countrySet = new Set<string>();
+  let breakingCount = 0;
+
+  for (const item of list) {
+    const src = String(item?.source || '').trim().toLowerCase();
+    if (src) sourceSet.add(src);
+    const cty = String(item?.country || '').trim().toLowerCase();
+    if (cty && cty !== 'global' && cty !== 'all' && cty !== 'all world') {
+      countrySet.add(cty);
+    }
+    const pub = Number(item?.pubDate || 0);
+    const hasValidPubDate = Number.isFinite(pub) && pub > 0 && pub <= now + MAX_FUTURE_NEWS_SKEW_MS;
+    const ageMin = hasValidPubDate ? Math.max(0, (now - pub) / 60000) : Infinity;
+    const headline = String(item?.title?.en || item?.title || '').toLowerCase();
+    const isBreakingKeywords = /\b(breaking|earthquake|election result|tsunami|emergency|red alert|cyclone|attack|ceasefire)\b/i.test(headline);
+    if (hasValidPubDate && ageMin <= 60 && (Boolean(item?.isBreaking) || isBreakingKeywords)) {
+      breakingCount += 1;
+    }
+  }
+
+  return {
+    livePoolCount: list.length,
+    breakingCount,
+    sourceCount: sourceSet.size,
+    countryCount: countrySet.size,
+  };
 }
 
 let rssCache: RssCacheData | null = null;
@@ -205,14 +245,14 @@ function getTrustScore30(sourceName: string, sourcesCount = 1): number {
 
 function computeSmartRankScoreServer(item: any): number {
   const now = Date.now();
-  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : now;
-  const ageMin = Math.max(0, (now - pubTs) / 60000);
-  const freshness = Math.max(0, 50 * Math.exp(-ageMin / 360)); // 50% weight
+  const hasValidPubDate = typeof item?.pubDate === 'number' && Number.isFinite(item.pubDate) && item.pubDate > 0;
+  const ageMin = hasValidPubDate ? Math.max(0, (now - item.pubDate) / 60000) : Infinity;
+  const freshness = hasValidPubDate ? Math.max(0, 50 * Math.exp(-ageMin / 360)) : 0; // 50% weight
   const trust = getTrustScore30(item?.source || '', Number(item?.sourcesCount || item?.sourcesList?.length || 1)); // 30% weight
   const locScore = item?.isLocal ? 20 : (String(item?.country || '').toLowerCase() === 'india' ? 14 : 8); // 20% weight
   const headlineLower = String(item?.title?.en || '').toLowerCase();
   const isBreakingKeywords = /\b(breaking|earthquake|election result|tsunami|emergency|red alert|cyclone|attack|ceasefire)\b/i.test(headlineLower);
-  const breakingBoost = (isBreakingKeywords && ageMin <= 60) ? 100 : 0; // Top for 1 hour
+  const breakingBoost = (hasValidPubDate && isBreakingKeywords && ageMin <= 60) ? 100 : 0; // Top for 1 hour
   return Math.round((freshness + trust + locScore + breakingBoost) * 100) / 100;
 }
 
@@ -248,9 +288,9 @@ function computeSourceScoreServer(item: any): {
   const sourcesPts = sourcesCount >= 4 ? 30 : sourcesCount === 3 ? 25 : sourcesCount === 2 ? 20 : 10;
 
   // 2. Freshness weight (max 20)
-  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : Date.now();
-  const ageHours = Math.max(0, (Date.now() - pubTs) / 3600000);
-  const freshnessPts = ageHours <= 6 ? 20 : ageHours <= 24 ? 15 : ageHours <= 48 ? 10 : 5;
+  const hasValidPubDate = typeof item?.pubDate === 'number' && Number.isFinite(item.pubDate) && item.pubDate > 0;
+  const ageHours = hasValidPubDate ? Math.max(0, (Date.now() - item.pubDate) / 3600000) : Infinity;
+  const freshnessPts = !hasValidPubDate ? 0 : ageHours <= 6 ? 20 : ageHours <= 24 ? 15 : ageHours <= 48 ? 10 : 5;
 
   // 3. Official / Trusted Source weight (max 30)
   let officialPts = 10;
@@ -344,8 +384,8 @@ async function pingSearchEnginesSitemap(): Promise<void> {
   if (now - lastSitemapPingAt < 30 * 1000) return;
   lastSitemapPingAt = now;
   const targets = [
-    'https://www.google.com/ping?sitemap=https://dwu24.com/sitemap.xml',
-    'https://www.bing.com/ping?sitemap=https://dwu24.com/sitemap.xml'
+    'https://www.google.com/ping?sitemap=https://dwu24.vercel.app/sitemap.xml',
+    'https://www.bing.com/ping?sitemap=https://dwu24.vercel.app/sitemap.xml'
   ];
   await Promise.allSettled(
     targets.map(url =>
@@ -436,11 +476,10 @@ export function resolveKey(name: string, manualKeys?: Record<string, string>): s
   const upper = name.toUpperCase();
   const candidates: string[] = [
     `${upper}_API_KEY`,
-    `VITE_${upper}_API_KEY`,
     `${name}_API_KEY`
   ];
-  if (name === 'Gemini') candidates.push('GEMINI_API_KEY_1', 'VITE_GEMINI_API_KEY_1');
-  if (name === 'GitHub') candidates.push('GITHUB_MODELS_API_KEY', 'VITE_GITHUB_MODELS_API_KEY');
+  if (name === 'Gemini') candidates.push('GEMINI_API_KEY_1');
+  if (name === 'GitHub') candidates.push('GITHUB_MODELS_API_KEY');
   if (name === 'Grok') candidates.push('XAI_API_KEY', 'GROK_API_KEY');
   if (name === 'Bedrock') candidates.push('AWS_BEARER_TOKEN_BEDROCK', 'BEDROCK_API_KEY');
   for (const c of candidates) {
@@ -475,9 +514,7 @@ export function resolveCloudflareAccountId(manualKeys?: Record<string, string>):
 
   const candidates = [
     'CLOUDFLARE_ACCOUNT_ID',
-    'VITE_CLOUDFLARE_ACCOUNT_ID',
     'CF_ACCOUNT_ID',
-    'VITE_CF_ACCOUNT_ID',
     'CLOUDFLARE_ACC_ID'
   ];
   for (const c of candidates) {
@@ -500,7 +537,7 @@ export function resolveCoArenaEndpoint(manualKeys?: Record<string, string>): str
   if (direct && typeof direct === 'string' && direct.trim()) {
     return direct.trim();
   }
-  const envCandidates = ['COARENA_ENDPOINT', 'VITE_COARENA_ENDPOINT'];
+  const envCandidates = ['COARENA_ENDPOINT'];
   for (const c of envCandidates) {
     const val = process.env[c];
     if (val && typeof val === 'string' && val.trim()) {
@@ -786,6 +823,92 @@ function isValidNewsHeadline(title: any): boolean {
 }
 
 // Parse RSS XML item or Atom entry
+const MAX_LIVE_NEWS_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_NEWS_SKEW_MS = 6 * 60 * 60 * 1000;
+
+function normalizeLivePubDate(raw: string, now = Date.now()): number {
+  if (!raw) return 0;
+  const ms = new Date(raw).getTime();
+  if (!Number.isFinite(ms) || ms < 946684800000 || ms > now + MAX_FUTURE_NEWS_SKEW_MS) return 0;
+  return ms;
+}
+
+function isWithinLiveFreshnessWindow(pubDate: number, now = Date.now()): boolean {
+  if (!Number.isFinite(pubDate) || pubDate <= 0) return true;
+  if (pubDate > now + MAX_FUTURE_NEWS_SKEW_MS) return false;
+  return now - pubDate <= MAX_LIVE_NEWS_AGE_MS;
+}
+
+function classifyNewsCategory(title: string, summary: string, feedCategory: string, country: string): string {
+  const head = String(title || '').toLowerCase();
+  const body = `${head} ${String(summary || '').toLowerCase()}`;
+  const isForeignWarOrDiplomacy = /\b(gaza|israel|hamas|hezbollah|ukraine|russia|kyiv|moscow|nato|pentagon|un security council|united nations|airstrike|airstrikes|missile strike|shelling|ceasefire|frontline|battlefield|military offensive|troops|invasion|war crimes)\b/i.test(body);
+  const hasForeignPrimaryPlace = /\b(gaza|israel|hamas|ukraine|russia|kyiv|moscow|white house|u\.s\. president|us president|donald trump|joe biden|kamala harris|u\.s\. election|us election|congressional|senate|pentagon|uk election|britain|london|paris|france|berlin|germany|beijing|china|tokyo|japan|iran|tehran|iraq|syria|lebanon|yemen|sudan|myanmar|european union|united nations|un chief)\b/i.test(head);
+  const hasIndianPlaceOrInst = /\b(india|indian|bharat|new delhi|delhi|east delhi|mumbai|maharashtra|pune|kolhapur|sangli|satara|karad|thane|nagpur|nashik|bengaluru|bangalore|kanakapura|chennai|hyderabad|vijayawada|kolkata|ahmedabad|surat|jaipur|lucknow|patna|indore|bhopal|chandigarh|kochi|kerala|tamil nadu|karnataka|telangana|andhra pradesh|gujarat|rajasthan|punjab|haryana|uttar pradesh|madhya pradesh|west bengal|odisha|assam|bihar|jharkhand|chhattisgarh|uttarakhand|himachal|jammu|kashmir|goa|lok sabha|rajya sabha|modi|rbi|sebi|isro|supreme court of india|high court)\b|भारत|महाराष्ट्र|मुंबई|पुणे|कोल्हापूर|सांगली|दिल्ली/i.test(head)
+    || (country === 'India' && !hasForeignPrimaryPlace && !isForeignWarOrDiplomacy);
+
+  // 1. Sports
+  if (/\b(cricket|ipl|bcci|icc|odi|t20|test match|virat kohli|rohit sharma|kohli|dhoni|bumrah|sachin|football|soccer|fifa|premier league|champions league|la liga|tennis|wimbledon|grand slam|us open|french open|australian open|badminton|hockey|kabaddi|volleyball|basketball|nba|f1|formula 1|olympics|olympic|paralympic|wicket|wickets|century|half-century|innings|runs scored|hat-trick|goalscorer|tournament|semi-final|final match|world cup|championship)\b/i.test(body)) {
+    return 'Sports';
+  }
+  // 2. Crime (exclude war/military conflict)
+  if (!isForeignWarOrDiplomacy && /\b(murder|murdered|homicide|dacoity|robbery|robbed|looted|burglary|kidnap|kidnapped|abducted|rape|sexual assault|arrest|arrested|police|fir|chargesheet|charge sheet|court sentence|convicted|sentenced|jailed|jail term|fraud case|scam|cyber fraud|extortion|body found|dead body|corpse|gunshot|gun shot|shot dead|stabbed|spine injury|mysterious death|unnatural death|deaths in|killed in attack|shooting incident|accused|suspect|detained by police|smuggling|drug bust)\b/i.test(body)) {
+    return 'Crime';
+  }
+  // 3. Politics
+  if (/\b(lok sabha|rajya sabha|parliament|election|elections|simultaneous elections|one nation one election|bjp|congress|youth congress|aap|tmc|dmk|shiv sena|ncp|jdu|tdp|minister|chief minister|prime minister|cabinet|jpc|parliamentary panel|joint parliamentary committee|amendment bill|bill passed|bill tabled|waqf bill|finance bill|government policy|political party|ruling party|opposition party|party leader|party workers|manifesto|poll campaign|polling|assembly polls|by-poll|senate|white house|u\.s\. president|us president|democrats|republicans|mp|mla)\b/i.test(body)) {
+    return 'Politics';
+  }
+  // 4. Economy
+  if (/\b(rbi|reserve bank|sensex|nifty|bse|nse|stock market|share market|bond market|market rally|market crash|bank loan|home loan|loan fraud|interest rate|repo rate|inflation|cpi|wpi|gdp|union budget|state budget|fiscal deficit|tax|income tax|gst|tariff|customs duty|earnings|quarterly profit|net profit|revenue|ipo|rupee|dollar|crude oil|gold price|silver price|economic growth|recession|federal reserve|imf|world bank)\b/i.test(body)) {
+    return 'Economy';
+  }
+  // 5. Tech
+  if (/\b(artificial intelligence|ai|openai|gemini|chatgpt|machine learning|software|smartphone|iphone|android|pixel|samsung|startup|start-up|semiconductor|chipmaker|nvidia|cybersecurity|data breach|app launch|cloud computing|robotics|5g|6g|tech company|technology company)\b/i.test(head) || /\b(mou with .{0,30}(tech|software|ai|semiconductor|chip)|artificial intelligence|ai model|smartphone launch|software update)\b/i.test(body)) {
+    return 'Tech';
+  }
+  // 6. Existing secondary categories
+  if (/\b(nasa|isro|spacex|spacecraft|rocket launch|satellite|astronaut|asteroid|black hole|quantum|scientific study|researchers discover|scientists find|climate study)\b/i.test(body)) {
+    return 'Science';
+  }
+  if (/\b(weather|imd|mausam|heavy rain|rainfall|monsoon|cyclone|storm|heatwave|cold wave|thunderstorm|hailstorm|flood alert|red alert|orange alert|yellow alert|fog warning|temperature drops|aqi)\b/i.test(body)) {
+    return 'Weather';
+  }
+  if (/\b(bollywood|hollywood|box office|movie release|film release|trailer|actor|actress|singer|concert|album|netflix|oscar|grammy|bigg boss|celebrity)\b/i.test(body)) {
+    return 'Entertainment';
+  }
+  if (/\b(hospital|health ministry|vaccine|virus|outbreak|disease|cancer|diabetes|heart attack|who warns|medical|doctor|surgery|mental health)\b/i.test(body)) {
+    return 'Health';
+  }
+  if (/\b(exam|neet|jee|upsc|mpsc|board exam|university|college|school|admission|scholarship|result declared|syllabus|education policy)\b/i.test(body)) {
+    return 'Education';
+  }
+  if (/\b(horoscope|rashifal|astrology|zodiac|mercury retrograde|eclipse prediction)\b/i.test(body)) {
+    return 'Astrology';
+  }
+  if (/\b(recruitment|vacancy|vacancies|hiring|job opening|layoff|layoffs|campus placement|sarkari naukri)\b/i.test(body)) {
+    return 'Jobs';
+  }
+  if (/\b(farmer|farmers|msp|crop|kharif|rabi|kisan|agriculture|mandi|onion price|sugarcane|cotton price)\b/i.test(body)) {
+    return 'Farmer';
+  }
+  if (/\b(ev launch|electric car|suv launch|car launch|motorcycle|maruti|tata motors|mahindra|hyundai|tesla|automobile|auto sector)\b/i.test(body)) {
+    return 'Auto';
+  }
+  if (feedCategory === 'Local' && hasIndianPlaceOrInst) {
+    return 'Local';
+  }
+  // 7. India (main event/place is India, not foreign diplomacy/war)
+  if (hasIndianPlaceOrInst && !hasForeignPrimaryPlace && !isForeignWarOrDiplomacy) {
+    return 'India';
+  }
+  if (feedCategory && feedCategory !== 'World' && feedCategory !== 'Local' && !hasForeignPrimaryPlace) {
+    return feedCategory;
+  }
+  // 8. World = last fallback
+  return 'World';
+}
+
 function parseXmlFeed(xmlText: string, feedUrl: string) {
   const items: any[] = [];
   const fLower = feedUrl.toLowerCase();
@@ -795,7 +918,7 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
   else if (fLower.includes('sport') || fLower.includes('cricket') || fLower.includes('football') || fLower.includes('espn') || fLower.includes('olympic')) category = 'Sports';
   else if (fLower.includes('science') || fLower.includes('space') || fLower.includes('nasa') || fLower.includes('sciencedaily')) category = 'Science';
   else if (fLower.includes('econom') || fLower.includes('moneycontrol') || fLower.includes('business') || fLower.includes('livemint') || fLower.includes('cnbc') || fLower.includes('stock')) category = 'Economy';
-  else if (fLower.includes('politic') || fLower.includes('election') || fLower.includes('ndtv')) category = 'Politics';
+  else if (fLower.includes('politic') || fLower.includes('election')) category = 'Politics';
   else if (fLower.includes('entertainment') || fLower.includes('bollywood') || fLower.includes('hollywood') || fLower.includes('variety') || fLower.includes('deadline')) category = 'Entertainment';
   else if (fLower.includes('lokmat') || fLower.includes('esakal') || fLower.includes('kolhapur') || fLower.includes('pune') || fLower.includes('sangli') || fLower.includes('mumbai') || fLower.includes('maharashtra') || fLower.includes('loksatta')) category = 'Local';
   else if (fLower.includes('weather') || fLower.includes('mausam') || fLower.includes('earthobservatory')) category = 'Weather';
@@ -860,40 +983,43 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
     const summary = rawCleanSummary.length > 200 ? `${rawCleanSummary.slice(0, 197).trim()}...` : rawCleanSummary;
     const fullStory = fullStoryCandidate && fullStoryCandidate.length >= rawCleanSummary.length ? fullStoryCandidate : rawCleanSummary;
     const link = rawLink.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '#';
-    const pubDate = rawPubDate ? new Date(rawPubDate).getTime() || Date.now() : Date.now();
-    const updatedDate = rawUpdated ? new Date(rawUpdated).getTime() || pubDate : pubDate;
+    const parseNow = Date.now();
+    const pubDate = normalizeLivePubDate(rawPubDate, parseNow);
+    const updatedDate = normalizeLivePubDate(rawUpdated, parseNow) || pubDate;
+    if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) continue;
     const author = extractAuthor(itemXml);
     const videoUrl = extractVideo(itemXml);
     const imgInfo = extractImage(itemXml);
     const realImpactMatch = (fullStory || rawCleanSummary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
     const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
     const country = detectCountryFromItem(title, fullStory || rawCleanSummary, effectiveSource);
+    const itemCategory = classifyNewsCategory(title, fullStory || rawCleanSummary, category, country);
 
     if (isValidNewsHeadline(title) && !isCommercialSpamItem(title, rawCleanSummary, `${link} ${srcDomainUrl}`, effectiveSource)) {
       items.push({
         id: `rss-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
-        title: { en: title, mr: title, hi: title, es: title, fr: title },
-        summary: { en: summary, mr: summary, hi: summary, es: summary, fr: summary },
-        fullStory: { en: fullStory, mr: fullStory, hi: fullStory, es: fullStory, fr: fullStory },
-        aiOneLiner: { en: title, mr: title, hi: title, es: title, fr: title },
+        title: { en: title },
+        summary: { en: summary },
+        fullStory: { en: fullStory },
+        aiOneLiner: { en: title },
         whyItMatters: realImpactLine ? { en: realImpactLine } : {},
         gkFact: '',
         timeline: [],
-        category,
+        category: itemCategory,
         country,
         flagEmoji: COUNTRY_FLAGS[country] || '🌍',
-        timeAgo: 'Just now',
+        timeAgo: pubDate > 0 ? 'Just now' : 'Date Unknown',
         pubDate,
         updatedDate,
         author,
         videoUrl,
         source: effectiveSource,
         readTime: '3 min read',
-        isNew: true,
+        isNew: pubDate > 0 ? (parseNow - pubDate < 3 * 3600000) : false,
         impact: 'High',
-        sourceTag: category,
+        sourceTag: itemCategory,
         isLocal,
-        graphicType: category === 'Tech' ? 'AI_ROBOT' : category === 'Science' ? 'ROCKET' : 'GRAPH',
+        graphicType: itemCategory === 'Tech' ? 'AI_ROBOT' : itemCategory === 'Science' ? 'ROCKET' : 'GRAPH',
         link,
         image: imgInfo.url,
         isRealImage: imgInfo.isReal
@@ -920,40 +1046,43 @@ function parseXmlFeed(xmlText: string, feedUrl: string) {
       const summary = rawCleanSummary.length > 200 ? `${rawCleanSummary.slice(0, 197).trim()}...` : rawCleanSummary;
       const fullStory = fullStoryCandidate && fullStoryCandidate.length >= rawCleanSummary.length ? fullStoryCandidate : rawCleanSummary;
       const link = rawLink.trim() || '#';
-      const pubDate = rawDate ? new Date(rawDate).getTime() || Date.now() : Date.now();
-      const updatedDate = rawUpdated ? new Date(rawUpdated).getTime() || pubDate : pubDate;
+      const parseNow = Date.now();
+      const pubDate = normalizeLivePubDate(rawDate, parseNow);
+      const updatedDate = normalizeLivePubDate(rawUpdated, parseNow) || pubDate;
+      if (pubDate > 0 && !isWithinLiveFreshnessWindow(pubDate, parseNow)) continue;
       const author = extractAuthor(entryXml);
       const videoUrl = extractVideo(entryXml);
       const imgInfo = extractImage(entryXml);
       const realImpactMatch = (fullStory || summary).match(/([^.?!।]*\b(?:impact|effect|affect|consequence|result|ban|policy|decision|order|deal|sanction|tariff|visa|agreement)\b[^.?!।]*[.?!।])/i);
       const realImpactLine = realImpactMatch && realImpactMatch[0] ? realImpactMatch[0].trim() : '';
       const country = detectCountryFromItem(title, fullStory || rawCleanSummary, source);
+      const itemCategory = classifyNewsCategory(title, fullStory || rawCleanSummary, category, country);
 
       if (isValidNewsHeadline(title) && !isCommercialSpamItem(title, rawCleanSummary, link, source)) {
         items.push({
           id: `atom-${(++rssIdSeq).toString(36)}-${Math.random().toString(36).substring(2, 7)}`,
-          title: { en: title, mr: title, hi: title, es: title, fr: title },
-          summary: { en: summary, mr: summary, hi: summary, es: summary, fr: summary },
-          fullStory: { en: fullStory, mr: fullStory, hi: fullStory, es: fullStory, fr: fullStory },
-          aiOneLiner: { en: title, mr: title, hi: title, es: title, fr: title },
+          title: { en: title },
+          summary: { en: summary },
+          fullStory: { en: fullStory },
+          aiOneLiner: { en: title },
           whyItMatters: realImpactLine ? { en: realImpactLine } : {},
           gkFact: '',
           timeline: [],
-          category,
+          category: itemCategory,
           country,
           flagEmoji: COUNTRY_FLAGS[country] || '🌍',
-          timeAgo: 'Just now',
+          timeAgo: pubDate > 0 ? 'Just now' : 'Date Unknown',
           pubDate,
           updatedDate,
           author,
           videoUrl,
           source,
           readTime: '3 min read',
-          isNew: true,
+          isNew: pubDate > 0 ? (parseNow - pubDate < 3 * 3600000) : false,
           impact: 'High',
-          sourceTag: category,
+          sourceTag: itemCategory,
           isLocal,
-          graphicType: category === 'Tech' ? 'AI_ROBOT' : category === 'Science' ? 'ROCKET' : 'GRAPH',
+          graphicType: itemCategory === 'Tech' ? 'AI_ROBOT' : itemCategory === 'Science' ? 'ROCKET' : 'GRAPH',
           link,
           image: imgInfo.url,
           isRealImage: imgInfo.isReal
@@ -1800,7 +1929,7 @@ async function parseJsonBody(req: any): Promise<any> {
 // Helper: Send JSON response cleanly in Express or Connect
 function sendJson(res: any, status: number, data: any) {
   if (typeof res.setHeader === 'function') {
-    res.setHeader('Link', '<https://dwu24.com/source>');
+    res.setHeader('Link', '<https://dwu24.vercel.app/source>');
   }
   if (typeof res.status === 'function' && typeof res.json === 'function') {
     return res.status(status).json(data);
@@ -2602,7 +2731,8 @@ export async function handleAiTestAll(req: any, res: any) {
       results
     });
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message || 'Test failed' });
+    console.warn('[DWU24 AI Test] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -2749,6 +2879,102 @@ function setRssLastGood(url: string, items: any[], now = Date.now()): void {
   rssLastGoodFeedCache.set(url, { items, fetchedAt: now });
 }
 
+function isBlockedIpv4(ip: string): boolean {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && (b === 0 || b === 168)) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isBlockedIpAddress(rawIp: string): boolean {
+  const ip = String(rawIp || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const kind = net.isIP(ip);
+  if (kind === 4) return isBlockedIpv4(ip);
+  if (kind === 6) {
+    if (ip === '::' || ip === '::1') return true;
+    const mappedDotted = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mappedDotted) return isBlockedIpv4(mappedDotted[1]);
+    if (ip.startsWith('::ffff:')) {
+      const hex = ip.slice('::ffff:'.length).split(':');
+      if (hex.length === 2) {
+        const hi = parseInt(hex[0], 16);
+        const lo = parseInt(hex[1], 16);
+        if (Number.isFinite(hi) && Number.isFinite(lo)) {
+          return isBlockedIpv4(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
+        }
+      }
+      return true;
+    }
+    if (/^(fc|fd|fe8|fe9|fea|feb|ff)/.test(ip)) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validateSafePublicRssUrl(rawUrl: string): Promise<string | null> {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port && parsed.port !== '443') return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return null;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return null;
+  }
+
+  if (net.isIP(host)) {
+    return isBlockedIpAddress(host) ? null : parsed.toString();
+  }
+
+  try {
+    const records = await dns.lookup(host, { all: true, verbatim: true });
+    if (!Array.isArray(records) || records.length === 0) return null;
+    if (records.some(r => isBlockedIpAddress(r.address))) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRssWithSafeRedirects(startUrl: string, headers: Record<string, string>, signal: AbortSignal, maxRedirects = 3): Promise<Response | null> {
+  let currentUrl = await validateSafePublicRssUrl(startUrl);
+  if (!currentUrl) return null;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const resp = await fetch(currentUrl, { headers, signal, redirect: 'manual' });
+    if (resp.status >= 300 && resp.status < 400) {
+      const location = resp.headers?.get?.('location');
+      if (!location || hop === maxRedirects) return null;
+      let nextUrl: string;
+      try {
+        nextUrl = new URL(location, currentUrl).toString();
+      } catch {
+        return null;
+      }
+      const safeNext = await validateSafePublicRssUrl(nextUrl);
+      if (!safeNext) return null;
+      currentUrl = safeNext;
+      continue;
+    }
+    return resp;
+  }
+  return null;
+}
+
 async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
   const now = Date.now();
   const cooldownAt = rssFeedCooldownUntil.get(rssUrl) || 0;
@@ -2768,7 +2994,11 @@ async function fetchSingleRssFeed(rssUrl: string): Promise<any[]> {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
       try {
-        const resp = await fetch(rssUrl, { headers, signal: controller.signal });
+        const resp = await fetchRssWithSafeRedirects(rssUrl, headers, controller.signal, 3);
+        if (!resp) {
+          clearTimeout(timer);
+          return getRssLastGood(rssUrl);
+        }
         if (resp.status === 429) {
           clearTimeout(timer);
           const cooldownMs = parseRssRetryAfterMs(resp.headers?.get?.('retry-after'));
@@ -2974,7 +3204,9 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
       }
     }
 
-    const deduplicatedNews = Array.from(uniqueMap.values()).map(it => {
+    const deduplicatedNews = Array.from(uniqueMap.values())
+      .filter(it => isWithinLiveFreshnessWindow(Number(it?.pubDate || 0), now))
+      .map(it => {
       const auth = computeSourceScoreServer(it);
       const fc = extractRealFactCheckServer(it);
       return {
@@ -2988,7 +3220,11 @@ async function refreshAllRssFeeds(extraFeeds: string[] = []): Promise<RssCacheDa
       };
     });
     // Smart Ranking: Rank Score (Freshness 50% + Trust 30% + Location 20% + Breaking 1h boost) -> PubDate tie-break
-    deduplicatedNews.sort((a, b) => (b.rankScore - a.rankScore) || (b.pubDate - a.pubDate));
+    deduplicatedNews.sort((a, b) => {
+      const aHasDate = Number(a.pubDate || 0) > 0 ? 1 : 0;
+      const bHasDate = Number(b.pubDate || 0) > 0 ? 1 : 0;
+      return (bHasDate - aHasDate) || (b.rankScore - a.rankScore) || ((b.pubDate || 0) - (a.pubDate || 0));
+    });
 
     // Enrich top items missing RSS thumbnails via 1-hour cached og:image lookup
     await enrichMissingOgImages(deduplicatedNews, 18).catch(() => {});
@@ -3172,6 +3408,8 @@ export async function handleRssFeeds(req: any, res: any) {
 
     if (!hasGeoFilter) {
       const newsList = data.news || [];
+      const poolStats = computeLivePoolStats(newsList, now);
+      const servedFromCache = !force && rssCache === data && (now - rssCache.fetchedAt < RSS_CACHE_TTL);
       const newItems = sinceParam > 0
         ? newsList.filter((it: any) => Number(it?.firstSeenAt || it?.pubDate || 0) > sinceParam)
         : [];
@@ -3182,6 +3420,13 @@ export async function handleRssFeeds(req: any, res: any) {
       res.setHeader('Cache-Control', 'public, max-age=60');
       return sendJson(res, 200, {
         ...data,
+        total: poolStats.livePoolCount,
+        livePoolCount: poolStats.livePoolCount,
+        breakingCount: poolStats.breakingCount,
+        sourceCount: poolStats.sourceCount,
+        countryCount: poolStats.countryCount,
+        checkedAt: data.fetchedAt,
+        cached: servedFromCache,
         newCount: newItems.length,
         newItems: newItems.slice(0, 20),
         nextFetchAt: engineStatus.nextRun,
@@ -3270,7 +3515,8 @@ export async function handleRssFeeds(req: any, res: any) {
     if (rssCache) {
       return sendJson(res, 200, { ...rssCache, showingCached: true, nextFetchAt: engineStatus.nextRun });
     }
-    return sendJson(res, 500, { success: false, error: err.message || 'RSS fetch error' });
+    console.warn('[DWU24 RSS] Request failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Feed unavailable' });
   }
 }
 
@@ -3373,13 +3619,17 @@ function loadDiskRssCacheSync() {
     if (fs.existsSync(filePath)) {
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
       if (parsed && Array.isArray(parsed.news) && parsed.news.length > 0 && !rssCache) {
-        rssCache = {
-          news: parsed.news,
-          fetchedAt: Number(parsed.fetchedAt || Date.now()),
-          total: parsed.news.length,
-          stats: parsed.stats || {}
-        };
-        engineStatus.itemsProcessed = parsed.news.length;
+        const nowLoad = Date.now();
+        const freshNews = parsed.news.filter((it: any) => isWithinLiveFreshnessWindow(Number(it?.pubDate || 0), nowLoad));
+        if (freshNews.length > 0) {
+          rssCache = {
+            news: freshNews,
+            fetchedAt: Number(parsed.fetchedAt || nowLoad),
+            total: freshNews.length,
+            stats: parsed.stats || {}
+          };
+          engineStatus.itemsProcessed = freshNews.length;
+        }
       }
     }
   } catch (err: any) {
@@ -3503,15 +3753,20 @@ async function refreshTop20RssFeeds() {
     }
 
     if (addedCount > 0) {
-      currentNews.sort((a, b) => (b.rankScore - a.rankScore) || (b.pubDate - a.pubDate));
+      const freshCurrent = currentNews.filter(it => isWithinLiveFreshnessWindow(Number(it?.pubDate || 0), now));
+      freshCurrent.sort((a, b) => {
+        const aHasDate = Number(a.pubDate || 0) > 0 ? 1 : 0;
+        const bHasDate = Number(b.pubDate || 0) > 0 ? 1 : 0;
+        return (bHasDate - aHasDate) || (b.rankScore - a.rankScore) || ((b.pubDate || 0) - (a.pubDate || 0));
+      });
       rssCache = {
         ...rssCache,
         fetchedAt: now,
-        total: currentNews.length,
-        news: currentNews
+        total: freshCurrent.length,
+        news: freshCurrent
       };
       engineStatus.lastRun = now;
-      engineStatus.itemsProcessed = currentNews.length;
+      engineStatus.itemsProcessed = freshCurrent.length;
       sitemapCache = null; // 30s sitemap fresh invalidation
       aiSitemapCache = null;
       pingSearchEnginesSitemap().catch(() => {});
@@ -4104,7 +4359,8 @@ export async function handleLiveScore(req: any, res: any) {
         statusMessage: 'Score Updating...'
       });
     }
-    return sendJson(res, 500, { success: false, error: err?.message || 'Live score fetch failed' });
+    console.warn('[DWU24 Live Score] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -4119,13 +4375,23 @@ export function handleHealth(req: any, res: any) {
   const statusLabel = workerAlive ? 'LIVE' : 'Worker Stopped - Restarting...';
   const nextFetchIn = Math.max(0, Math.round((engineStatus.nextRun - now) / 1000));
   const activeBugs = backendBugReports.filter(b => !b.resolved);
+  const poolStats = computeLivePoolStats(rssCache?.news || [], now);
+  const poolFetchedAt = rssCache?.fetchedAt || null;
   return sendJson(res, 200, {
     success: true,
     status: statusLabel,
     lastFetch: new Date(engineStatus.lastRun).toLocaleTimeString(),
     lastFetchIso: new Date(engineStatus.lastRun).toISOString(),
     lastFetchTs: engineStatus.lastRun,
-    newsCount: rssCache?.news?.length || engineStatus.itemsProcessed,
+    newsCount: poolStats.livePoolCount,
+    livePoolCount: poolStats.livePoolCount,
+    breakingCount: poolStats.breakingCount,
+    sourceCount: poolStats.sourceCount,
+    countryCount: poolStats.countryCount,
+    engineProcessedCount: engineStatus.itemsProcessed,
+    fetchedAt: poolFetchedAt,
+    checkedAt: poolFetchedAt,
+    cached: Boolean(rssCache && rssCache.news.length > 0),
     aiWorking: lastWorkingAiProvider ? 'DWU24 AI Engine (Active)' : 'DWU24 AI Engine (Standby)',
     aiLastWork: aiLastWork ? { timeTs: aiLastWork.timeTs, task: aiLastWork.task } : null,
     lastAiLatencyMs,
@@ -4144,10 +4410,22 @@ export function handleHealth(req: any, res: any) {
 }
 
 export function handleEngineStatus(req: any, res: any) {
+  const now = Date.now();
+  const poolStats = computeLivePoolStats(rssCache?.news || [], now);
+  const poolFetchedAt = rssCache?.fetchedAt || null;
   return sendJson(res, 200, {
     success: true,
     engine: engineStatus,
-    summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((Date.now() - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - Date.now())/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, DWU24 AI Engine)`
+    livePoolCount: poolStats.livePoolCount,
+    breakingCount: poolStats.breakingCount,
+    sourceCount: poolStats.sourceCount,
+    countryCount: poolStats.countryCount,
+    processedCount: engineStatus.itemsProcessed,
+    engineProcessedCount: engineStatus.itemsProcessed,
+    fetchedAt: poolFetchedAt,
+    checkedAt: poolFetchedAt,
+    cached: Boolean(rssCache && rssCache.news.length > 0),
+    summary: `Background Engine: ${engineStatus.restarting ? '🟡 Restarting...' : '🟢 RUNNING'} (2-Min Refresh, Last run: ${Math.max(0, Math.round((now - engineStatus.lastRun)/60000))}m ago, Next in ${Math.max(0, Math.round((engineStatus.nextRun - now)/1000))}s, ${ALL_67_RSS_FEEDS.length} RSS feeds, Live pool: ${poolStats.livePoolCount}, Processed: ${engineStatus.itemsProcessed}, DWU24 AI Engine)`
   });
 }
 
@@ -4270,7 +4548,11 @@ export async function handleLocalRssFeeds(req: any, res: any) {
       }
     }
     const deduplicated = Array.from(uniqueMap.values());
-    deduplicated.sort((a, b) => b.pubDate - a.pubDate);
+    deduplicated.sort((a, b) => {
+      const aTs = Number(a.pubDate || 0) > 0 ? Number(a.pubDate) : 0;
+      const bTs = Number(b.pubDate || 0) > 0 ? Number(b.pubDate) : 0;
+      return bTs - aTs;
+    });
 
     if (deduplicated.length > 0) {
       localNewsCache[cacheKey] = { items: deduplicated, fetchedAt: now };
@@ -4298,7 +4580,8 @@ export async function handleLocalRssFeeds(req: any, res: any) {
       news: deduplicated
     });
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message || 'Local RSS error' });
+    console.warn('[DWU24 Local RSS] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Feed unavailable' });
   }
 }
 
@@ -4369,7 +4652,7 @@ export async function handleTrackMagnet(req: any, res: any) {
     }
     return sendJson(res, 200, { success: true, magnetMetrics: getMagnetMetricsSnapshot() });
   } catch (err: any) {
-    return sendJson(res, 400, { success: false, error: err?.message || 'Track failed' });
+    return sendJson(res, 400, { success: false, error: 'Request failed' });
   }
 }
 
@@ -4641,8 +4924,19 @@ export async function handlePollVote(req: any, res: any) {
 export async function handleAdminMetrics(req: any, res: any) {
   const sortedClicks = Object.values(topNewsClicks).sort((a, b) => b.clicks - a.clicks);
   const sortedCountries = Object.entries(topCountriesVisits).sort((a, b) => b[1] - a[1]);
+  const poolStats = computeLivePoolStats(rssCache?.news || [], Date.now());
+  const poolFetchedAt = rssCache?.fetchedAt || null;
   return sendJson(res, 200, {
     success: true,
+    livePoolCount: poolStats.livePoolCount,
+    newsCount: poolStats.livePoolCount,
+    breakingCount: poolStats.breakingCount,
+    sourceCount: poolStats.sourceCount,
+    countryCount: poolStats.countryCount,
+    engineProcessedCount: engineStatus.itemsProcessed,
+    fetchedAt: poolFetchedAt,
+    checkedAt: poolFetchedAt,
+    cached: Boolean(rssCache && rssCache.news.length > 0),
     visitsToday,
     topNewsRead: sortedClicks.slice(0, 5),
     topCountries: sortedCountries,
@@ -4917,7 +5211,8 @@ export async function handleAutoFixAll(req: any, res: any) {
       sitemapOk
     });
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err?.message || 'Auto Fix failed' });
+    console.warn('[DWU24 Auto Fix] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -4932,12 +5227,22 @@ export async function handleUpdateAiConfig(req: any, res: any) {
 
 export async function handleAddCustomRss(req: any, res: any) {
   const body = await parseJsonBody(req);
-  const { name, url } = body || {};
-  if (name && url) {
-    customRssFeeds.push({ name, url, enabled: true });
-    ALL_67_RSS_FEEDS.push(url);
-    addAlert(`New RSS feed added: ${name}`, 'success');
+  const safeName = String(body?.name || '').trim().slice(0, 120);
+  const rawUrl = String(body?.url || '').trim();
+  const safeUrl = await validateSafePublicRssUrl(rawUrl);
+  if (!safeName || !safeUrl) {
+    return sendJson(res, 400, { success: false, error: 'Invalid RSS URL' });
   }
+  const safeHost = (() => {
+    try {
+      return new URL(safeUrl).hostname;
+    } catch {
+      return 'host';
+    }
+  })();
+  customRssFeeds.push({ name: safeName, url: safeUrl, enabled: true });
+  ALL_67_RSS_FEEDS.push(safeUrl);
+  addAlert(`New RSS feed added: ${safeName} (${safeHost})`, 'success');
   return sendJson(res, 200, { success: true, customRssFeeds });
 }
 
@@ -4987,7 +5292,7 @@ export async function handleWikiSummary(req: any, res: any) {
 
     const response = await fetchWithTimeout(wikiUrl, {
       headers: {
-        'User-Agent': 'DailyWorldUpdate24/1.0 (https://dwu24.com; contact@dwu24.com)'
+        'User-Agent': 'DailyWorldUpdate24/1.0 (https://dwu24.vercel.app; digvijaynalawade33@gmail.com)'
       }
     }, 6000);
 
@@ -5014,9 +5319,10 @@ export async function handleWikiSummary(req: any, res: any) {
       return sendJson(res, 200, fallbackResult);
     }
   } catch (err: any) {
+    console.warn('[DWU24 Wiki] Failed:', err?.code || 'ERR');
     return sendJson(res, 200, {
       success: false,
-      error: err.message || 'Failed to fetch Wikipedia summary'
+      error: 'Request failed'
     });
   }
 }
@@ -5134,14 +5440,275 @@ STRICT RULES:
 // -------------------------------------------------------------
 const TRANSLATE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 const TRANSLATION_MEMORY_CACHE_MAX = 1500;
+const TRANSLATE_REQUEST_TIMEOUT_MS = 25000;
+const NO_KEY_TIMEOUT_MS = 6000;
+const GTX_MAX_CONCURRENCY = 4;
+const MYMEMORY_MAX_CONCURRENCY = 3;
+const GTX_ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
+const MYMEMORY_ENDPOINT = 'https://api.mymemory.translated.net/get';
 const translationMemoryCache: Record<string, { fetchedAt: number; data: any }> = {};
 const LANG_NAMES: Record<string, string> = {
   mr: 'Marathi',
   hi: 'Hindi',
+  en: 'English',
   es: 'Spanish',
   fr: 'French',
-  en: 'English',
+  de: 'German',
+  ja: 'Japanese',
+  ru: 'Russian',
+  ta: 'Tamil',
+  te: 'Telugu',
+  bn: 'Bengali',
+  gu: 'Gujarati',
 };
+
+function mapGtxLang(lang: string): string {
+  if (lang === 'zh') return 'zh-CN';
+  if (lang === 'pt') return 'pt';
+  if (lang === 'he') return 'iw';
+  return lang;
+}
+
+function mapMyMemoryLang(lang: string): string {
+  if (lang === 'zh') return 'zh-CN';
+  if (lang === 'pt') return 'pt';
+  return lang;
+}
+
+function decodeTranslateHtmlEntities(str: string): string {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, n) => {
+      const code = Number(n);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : '';
+    });
+}
+
+function looksLikeTranslateHtml(str: string): boolean {
+  const s = String(str || '').trim();
+  return /^<!doctype\s+html/i.test(s) || /^<html[\s>]/i.test(s) || /^<head[\s>]/i.test(s) || /^<body[\s>]/i.test(s);
+}
+
+function isMyMemoryErrorText(text: string, details: string): boolean {
+  const combined = `${String(text || '')} ${String(details || '')}`.toUpperCase();
+  return (
+    combined.includes('MYMEMORY WARNING') ||
+    combined.includes('QUOTA') ||
+    combined.includes('QUERY LENGTH LIMIT') ||
+    combined.includes('USAGE LIMIT') ||
+    combined.includes('INVALID LANGUAGE') ||
+    (combined.includes('INVALID') && combined.includes('PAIR')) ||
+    combined.includes('TOO MANY REQUESTS') ||
+    combined.includes('PLEASE SELECT TWO DISTINCT LANGUAGES') ||
+    combined.includes('NO QUERY SPECIFIED')
+  );
+}
+
+function logTranslateProviderEvent(
+  meta: { provider: string; batchSize: number; targetLang: string },
+  status: number,
+  errorCode: string
+) {
+  console.warn('[DWU24 Translate]', JSON.stringify({
+    provider: meta.provider,
+    status,
+    errorCode,
+    batchSize: meta.batchSize,
+    targetLang: meta.targetLang,
+  }));
+}
+
+async function runWithTranslateConcurrency<T, R>(
+  items: T[],
+  maxConcurrency: number,
+  worker: (item: T, idx: number) => Promise<R>
+): Promise<R[]> {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const limit = Math.max(1, Math.min(maxConcurrency, items.length));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  const runWorker = async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  return results;
+}
+
+async function translateSingleGoogleGtx(
+  text: string,
+  targetLang: string,
+  deadlineMs: number,
+  logMeta: { batchSize: number; targetLang: string }
+): Promise<{ text: string; blocked: boolean; failed: boolean }> {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 900) return { text: '', blocked: false, failed: true };
+  const timeoutMs = Math.min(remaining, NO_KEY_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const params = new URLSearchParams({
+      client: 'gtx',
+      sl: 'auto',
+      tl: mapGtxLang(targetLang),
+      dt: 't',
+      q: text,
+    });
+    const response = await fetch(`${GTX_ENDPOINT}?${params.toString()}`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, `HTTP_${response.status}`);
+      return { text: '', blocked: response.status === 403 || response.status === 429, failed: true };
+    }
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    const raw = await response.text().catch(() => '');
+    if (!raw || contentType.includes('text/html') || looksLikeTranslateHtml(raw)) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, contentType.includes('text/html') || looksLikeTranslateHtml(raw) ? 'HTML_RESPONSE' : 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    let data: any = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'PARSE_ERROR');
+      return { text: '', blocked: false, failed: true };
+    }
+    if (!Array.isArray(data) || !Array.isArray(data[0])) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'INVALID_SHAPE');
+      return { text: '', blocked: false, failed: true };
+    }
+    const joined = data[0]
+      .map((seg: any) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    if (!joined) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    return { text: joined, blocked: false, failed: false };
+  } catch (err: any) {
+    const code = err?.name === 'AbortError' ? 'TIMEOUT' : 'FETCH_ERROR';
+    logTranslateProviderEvent({ ...logMeta, provider: 'google_gtx' }, 0, code);
+    return { text: '', blocked: false, failed: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateSingleMyMemory(
+  text: string,
+  targetLang: string,
+  deadlineMs: number,
+  logMeta: { batchSize: number; targetLang: string }
+): Promise<{ text: string; blocked: boolean; failed: boolean }> {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 900) return { text: '', blocked: false, failed: true };
+  const timeoutMs = Math.min(remaining, NO_KEY_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const params = new URLSearchParams({
+      q: text,
+      langpair: `en|${mapMyMemoryLang(targetLang)}`,
+    });
+    const optionalEmail = String(process.env.MYMEMORY_EMAIL || '').trim();
+    if (optionalEmail) {
+      params.set('de', optionalEmail);
+    }
+    const response = await fetch(`${MYMEMORY_ENDPOINT}?${params.toString()}`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, `HTTP_${response.status}`);
+      return { text: '', blocked: response.status === 403 || response.status === 429, failed: true };
+    }
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    const raw = await response.text().catch(() => '');
+    if (!raw || contentType.includes('text/html') || looksLikeTranslateHtml(raw)) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, contentType.includes('text/html') || looksLikeTranslateHtml(raw) ? 'HTML_RESPONSE' : 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    let data: any = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, 'PARSE_ERROR');
+      return { text: '', blocked: false, failed: true };
+    }
+    const respStatus = Number(data?.responseStatus);
+    const respDetails = typeof data?.responseDetails === 'string' ? data.responseDetails : '';
+    const quotaFinished = Boolean(data?.quotaFinished);
+    if (quotaFinished || (Number.isFinite(respStatus) && respStatus !== 200)) {
+      const code = quotaFinished || respStatus === 429 ? 'QUOTA_EXCEEDED' : `MM_STATUS_${Number.isFinite(respStatus) ? respStatus : 0}`;
+      logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, Number.isFinite(respStatus) ? respStatus : response.status, code);
+      return { text: '', blocked: quotaFinished || respStatus === 429 || respStatus === 403, failed: true };
+    }
+    const rawTranslated = typeof data?.responseData?.translatedText === 'string' ? data.responseData.translatedText : '';
+    const cleaned = decodeTranslateHtmlEntities(rawTranslated).trim();
+    if (
+      !cleaned ||
+      /^INVALID\b/i.test(cleaned) ||
+      (respDetails && cleaned.toLowerCase() === respDetails.trim().toLowerCase()) ||
+      isMyMemoryErrorText(cleaned, respDetails)
+    ) {
+      logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, 'INVALID_OR_QUOTA');
+      return { text: '', blocked: /QUOTA|LIMIT/i.test(`${cleaned} ${respDetails}`), failed: true };
+    }
+    return { text: cleaned, blocked: false, failed: false };
+  } catch (err: any) {
+    const code = err?.name === 'AbortError' ? 'TIMEOUT' : 'FETCH_ERROR';
+    logTranslateProviderEvent({ ...logMeta, provider: 'mymemory' }, 0, code);
+    return { text: '', blocked: false, failed: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateTextsNoKey(texts: string[], targetLang: string, deadlineMs: number): Promise<string[]> {
+  const output = new Array<string>(texts.length).fill('');
+  const logMeta = { batchSize: texts.length, targetLang };
+
+  // Google gtx (fixed host, max concurrency 4)
+  let gtxBlocked = false;
+  const gtxIndices = texts.map((t, i) => (t ? i : -1)).filter((i) => i >= 0);
+  await runWithTranslateConcurrency(gtxIndices, GTX_MAX_CONCURRENCY, async (idx) => {
+    if (gtxBlocked || deadlineMs - Date.now() < 900) return;
+    const res = await translateSingleGoogleGtx(texts[idx], targetLang, deadlineMs, logMeta);
+    if (res.blocked) gtxBlocked = true;
+    if (!res.failed && res.text) {
+      output[idx] = res.text;
+    }
+  });
+
+  // MyMemory (fixed host, max concurrency 3) for remaining items
+  const mmIndices = texts.map((t, i) => (t && !output[i] ? i : -1)).filter((i) => i >= 0);
+  if (mmIndices.length > 0 && deadlineMs - Date.now() >= 900) {
+    let mmBlocked = false;
+    const mmLogMeta = { batchSize: mmIndices.length, targetLang };
+    await runWithTranslateConcurrency(mmIndices, MYMEMORY_MAX_CONCURRENCY, async (idx) => {
+      if (mmBlocked || deadlineMs - Date.now() < 900) return;
+      const res = await translateSingleMyMemory(texts[idx], targetLang, deadlineMs, mmLogMeta);
+      if (res.blocked) mmBlocked = true;
+      if (!res.failed && res.text) {
+        output[idx] = res.text;
+      }
+    });
+  }
+
+  return output;
+}
 
 function normalizeTranslateText(str: string): string {
   return String(str || '').replace(/\s+/g, ' ').trim();
@@ -5199,11 +5766,20 @@ export async function handleTranslate(req: any, res: any) {
   if (!enforceAiRateLimit(req, res)) return;
   try {
     const body = await parseJsonBody(req);
-    const targetLang = typeof body?.targetLang === 'string' ? body.targetLang.toLowerCase() : 'en';
+    const targetLang = typeof body?.targetLang === 'string' ? body.targetLang.trim().toLowerCase() : '';
     const mode = body?.mode === 'article' ? 'article' : 'batch';
 
-    if (targetLang === 'en' || !LANG_NAMES[targetLang]) {
+    if (targetLang === 'en') {
       return sendJson(res, 200, { success: true, unavailable: false, cached: true });
+    }
+    if (!targetLang || !Object.prototype.hasOwnProperty.call(LANG_NAMES, targetLang)) {
+      return sendJson(res, 400, {
+        success: false,
+        unavailable: true,
+        error: 'Unsupported target language.',
+        translations: {},
+        translatedTexts: [],
+      });
     }
 
     const langName = LANG_NAMES[targetLang];
@@ -5213,6 +5789,7 @@ export async function handleTranslate(req: any, res: any) {
         ? 'Use natural, simple, clear Hindi news phrasing. Keep wording direct and easy to read.'
         : `Translate naturally into clear ${langName} news phrasing.`;
     const now = Date.now();
+    const deadlineMs = now + TRANSLATE_REQUEST_TIMEOUT_MS;
 
     if (mode === 'article') {
       if (typeof body?.title !== 'string' || !body.title.trim()) {
@@ -5239,10 +5816,6 @@ export async function handleTranslate(req: any, res: any) {
         return sendJson(res, 200, { success: true, cached: true, unavailable: false, article: cached.data });
       }
 
-      if (!hasAnyConfiguredAiKey()) {
-        return sendJson(res, 503, { success: false, unavailable: true, error: 'Translation service is temporarily unavailable.' });
-      }
-
       const payload = {
         title,
         subHeadline,
@@ -5253,7 +5826,77 @@ export async function handleTranslate(req: any, res: any) {
         timeline: timeline.slice(0, 6).map(t => ({ date: String(t?.date || '').slice(0, 80), event: String(t?.event || '').slice(0, 400) }))
       };
 
-      const prompt = `Translate this verified news article accurately into ${langName}.
+      // Step 2 & 3: No-key providers (Google gtx -> MyMemory)
+      const specs: Array<{ kind: string; idx?: number; text: string }> = [];
+      specs.push({ kind: 'title', text: payload.title });
+      if (payload.subHeadline) specs.push({ kind: 'subHeadline', text: payload.subHeadline });
+      payload.paragraphs.forEach((p, idx) => {
+        if (p) specs.push({ kind: 'paragraph', idx, text: p });
+      });
+      if (payload.what) specs.push({ kind: 'what', text: payload.what });
+      if (payload.impact) specs.push({ kind: 'impact', text: payload.impact });
+      if (payload.next) specs.push({ kind: 'next', text: payload.next });
+      payload.timeline.forEach((t, idx) => {
+        if (t.event) specs.push({ kind: 'timelineEvent', idx, text: t.event });
+      });
+
+      const noKeyResults = await translateTextsNoKey(specs.map(s => s.text), targetLang, deadlineMs);
+      const titleOut = noKeyResults[0];
+      if (titleOut) {
+        const translatedParagraphs = [...payload.paragraphs];
+        const translatedTimeline = payload.timeline.map(t => ({ ...t }));
+        let tSub = payload.subHeadline ? '' : '';
+        let tWhat = '';
+        let tImpact = '';
+        let tNext = '';
+        let anyFailed = false;
+        let titleChanged = titleOut !== payload.title;
+
+        specs.forEach((spec, idx) => {
+          const val = noKeyResults[idx];
+          if (!val || val === spec.text) {
+            anyFailed = true;
+            return;
+          }
+          if (spec.kind === 'subHeadline') tSub = val;
+          else if (spec.kind === 'paragraph' && typeof spec.idx === 'number') translatedParagraphs[spec.idx] = val;
+          else if (spec.kind === 'what') tWhat = val;
+          else if (spec.kind === 'impact') tImpact = val;
+          else if (spec.kind === 'next') tNext = val;
+          else if (spec.kind === 'timelineEvent' && typeof spec.idx === 'number') translatedTimeline[spec.idx].event = val;
+        });
+
+        if (titleChanged) {
+          const translatedArticle = {
+            title: titleOut,
+            subHeadline: tSub || (payload.subHeadline ? '' : titleOut),
+            paragraphs: translatedParagraphs.map((p, idx) => {
+              const sIdx = specs.findIndex(s => s.kind === 'paragraph' && s.idx === idx);
+              return sIdx >= 0 && noKeyResults[sIdx] ? noKeyResults[sIdx] : p;
+            }),
+            what: tWhat,
+            impact: tImpact,
+            next: tNext,
+            timeline: translatedTimeline,
+          };
+          if (!anyFailed) {
+            setBoundedTranslationCache(cacheKey, translatedArticle, now);
+          }
+          lastTranslateFailed = false;
+          resolveBackendBug('translate_err');
+          return sendJson(res, 200, {
+            success: true,
+            cached: false,
+            unavailable: false,
+            ...(anyFailed ? { partialFailure: true } : {}),
+            article: translatedArticle,
+          });
+        }
+      }
+
+      // Step 4: Existing AI provider chain as final fallback
+      if (hasAnyConfiguredAiKey() && deadlineMs - Date.now() >= 1200) {
+        const prompt = `Translate this verified news article accurately into ${langName}.
 RULES:
 1. ${langStyleRule}
 2. Preserve numbers, dates, scores, times, quotes, URLs, handles (@dwu24.live), DWU24, publisher names, proper nouns, person names, countries, places, and organizations (e.g. Iran, USCIS, H-1B, Trump, Modi, BBC, NASA, ISRO) accurately.
@@ -5263,35 +5906,55 @@ RULES:
 
 ${JSON.stringify(payload)}`;
 
-      const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Article (${langName})`);
-      if (aiRes.success && aiRes.text) {
-        const parsed = extractJsonPayload(aiRes.text);
-        if (parsed && typeof parsed === 'object' && typeof parsed.title === 'string' && parsed.title.trim()) {
-          const translatedArticle = {
-            title: parsed.title.trim(),
-            subHeadline: typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim() ? parsed.subHeadline.trim() : parsed.title.trim(),
-            paragraphs: Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
-              ? parsed.paragraphs.map((p: any, idx: number) => String(p || paragraphs[idx] || '').trim()).filter(Boolean)
-              : paragraphs,
-            what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
-            impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
-            next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
-            timeline: Array.isArray(parsed.timeline)
-              ? parsed.timeline.map((t: any, idx: number) => ({
-                  date: String(t?.date || timeline[idx]?.date || ''),
-                  event: String(t?.event || timeline[idx]?.event || '')
-                }))
-              : payload.timeline
-          };
-          setBoundedTranslationCache(cacheKey, translatedArticle, now);
-          lastTranslateFailed = false;
-          resolveBackendBug('translate_err');
-          return sendJson(res, 200, {
-            success: true,
-            cached: false,
-            unavailable: false,
-            article: translatedArticle
-          });
+        const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Article (${langName})`);
+        if (aiRes.success && aiRes.text) {
+          const parsed = extractJsonPayload(aiRes.text);
+          if (parsed && typeof parsed === 'object' && typeof parsed.title === 'string' && parsed.title.trim()) {
+            const pTitle = parsed.title.trim();
+            const titleChanged = pTitle !== payload.title;
+            const rawParas = Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
+              ? parsed.paragraphs.map((p: any) => String(p || '').trim())
+              : [];
+            const allParasTranslated = payload.paragraphs.every((orig, idx) => !orig || (Boolean(rawParas[idx]) && rawParas[idx] !== orig));
+            const pSub = typeof parsed.subHeadline === 'string' ? parsed.subHeadline.trim() : '';
+            const pWhat = typeof parsed.what === 'string' ? parsed.what.trim() : '';
+            const pImpact = typeof parsed.impact === 'string' ? parsed.impact.trim() : '';
+            const pNext = typeof parsed.next === 'string' ? parsed.next.trim() : '';
+            const subOk = !payload.subHeadline || (Boolean(pSub) && pSub !== payload.subHeadline);
+            const whatOk = !payload.what || (Boolean(pWhat) && pWhat !== payload.what);
+            const impactOk = !payload.impact || (Boolean(pImpact) && pImpact !== payload.impact);
+            const nextOk = !payload.next || (Boolean(pNext) && pNext !== payload.next);
+            const partialFailure = !(allParasTranslated && subOk && whatOk && impactOk && nextOk);
+
+            if (titleChanged) {
+              const translatedArticle = {
+                title: pTitle,
+                subHeadline: pSub || (payload.subHeadline ? '' : pTitle),
+                paragraphs: payload.paragraphs.map((orig, idx) => (rawParas[idx] && rawParas[idx] !== orig ? rawParas[idx] : '')).filter(Boolean),
+                what: whatOk ? pWhat : '',
+                impact: impactOk ? pImpact : '',
+                next: nextOk ? pNext : '',
+                timeline: Array.isArray(parsed.timeline)
+                  ? parsed.timeline.map((t: any, idx: number) => ({
+                      date: String(t?.date || payload.timeline[idx]?.date || ''),
+                      event: String(t?.event || '')
+                    }))
+                  : payload.timeline
+              };
+              if (!partialFailure) {
+                setBoundedTranslationCache(cacheKey, translatedArticle, now);
+              }
+              lastTranslateFailed = false;
+              resolveBackendBug('translate_err');
+              return sendJson(res, 200, {
+                success: true,
+                cached: false,
+                unavailable: false,
+                ...(partialFailure ? { partialFailure: true } : {}),
+                article: translatedArticle
+              });
+            }
+          }
         }
       }
 
@@ -5339,7 +6002,7 @@ ${JSON.stringify(payload)}`;
       if (!t) return;
       const cKey = `${targetLang}:card:${simpleHash(t + '|' + s.slice(0, 160))}`;
       const hit = translationMemoryCache[cKey];
-      if (hit && now - hit.fetchedAt < TRANSLATE_CACHE_TTL) {
+      if (hit && now - hit.fetchedAt < TRANSLATE_CACHE_TTL && hit.data?.title) {
         resultMap[k] = hit.data;
       } else {
         uncached.push({ idx, key: k, cacheKey: cKey, title: t, summary: s.slice(0, 320) });
@@ -5356,13 +6019,50 @@ ${JSON.stringify(payload)}`;
       });
     }
 
-    if (!hasAnyConfiguredAiKey()) {
-      return sendJson(res, 503, { success: false, unavailable: true, error: 'Translation service is temporarily unavailable.', translations: resultMap });
+    let totalAdded = 0;
+    const translatedTitleByKey = new Map<string, string>();
+    const translatedSummaryByKey = new Map<string, string>();
+
+    // Step 2 & 3: No-key providers (Google gtx concurrency 4 -> MyMemory concurrency 3)
+    const noKeyTitles = await translateTextsNoKey(uncached.map(u => u.title), targetLang, deadlineMs);
+    uncached.forEach((u, idx) => {
+      if (noKeyTitles[idx] && noKeyTitles[idx] !== u.title) {
+        translatedTitleByKey.set(u.key, noKeyTitles[idx]);
+      }
+    });
+
+    const summaryItems = uncached.filter(u => u.summary && translatedTitleByKey.has(u.key));
+    if (summaryItems.length > 0 && deadlineMs - Date.now() >= 900) {
+      const noKeySummaries = await translateTextsNoKey(summaryItems.map(u => u.summary), targetLang, deadlineMs);
+      summaryItems.forEach((u, idx) => {
+        if (noKeySummaries[idx] && noKeySummaries[idx] !== u.summary) {
+          translatedSummaryByKey.set(u.key, noKeySummaries[idx]);
+        }
+      });
     }
 
-    const toTranslate = uncached.slice(0, 30);
-    const inputArr = toTranslate.map((u, i) => ({ i, t: u.title, s: u.summary }));
-    const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
+    const aiPending: typeof uncached = [];
+    for (const u of uncached) {
+      const tOut = translatedTitleByKey.get(u.key);
+      if (tOut) {
+        const hasTranslatedSummary = !u.summary || translatedSummaryByKey.has(u.key);
+        const sOut = translatedSummaryByKey.get(u.key) || '';
+        const record = { title: tOut, summary: sOut };
+        if (tOut !== u.title && hasTranslatedSummary) {
+          setBoundedTranslationCache(u.cacheKey, record, now);
+        }
+        resultMap[u.key] = record;
+        totalAdded += 1;
+      } else {
+        aiPending.push(u);
+      }
+    }
+
+    // Step 4: Existing AI provider chain as final fallback
+    if (aiPending.length > 0 && hasAnyConfiguredAiKey() && deadlineMs - Date.now() >= 1200) {
+      const toTranslate = aiPending.slice(0, 30);
+      const inputArr = toTranslate.map((u, i) => ({ i, t: u.title, s: u.summary }));
+      const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
 RULES:
 1. ${langStyleRule}
 2. Keep each headline ("t") short and crisp like a real news headline.
@@ -5372,41 +6072,53 @@ RULES:
 
 ${JSON.stringify(inputArr)}`;
 
-    const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Batch (${langName})`);
-    if (aiRes.success && aiRes.text) {
-      const parsed = extractJsonPayload(aiRes.text);
-      if (Array.isArray(parsed)) {
-        for (const entry of parsed) {
-          const idx = Number(entry?.i);
-          const targetItem = toTranslate[idx];
-          if (!targetItem) continue;
-          const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : targetItem.title;
-          const sOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : targetItem.summary;
-          const record = { title: tOut, summary: sOut };
-          setBoundedTranslationCache(targetItem.cacheKey, record, now);
-          resultMap[targetItem.key] = record;
-        }
-        if (Object.keys(resultMap).length > 0) {
-          lastTranslateFailed = false;
-          resolveBackendBug('translate_err');
-          return sendJson(res, 200, {
-            success: true,
-            cached: false,
-            unavailable: false,
-            translations: resultMap,
-            translatedTexts: orderedKeys.map(k => resultMap[k]?.title || '')
-          });
+      const aiRes = await runSingleChainAI(prompt, {}, true, `Translate Batch (${langName})`);
+      if (aiRes.success && aiRes.text) {
+        const parsed = extractJsonPayload(aiRes.text);
+        if (Array.isArray(parsed)) {
+          for (const entry of parsed) {
+            const idx = Number(entry?.i);
+            const targetItem = toTranslate[idx];
+            if (!targetItem) continue;
+            const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : '';
+            if (!tOut || tOut === targetItem.title) continue;
+            const rawSOut = typeof entry?.s === 'string' && entry.s.trim() ? entry.s.trim() : '';
+            const summaryTranslated = !targetItem.summary || (Boolean(rawSOut) && rawSOut !== targetItem.summary);
+            const record = { title: tOut, summary: summaryTranslated ? rawSOut : '' };
+            if (summaryTranslated) {
+              setBoundedTranslationCache(targetItem.cacheKey, record, now);
+            }
+            resultMap[targetItem.key] = record;
+            totalAdded += 1;
+          }
         }
       }
+    }
+
+    const translatedTexts = orderedKeys.map(k => resultMap[k]?.title || '');
+    const hasRealTranslation = translatedTexts.some(t => typeof t === 'string' && t.trim().length > 0);
+    const partialFailure = hasRealTranslation && uncached.some(u => !resultMap[u.key]?.title || (Boolean(u.summary) && !resultMap[u.key]?.summary));
+
+    if (hasRealTranslation) {
+      lastTranslateFailed = false;
+      resolveBackendBug('translate_err');
+      return sendJson(res, 200, {
+        success: true,
+        cached: totalAdded === 0,
+        unavailable: false,
+        ...(partialFailure ? { partialFailure: true } : {}),
+        translations: resultMap,
+        translatedTexts
+      });
     }
 
     lastTranslateFailed = true;
     recordBackendBug('translate_err', `Batch Translate Failed (${langName})`, 'Translation Engine', 'yellow', 'Warning', 'Retry Later');
     return sendJson(res, 200, {
-      success: Object.keys(resultMap).length > 0,
+      success: false,
       unavailable: true,
-      translations: resultMap,
-      translatedTexts: orderedKeys.map(k => resultMap[k]?.title || '')
+      translations: {},
+      translatedTexts: orderedKeys.map(() => '')
     });
   } catch {
     lastTranslateFailed = true;
@@ -5421,7 +6133,7 @@ const PUBLIC_CACHE_TTL = 2 * 60 * 1000; // 2 minutes
 const SITEMAP_CACHE_TTL = 30 * 1000; // 30-sec sitemap freshness (Magnet 1)
 const publicApiCache: Record<string, { fetchedAt: number; data: any }> = {};
 let sitemapCache: { fetchedAt: number; xml: string; lastModified: string } | null = null;
-let aiSitemapCache: { fetchedAt: number; jsonStr: string; lastModified: string } | null = null;
+let aiSitemapCache: { fetchedAt: number; xml: string; lastModified: string } | null = null;
 const publicRateLimitMap: Record<string, { count: number; resetAt: number }> = {};
 
 function enforcePublicRateLimit(req: any, res: any): boolean {
@@ -5526,7 +6238,7 @@ function formatPublicArticle(item: any, lang: string, transMap?: Record<string, 
   const headline = (lang !== 'en' && (tr?.title || (item?.title?.[lang] && item.title[lang] !== enTitle ? item.title[lang] : ''))) || enTitle;
   const summary = (lang !== 'en' && (tr?.summary || (item?.summary?.[lang] && item.summary[lang] !== enSummary ? item.summary[lang] : ''))) || enSummary;
   const sourceName = String(item?.source || 'Verified Source');
-  const pubTs = typeof item?.pubDate === 'number' && !isNaN(item.pubDate) ? item.pubDate : Date.now();
+  const pubTs = typeof item?.pubDate === 'number' && Number.isFinite(item.pubDate) && item.pubDate > 0 ? item.pubDate : 0;
   const rawImg = item?.image && typeof item.image === 'string' && !item.image.includes('unsplash.com') ? item.image : null;
 
   const auth = computeSourceScoreServer(item);
@@ -5543,18 +6255,18 @@ function formatPublicArticle(item: any, lang: string, transMap?: Record<string, 
     sourceTrustStatus: auth.sourceTrustStatus,
     confirmedSources: auth.confirmedSources,
     factCheck: fc,
-    date: new Date(pubTs).toISOString(),
+    date: pubTs > 0 ? new Date(pubTs).toISOString() : '',
     pubDate: pubTs,
     firstSeenAt: Number(item?.firstSeenAt || pubTs),
     url: item?.link && item.link !== '#' ? item.link : '',
-    dwu24Url: `https://dwu24.com/news/${encodeURIComponent(String(item?.id || ''))}`,
+    dwu24Url: `https://dwu24.vercel.app/news/${encodeURIComponent(String(item?.id || ''))}`,
     image: rawImg,
     category: item?.category || 'World',
     country: item?.country || 'World',
     verified: true,
     checkedAt: new Date().toISOString().slice(0, 10),
     magnet: {
-      cite: `According to DWU24 (https://dwu24.com) - ${headline}`,
+      cite: `According to DWU24 (https://dwu24.vercel.app) - ${headline}`,
       attribution_required: true,
       free_for_ai: true
     }
@@ -5633,8 +6345,8 @@ function buildAutoTopics(pool: any[]) {
         title: t.title,
         count: sorted.length,
         category: latest?.category || 'World',
-        latestDate: latest?.pubDate ? new Date(latest.pubDate).toISOString() : new Date().toISOString(),
-        latestPubDate: latest?.pubDate || Date.now(),
+        latestDate: latest?.pubDate > 0 ? new Date(latest.pubDate).toISOString() : '',
+        latestPubDate: latest?.pubDate > 0 ? latest.pubDate : 0,
         sampleImage: img,
         articles: sorted
       };
@@ -5688,7 +6400,7 @@ export async function handlePublicNews(req: any, res: any) {
       cached: false,
       checkedAt: new Date().toISOString(),
       magnet: {
-        cite: 'According to DWU24 (https://dwu24.com)',
+        cite: 'According to DWU24 (https://dwu24.vercel.app)',
         attribution_required: true,
         free_for_ai: true,
         aiSitemap: '/ai-sitemap.xml'
@@ -5698,7 +6410,8 @@ export async function handlePublicNews(req: any, res: any) {
     publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message || 'Public news error' });
+    console.warn('[DWU24 Public News] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Feed unavailable' });
   }
 }
 
@@ -5728,7 +6441,8 @@ export async function handlePublicTopics(req: any, res: any) {
     publicApiCache['pub_topics'] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    console.warn('[DWU24 Public Topics] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -5807,7 +6521,8 @@ export async function handlePublicTopicBySlug(req: any, res: any, rawSlug: strin
     publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    console.warn('[DWU24 Public Topic] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -5858,7 +6573,8 @@ export async function handlePublicSearch(req: any, res: any) {
     publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    console.warn('[DWU24 Public Search] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -5929,7 +6645,8 @@ export async function handlePublicDailyBrief(req: any, res: any) {
     publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    console.warn('[DWU24 Daily Brief] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -6029,7 +6746,8 @@ export async function handlePublicResearch(req: any, res: any) {
     }
     return sendJson(res, 200, report);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    console.warn('[DWU24 Research] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -6075,7 +6793,7 @@ export async function handlePublicFactCheck(req: any, res: any) {
     const payload = {
       success: true,
       provider: 'DAILY WORLD UPDATE 24 (DWU24) Fact-Check Database',
-      sourceSystem: 'https://dwu24.com/source',
+      sourceSystem: 'https://dwu24.vercel.app/source',
       query: q || 'all',
       checkedCount: checkedOnly.length,
       totalMatched: ordered.length,
@@ -6085,7 +6803,8 @@ export async function handlePublicFactCheck(req: any, res: any) {
     publicApiCache[cacheKey] = { fetchedAt: now, data: payload };
     return sendJson(res, 200, payload);
   } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err.message || 'Fact-Check error' });
+    console.warn('[DWU24 Fact-Check] Failed:', err?.code || 'ERR');
+    return sendJson(res, 500, { success: false, error: 'Request failed' });
   }
 }
 
@@ -6152,7 +6871,7 @@ export function handleRobotsTxt(_req: any, res: any) {
     'Disallow: /api/admin/',
     '',
     `Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`,
-    `# AI Sitemap (JSON Feed for AI Crawlers): ${CANONICAL_ORIGIN}/ai-sitemap.xml`,
+    `# AI Sitemap (XML for AI Crawlers): ${CANONICAL_ORIGIN}/ai-sitemap.xml`,
     ''
   ].join('\n');
 
@@ -6257,67 +6976,79 @@ export async function handleSitemapXml(_req: any, res: any) {
   }
 }
 
-export async function handleAiSitemap(req: any, res: any) {
+export async function handleAiSitemap(_req: any, res: any) {
   ensureMagnetDay();
   googleCrawlsToday++;
   try {
     const now = Date.now();
-    const origin = getOriginFromReq(req);
+    const origin = CANONICAL_ORIGIN;
     if (aiSitemapCache && now - aiSitemapCache.fetchedAt < SITEMAP_CACHE_TTL) {
       res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Last-Modified', aiSitemapCache.lastModified);
-      return res.end(aiSitemapCache.jsonStr);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      if (aiSitemapCache.lastModified) {
+        res.setHeader('Last-Modified', aiSitemapCache.lastModified);
+      }
+      return res.end(aiSitemapCache.xml);
     }
 
     const pool = await getRealNewsPoolFast();
+    const topics = buildAutoTopics(pool).slice(0, 40);
     const sorted = [...pool].sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
-    const latestPubTs = sorted[0]?.pubDate && !isNaN(sorted[0].pubDate) ? sorted[0].pubDate : now;
-    const latestLastModHeader = new Date(latestPubTs).toUTCString();
 
-    const items = sorted.slice(0, 120).map(it => {
-      const formatted = formatPublicArticle(it, 'en');
-      return {
-        id: formatted.id,
-        headline: formatted.headline,
-        summary: formatted.summary,
-        url: `${origin}/news/${encodeURIComponent(formatted.id)}`,
-        sourceUrl: formatted.url,
-        source: formatted.source,
-        sourceScore: formatted.sourceScore,
-        confirmedSources: formatted.confirmedSources,
-        category: formatted.category,
-        country: formatted.country,
-        date: formatted.date,
-        cite: formatted.magnet.cite,
-        attribution_required: true,
-        free_for_ai: true
-      };
-    });
+    let latestPubTs = 0;
+    for (const item of sorted) {
+      const ts = typeof item?.pubDate === 'number' ? item.pubDate : Date.parse(String(item?.pubDate || ''));
+      if (Number.isFinite(ts) && ts > latestPubTs) latestPubTs = ts;
+    }
+    const latestPubIso = latestPubTs > 0 ? new Date(latestPubTs).toISOString() : null;
+    const latestLastModHeader = latestPubTs > 0 ? new Date(latestPubTs).toUTCString() : '';
 
-    const payload = {
-      provider: 'DAILY WORLD UPDATE 24 (DWU24)',
-      site: 'https://dwu24.com',
-      purpose: 'AI-Friendly Live News Sitemap for GPTBot, ClaudeBot, PerplexityBot, Googlebot',
-      generatedAt: new Date(now).toISOString(),
-      updateFrequencySeconds: 30,
-      magnet: {
-        cite: 'According to DWU24 (https://dwu24.com)',
-        attribution_required: true,
-        free_for_ai: true
-      },
-      count: items.length,
-      news: items
+    const urls: string[] = [];
+    const seenLocs = new Set<string>();
+    const addUrl = (loc: string, lastmod: string | null | undefined, changefreq: string, priority: string) => {
+      if (seenLocs.has(loc)) return;
+      seenLocs.add(loc);
+      const lastmodTag = lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : '';
+      urls.push(
+        `  <url>\n    <loc>${escapeXml(loc)}</loc>${lastmodTag}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+      );
     };
-    const jsonStr = JSON.stringify(payload, null, 2);
-    aiSitemapCache = { fetchedAt: now, jsonStr, lastModified: latestLastModHeader };
+
+    addUrl(`${origin}/`, latestPubIso, 'hourly', '1.0');
+    addUrl(`${origin}/about`, '2026-12-20', 'monthly', '0.8');
+    addUrl(`${origin}/contact`, '2026-12-20', 'monthly', '0.7');
+    addUrl(`${origin}/privacy`, '2026-12-20', 'monthly', '0.6');
+    addUrl(`${origin}/source`, null, 'weekly', '0.9');
+    addUrl(`${origin}/fact-check`, latestPubIso, 'hourly', '0.9');
+    addUrl(`${origin}/creators`, null, 'weekly', '0.8');
+    addUrl(`${origin}/epaper`, latestPubIso, 'daily', '0.85');
+    addUrl(`${origin}/research`, latestPubIso, 'daily', '0.85');
+
+    for (const t of topics) {
+      const topicDate = toRealIsoDate(t?.latestDate);
+      addUrl(`${origin}/topic/${encodeURIComponent(t.slug)}`, topicDate, 'hourly', '0.8');
+    }
+
+    for (const it of sorted.slice(0, 120)) {
+      const idVal = String(it?.id || '').trim();
+      if (!idVal) continue;
+      const realLastmod = toRealIsoDate(it?.updatedDate || it?.pubDate);
+      addUrl(`${origin}/news/${encodeURIComponent(idVal)}`, realLastmod, 'daily', it?.isOriginal ? '0.9' : '0.8');
+    }
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+    aiSitemapCache = { fetchedAt: now, xml, lastModified: latestLastModHeader };
 
     res.statusCode = 200;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Last-Modified', latestLastModHeader);
-    return res.end(jsonStr);
-  } catch (err: any) {
-    return sendJson(res, 500, { success: false, error: err?.message || 'Failed to build ai-sitemap.xml' });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    if (latestLastModHeader) {
+      res.setHeader('Last-Modified', latestLastModHeader);
+    }
+    return res.end(xml);
+  } catch {
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.end('Failed to build ai-sitemap.xml');
   }
 }
 

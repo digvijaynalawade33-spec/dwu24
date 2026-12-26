@@ -195,11 +195,14 @@ function normalizeHeadlineKey(title) {
     .trim();
 }
 
+const MAX_LIVE_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 6 * 60 * 60 * 1000;
+
 function parseFeedTimestamp(rawDateStr) {
   const s = String(rawDateStr || '').trim();
   if (!s) return 0;
   const ts = Date.parse(s);
-  if (!Number.isFinite(ts) || ts < 946684800000 || ts > Date.now() + 24 * 3600000) return 0;
+  if (!Number.isFinite(ts) || ts < 946684800000 || ts > Date.now() + MAX_FUTURE_SKEW_MS) return 0;
   return ts;
 }
 
@@ -396,6 +399,76 @@ function detectFeedCategoryAndSource(feedUrl) {
   return { category, isLocal: category === 'Local', defaultSource };
 }
 
+function classifyNewsCategory(title, summary, feedCategory, country) {
+  const head = String(title || '').toLowerCase();
+  const body = `${head} ${String(summary || '').toLowerCase()}`;
+  const isForeignWarOrDiplomacy = /\b(gaza|israel|hamas|hezbollah|ukraine|russia|kyiv|moscow|nato|pentagon|un security council|united nations|airstrike|airstrikes|missile strike|shelling|ceasefire|frontline|battlefield|military offensive|troops|invasion|war crimes)\b/i.test(body);
+  const hasForeignPrimaryPlace = /\b(gaza|israel|hamas|ukraine|russia|kyiv|moscow|white house|u\.s\. president|us president|donald trump|joe biden|kamala harris|u\.s\. election|us election|congressional|senate|pentagon|uk election|britain|london|paris|france|berlin|germany|beijing|china|tokyo|japan|iran|tehran|iraq|syria|lebanon|yemen|sudan|myanmar|european union|united nations|un chief)\b/i.test(head);
+  const hasIndianPlaceOrInst = /\b(india|indian|bharat|new delhi|delhi|east delhi|mumbai|maharashtra|pune|kolhapur|sangli|satara|karad|thane|nagpur|nashik|bengaluru|bangalore|kanakapura|chennai|hyderabad|vijayawada|kolkata|ahmedabad|surat|jaipur|lucknow|patna|indore|bhopal|chandigarh|kochi|kerala|tamil nadu|karnataka|telangana|andhra pradesh|gujarat|rajasthan|punjab|haryana|uttar pradesh|madhya pradesh|west bengal|odisha|assam|bihar|jharkhand|chhattisgarh|uttarakhand|himachal|jammu|kashmir|goa|lok sabha|rajya sabha|modi|rbi|sebi|isro|supreme court of india|high court)\b|भारत|महाराष्ट्र|मुंबई|पुणे|कोल्हापूर|सांगली|दिल्ली/i.test(head)
+    || (country === 'India' && !hasForeignPrimaryPlace && !isForeignWarOrDiplomacy);
+
+  // 1. Sports
+  if (/\b(cricket|ipl|bcci|icc|odi|t20|test match|virat kohli|rohit sharma|kohli|dhoni|bumrah|sachin|football|soccer|fifa|premier league|champions league|la liga|tennis|wimbledon|grand slam|us open|french open|australian open|badminton|hockey|kabaddi|volleyball|basketball|nba|f1|formula 1|olympics|olympic|paralympic|wicket|wickets|century|half-century|innings|runs scored|hat-trick|goalscorer|tournament|semi-final|final match|world cup|championship)\b/i.test(body)) {
+    return 'Sports';
+  }
+  // 2. Crime (exclude war/military conflict)
+  if (!isForeignWarOrDiplomacy && /\b(murder|murdered|homicide|dacoity|robbery|robbed|looted|burglary|kidnap|kidnapped|abducted|rape|sexual assault|arrest|arrested|police|fir|chargesheet|charge sheet|court sentence|convicted|sentenced|jailed|jail term|fraud case|scam|cyber fraud|extortion|body found|dead body|corpse|gunshot|gun shot|shot dead|stabbed|spine injury|mysterious death|unnatural death|deaths in|killed in attack|shooting incident|accused|suspect|detained by police|smuggling|drug bust)\b/i.test(body)) {
+    return 'Crime';
+  }
+  // 3. Politics
+  if (/\b(lok sabha|rajya sabha|parliament|election|elections|simultaneous elections|one nation one election|bjp|congress|youth congress|aap|tmc|dmk|shiv sena|ncp|jdu|tdp|minister|chief minister|prime minister|cabinet|jpc|parliamentary panel|joint parliamentary committee|amendment bill|bill passed|bill tabled|waqf bill|finance bill|government policy|political party|ruling party|opposition party|party leader|party workers|manifesto|poll campaign|polling|assembly polls|by-poll|senate|white house|u\.s\. president|us president|democrats|republicans|mp|mla)\b/i.test(body)) {
+    return 'Politics';
+  }
+  // 4. Economy
+  if (/\b(rbi|reserve bank|sensex|nifty|bse|nse|stock market|share market|bond market|market rally|market crash|bank loan|home loan|loan fraud|interest rate|repo rate|inflation|cpi|wpi|gdp|union budget|state budget|fiscal deficit|tax|income tax|gst|tariff|customs duty|earnings|quarterly profit|net profit|revenue|ipo|rupee|dollar|crude oil|gold price|silver price|economic growth|recession|federal reserve|imf|world bank)\b/i.test(body)) {
+    return 'Economy';
+  }
+  // 5. Tech
+  if (/\b(artificial intelligence|ai|openai|gemini|chatgpt|machine learning|software|smartphone|iphone|android|pixel|samsung|startup|start-up|semiconductor|chipmaker|nvidia|cybersecurity|data breach|app launch|cloud computing|robotics|5g|6g|tech company|technology company)\b/i.test(head) || /\b(mou with .{0,30}(tech|software|ai|semiconductor|chip)|artificial intelligence|ai model|smartphone launch|software update)\b/i.test(body)) {
+    return 'Tech';
+  }
+  // 6. Existing secondary categories
+  if (/\b(nasa|isro|spacex|spacecraft|rocket launch|satellite|astronaut|asteroid|black hole|quantum|scientific study|researchers discover|scientists find|climate study)\b/i.test(body)) {
+    return 'Science';
+  }
+  if (/\b(weather|imd|mausam|heavy rain|rainfall|monsoon|cyclone|storm|heatwave|cold wave|thunderstorm|hailstorm|flood alert|red alert|orange alert|yellow alert|fog warning|temperature drops|aqi)\b/i.test(body)) {
+    return 'Weather';
+  }
+  if (/\b(bollywood|hollywood|box office|movie release|film release|trailer|actor|actress|singer|concert|album|netflix|oscar|grammy|bigg boss|celebrity)\b/i.test(body)) {
+    return 'Entertainment';
+  }
+  if (/\b(hospital|health ministry|vaccine|virus|outbreak|disease|cancer|diabetes|heart attack|who warns|medical|doctor|surgery|mental health)\b/i.test(body)) {
+    return 'Health';
+  }
+  if (/\b(exam|neet|jee|upsc|mpsc|board exam|university|college|school|admission|scholarship|result declared|syllabus|education policy)\b/i.test(body)) {
+    return 'Education';
+  }
+  if (/\b(horoscope|rashifal|astrology|zodiac|mercury retrograde|eclipse prediction)\b/i.test(body)) {
+    return 'Astrology';
+  }
+  if (/\b(recruitment|vacancy|vacancies|hiring|job opening|layoff|layoffs|campus placement|sarkari naukri)\b/i.test(body)) {
+    return 'Jobs';
+  }
+  if (/\b(farmer|farmers|msp|crop|kharif|rabi|kisan|agriculture|mandi|onion price|sugarcane|cotton price)\b/i.test(body)) {
+    return 'Farmer';
+  }
+  if (/\b(ev launch|electric car|suv launch|car launch|motorcycle|maruti|tata motors|mahindra|hyundai|tesla|automobile|auto sector)\b/i.test(body)) {
+    return 'Auto';
+  }
+  if (feedCategory === 'Local' && hasIndianPlaceOrInst) {
+    return 'Local';
+  }
+  // 7. India (main event/place is India, not foreign diplomacy/war)
+  if (hasIndianPlaceOrInst && !hasForeignPrimaryPlace && !isForeignWarOrDiplomacy) {
+    return 'India';
+  }
+  if (feedCategory && feedCategory !== 'World' && feedCategory !== 'Local' && !hasForeignPrimaryPlace) {
+    return feedCategory;
+  }
+  // 8. World = last fallback
+  return 'World';
+}
+
 function parseXmlFeed(xmlText, feedUrl) {
   const items = [];
   const { category, isLocal, defaultSource } = detectFeedCategoryAndSource(feedUrl);
@@ -433,22 +506,24 @@ function parseXmlFeed(xmlText, feedUrl) {
     const link = rawLink.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() || '#';
     const pubDate = parseFeedTimestamp(rawPub);
     const hasValidDate = pubDate > 0;
+    if (hasValidDate && Date.now() - pubDate > MAX_LIVE_AGE_MS) continue;
     const imgInfo = extractImage(itemXml);
     const source = (defaultSource === 'Google News' && srcTag) ? srcTag : defaultSource;
     const country = detectCountryFromItem(title, cleanDesc, source);
+    const itemCategory = classifyNewsCategory(title, cleanDesc, category, country);
 
     if (isValidNewsHeadline(title) && !isCommercialSpamItem(title, cleanDesc, `${link} ${srcDomainUrl}`, source)) {
       const id = `rss-${simpleHash(title + link)}`;
       items.push({
         id,
-        title: { en: title, mr: title, hi: title, es: title, fr: title },
-        summary: { en: summary, mr: summary, hi: summary, es: summary, fr: summary },
-        fullStory: { en: cleanDesc, mr: cleanDesc, hi: cleanDesc, es: cleanDesc, fr: cleanDesc },
-        aiOneLiner: { en: title, mr: title, hi: title, es: title, fr: title },
+        title: { en: title },
+        summary: { en: summary },
+        fullStory: { en: cleanDesc },
+        aiOneLiner: { en: title },
         whyItMatters: {},
         gkFact: '',
         timeline: [],
-        category,
+        category: itemCategory,
         country,
         flagEmoji: COUNTRY_FLAGS[country] || '🌍',
         timeAgo: formatTimeAgo(pubDate),
@@ -459,7 +534,7 @@ function parseXmlFeed(xmlText, feedUrl) {
         readTime: '3 min read',
         isNew: hasValidDate ? (Date.now() - pubDate < 3 * 3600000) : false,
         impact: 'High',
-        sourceTag: category,
+        sourceTag: itemCategory,
         isLocal,
         link,
         image: imgInfo.url,
@@ -661,6 +736,7 @@ export async function getAllHomeNews(force = false) {
   }
 
   const sorted = Array.from(unique.values())
+    .filter(it => !(Number(it.pubDate || 0) > 0 && (now - Number(it.pubDate) > MAX_LIVE_AGE_MS || Number(it.pubDate) > now + MAX_FUTURE_SKEW_MS)))
     .map(it => ({ ...it, ...computeSourceScore(it) }))
     .sort((a, b) => {
       const aValid = (a.pubDate || 0) > 0 ? 1 : 0;

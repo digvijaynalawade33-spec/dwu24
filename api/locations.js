@@ -35,10 +35,10 @@ const STATE_DISTRICTS = {
 };
 
 const DISTRICT_TALUKAS = {
-  Kolhapur: ['Karveer', 'Khanapur', 'Kadegaon', 'Vita', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
+  Kolhapur: ['Karveer', 'Panhala', 'Shahuwadi', 'Hatkanangale', 'Shirol', 'Kagal', 'Gadhinglaj', 'Chandgad', 'Ajra', 'Bhudargad', 'Radhanagari', 'Gaganbawada'],
   Pune: ['Pune City', 'Haveli', 'Baramati', 'Shirur', 'Maval', 'Mulshi', 'Khed', 'Junnar', 'Daund', 'Indapur', 'Bhor', 'Purandar', 'Velhe', 'Ambegaon'],
   Satara: ['Satara', 'Karad', 'Wai', 'Phaltan', 'Koregaon', 'Khatav', 'Man', 'Patan', 'Jaoli', 'Mahabaleshwar', 'Khandala'],
-  Sangli: ['Khanapur', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
+  Sangli: ['Khanapur', 'Vita', 'Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Jat', 'Atpadi', 'Shirala', 'Kadegaon', 'Kavathe Mahankal'],
   Mumbai: ['Mumbai City', 'Andheri', 'Borivali', 'Kurla'],
   Thane: ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath', 'Murbad', 'Shahapur'],
   Nashik: ['Nashik', 'Igatpuri', 'Sinnar', 'Niphad', 'Yeola', 'Malegaon', 'Dindori', 'Baglan', 'Trimbakeshwar'],

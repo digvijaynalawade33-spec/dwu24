@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import dotenv from 'dotenv';
-import { mountDwuApi, requireAdminAuth, startBackgroundEngine, startLiveScoreEngine } from './src/server/dwuApi';
+import { computeLivePoolStats, mountDwuApi, requireAdminAuth, startBackgroundEngine, startLiveScoreEngine } from './src/server/dwuApi';
 
 dotenv.config();
 
@@ -65,7 +65,7 @@ async function startServer() {
         published: String(
           item?.date ||
           item?.publishedAt ||
-          (typeof item?.pubDate === 'number' ? new Date(item.pubDate).toISOString() : item?.pubDate) ||
+          (typeof item?.pubDate === 'number' && item.pubDate > 0 ? new Date(item.pubDate).toISOString() : (typeof item?.pubDate === 'string' ? item.pubDate : '')) ||
           ''
         ).trim(),
         category: String(item?.category || 'World').trim(),
@@ -191,6 +191,12 @@ async function startServer() {
     newsItems: any[];
     newsSignature: string;
     newsCount: number;
+    livePoolCount: number;
+    breakingCount: number;
+    sourceCount: number;
+    countryCount: number;
+    rssFetchedAt: number | null;
+    rssCached: boolean;
     scoreStatus: string;
     sitemapStatus: string;
     rssStatus: string;
@@ -210,6 +216,12 @@ async function startServer() {
     newsItems: [],
     newsSignature: '',
     newsCount: 0,
+    livePoolCount: 0,
+    breakingCount: 0,
+    sourceCount: 0,
+    countryCount: 0,
+    rssFetchedAt: null,
+    rssCached: false,
     scoreStatus: 'IDLE',
     sitemapStatus: 'IDLE',
     rssStatus: 'IDLE',
@@ -259,14 +271,14 @@ async function startServer() {
         ? `https://dwu24.vercel.app/news/${encodeURIComponent(it.id)}`
         : 'https://dwu24.vercel.app/';
       const ms = it.published ? Date.parse(it.published) : NaN;
-      const pubDate = Number.isFinite(ms) ? new Date(ms).toUTCString() : nowUtc;
+      const pubDateLine = Number.isFinite(ms) && ms > 0 ? `      <pubDate>${escapeXml(new Date(ms).toUTCString())}</pubDate>` : '';
       return [
         '    <item>',
         `      <title>${escapeXml(it.title)}</title>`,
         `      <link>${escapeXml(link)}</link>`,
         `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
         `      <description>${escapeXml(it.summary || it.title)}</description>`,
-        `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
+        ...(pubDateLine ? [pubDateLine] : []),
         '    </item>',
       ].join('\n');
     });
@@ -336,7 +348,7 @@ async function startServer() {
             title: String(item?.title || item?.headline || '').trim(),
             summary: String(item?.summary || item?.description || '').trim(),
             source: String(item?.source || item?.publisher || 'DWU24 RSS').trim(),
-            published: String(item?.date || item?.publishedAt || (typeof item?.pubDate === 'number' ? new Date(item.pubDate).toISOString() : item?.pubDate) || '').trim(),
+            published: String(item?.date || item?.publishedAt || (typeof item?.pubDate === 'number' && item.pubDate > 0 ? new Date(item.pubDate).toISOString() : (typeof item?.pubDate === 'string' ? item.pubDate : '')) || '').trim(),
             category: String(item?.category || 'World').trim(),
             url: String(item?.link || item?.url || 'https://dwu24.vercel.app/').trim(),
           })).filter((x: any) => x.title);
@@ -370,6 +382,13 @@ async function startServer() {
           const rssList = Array.isArray(rssJson?.news) ? rssJson.news : [];
           rssOk = rssList.length > 0;
           if (rssOk) {
+            const poolStats = computeLivePoolStats(rssList);
+            engineCache.livePoolCount = Number(rssJson?.livePoolCount ?? poolStats.livePoolCount);
+            engineCache.breakingCount = Number(rssJson?.breakingCount ?? poolStats.breakingCount);
+            engineCache.sourceCount = Number(rssJson?.sourceCount ?? poolStats.sourceCount);
+            engineCache.countryCount = Number(rssJson?.countryCount ?? poolStats.countryCount);
+            engineCache.rssFetchedAt = Number(rssJson?.fetchedAt || rssJson?.checkedAt || Date.now());
+            engineCache.rssCached = Boolean(rssJson?.cached);
             const currentKeys = new Set<string>();
             for (const it of rssList) {
               const k = String(it?.id || it?.link || it?.title?.en || '').trim();
@@ -435,7 +454,18 @@ async function startServer() {
     res.json({
       engine: engineCache.engine,
       lastUpdate: engineCache.lastUpdate,
-      newsCount: engineCache.newsCount,
+      newsCount: engineCache.livePoolCount,
+      livePoolCount: engineCache.livePoolCount,
+      breakingCount: engineCache.breakingCount,
+      sourceCount: engineCache.sourceCount,
+      countryCount: engineCache.countryCount,
+      processedCount: engineCache.newsCount,
+      latestCycleCount: engineCache.newsCount,
+      topCount: engineCache.newsCount,
+      engineProcessedCount: engineCache.newsCount,
+      fetchedAt: engineCache.rssFetchedAt,
+      checkedAt: engineCache.rssFetchedAt,
+      cached: engineCache.rssCached,
       scoreStatus: engineCache.scoreStatus,
       sitemapStatus: engineCache.sitemapStatus,
       rssStatus: engineCache.rssStatus,
@@ -1059,7 +1089,7 @@ async function startServer() {
       const link = decodeXmlText(extractTag(block, 'link')) || '';
       const pubRaw = decodeXmlText(extractTag(block, 'pubDate'));
       const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
-      const pubDate = Number.isFinite(pubMs) ? pubMs : Date.now();
+      const pubDate = Number.isFinite(pubMs) && pubMs > 0 ? pubMs : 0;
       const source = decodeXmlText(extractTag(block, 'source')) || 'Google News RSS';
       const desc = decodeXmlText(extractTag(block, 'description')) || 'Not in Source';
       const cleanTitle = rawTitle.replace(/\s+-\s+[^-]+$/, '').trim() || rawTitle;
@@ -1212,8 +1242,8 @@ async function startServer() {
       image: it.image || '',
       category: it.category,
       country: it.country || 'India',
-      pubDate: it.pubDate,
-      date: new Date(it.pubDate || Date.now()).toISOString(),
+      pubDate: Number(it.pubDate || 0) > 0 ? Number(it.pubDate) : 0,
+      date: Number(it.pubDate || 0) > 0 ? new Date(it.pubDate).toISOString() : '',
     });
 
     let lastErr: string | null = null;
@@ -1332,17 +1362,34 @@ async function startServer() {
 
     const extraCatItems = await getCachedCategoryRssItems();
     const mergeExtraIntoRss = (payload: any) => {
-      if (!payload || typeof payload !== 'object' || extraCatItems.length === 0) return payload;
+      if (!payload || typeof payload !== 'object') return payload;
       const sinceMs = Number(req.query.since || 0);
-      if (Array.isArray(payload.news)) {
+      if (Array.isArray(payload.news) && extraCatItems.length > 0) {
         const seen = new Set(payload.news.map((n: any) => String(n?.id || n?.link || n?.title?.en || '').toLowerCase()));
         const additions = extraCatItems.filter((it) => !seen.has(String(it.id).toLowerCase()) && !seen.has(String(it.link).toLowerCase()) && !seen.has(String(it.title?.en || '').toLowerCase()));
         if (additions.length > 0) {
           payload.news = [...payload.news, ...additions];
-          payload.total = payload.news.length;
         }
       }
-      if (sinceMs > 0 && Array.isArray(payload.newItems)) {
+      if (Array.isArray(payload.news)) {
+        const poolStats = computeLivePoolStats(payload.news);
+        payload.total = poolStats.livePoolCount;
+        payload.livePoolCount = poolStats.livePoolCount;
+        payload.breakingCount = poolStats.breakingCount;
+        payload.sourceCount = poolStats.sourceCount;
+        payload.countryCount = poolStats.countryCount;
+        const checkedAt = Number(payload.fetchedAt || payload.checkedAt || Date.now());
+        payload.fetchedAt = checkedAt;
+        payload.checkedAt = checkedAt;
+        payload.cached = Boolean(payload.cached);
+        engineCache.livePoolCount = poolStats.livePoolCount;
+        engineCache.breakingCount = poolStats.breakingCount;
+        engineCache.sourceCount = poolStats.sourceCount;
+        engineCache.countryCount = poolStats.countryCount;
+        engineCache.rssFetchedAt = checkedAt;
+        engineCache.rssCached = Boolean(payload.cached);
+      }
+      if (sinceMs > 0 && Array.isArray(payload.newItems) && extraCatItems.length > 0) {
         const seenNew = new Set(payload.newItems.map((n: any) => String(n?.id || '').toLowerCase()));
         const recentExtras = extraCatItems.filter((it) => Number(it.pubDate || 0) > sinceMs && !seenNew.has(String(it.id).toLowerCase()));
         if (recentExtras.length > 0) {
@@ -1375,8 +1422,22 @@ async function startServer() {
       if (apiFailStreaks.rss >= 3) {
         console.error(`[DWU24 Self-Healing] /api/rss failed ${apiFailStreaks.rss} times (${err?.message}); serving fallback cache`);
       }
-      const fallback = lastGoodRssPayload || { news: extraCatItems, total: extraCatItems.length, showingCached: true, note: extraCatItems.length === 0 ? 'Not in Source' : undefined };
-      return res.status(200).json({ ...fallback, cached: true, showingCached: true });
+      const fallbackItems = Array.isArray(lastGoodRssPayload?.news) ? lastGoodRssPayload.news : extraCatItems;
+      const poolStats = computeLivePoolStats(fallbackItems);
+      const checkedAt = Number(lastGoodRssPayload?.fetchedAt || lastGoodRssPayload?.checkedAt || Date.now());
+      const fallback = lastGoodRssPayload || { news: extraCatItems, total: poolStats.livePoolCount, showingCached: true, note: extraCatItems.length === 0 ? 'Not in Source' : undefined };
+      return res.status(200).json({
+        ...fallback,
+        total: poolStats.livePoolCount,
+        livePoolCount: poolStats.livePoolCount,
+        breakingCount: poolStats.breakingCount,
+        sourceCount: poolStats.sourceCount,
+        countryCount: poolStats.countryCount,
+        fetchedAt: checkedAt,
+        checkedAt,
+        cached: true,
+        showingCached: true,
+      });
     }
   });
 
@@ -1544,8 +1605,37 @@ async function startServer() {
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    const hasMergedSnapshot = Boolean(lastGoodRssPayload && Array.isArray(lastGoodRssPayload.news) && lastGoodRssPayload.news.length > 0);
+    const snapshotStats = hasMergedSnapshot
+      ? computeLivePoolStats(lastGoodRssPayload.news)
+      : null;
+    const baseHealth = rawHealth && typeof rawHealth === 'object' ? rawHealth : {};
+    const unifiedLivePoolCount = snapshotStats
+      ? snapshotStats.livePoolCount
+      : Number(baseHealth.livePoolCount ?? baseHealth.newsCount ?? 0);
+    const unifiedBreakingCount = snapshotStats
+      ? snapshotStats.breakingCount
+      : Number(baseHealth.breakingCount ?? 0);
+    const unifiedSourceCount = snapshotStats
+      ? snapshotStats.sourceCount
+      : Number(baseHealth.sourceCount ?? 0);
+    const unifiedCountryCount = snapshotStats
+      ? snapshotStats.countryCount
+      : Number(baseHealth.countryCount ?? 0);
+    const unifiedFetchedAt = hasMergedSnapshot
+      ? Number(lastGoodRssPayload.fetchedAt || lastGoodRssPayload.checkedAt || engineCache.rssFetchedAt || Date.now())
+      : (baseHealth.fetchedAt ?? null);
     res.json({
-      ...(rawHealth && typeof rawHealth === 'object' ? rawHealth : {}),
+      ...baseHealth,
+      newsCount: unifiedLivePoolCount,
+      livePoolCount: unifiedLivePoolCount,
+      breakingCount: unifiedBreakingCount,
+      sourceCount: unifiedSourceCount,
+      countryCount: unifiedCountryCount,
+      engineProcessedCount: engineCache.newsCount || Number(baseHealth.engineProcessedCount ?? 0),
+      fetchedAt: unifiedFetchedAt,
+      checkedAt: unifiedFetchedAt,
+      cached: hasMergedSnapshot ? true : Boolean(baseHealth.cached),
       status: 'OK',
       newsApi: newsOk ? 'OK' : 'FAIL',
       scoreApi: scoreOk ? 'OK' : 'FAIL',
@@ -1582,8 +1672,8 @@ async function startServer() {
     const ua = String(req.headers['user-agent'] || '');
     if (!botUaRegex.test(ua)) return next();
 
-    const ogTitle = 'DWU24 - Daily World Update 24 | 24/7 Live Real News';
-    const ogDescription = 'Fastest Real News First - Truth Score - Live Scores - 5 Languages - No Fake News';
+    const ogTitle = 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, World News';
+    const ogDescription = 'DWU24 - Daily World Update 24 | 24/7 Live Breaking News, Live Score, World Map in 12 Languages. Trusted, Real, Fast.';
     const ogUrl = p === '/' ? 'https://dwu24.vercel.app/' : `https://dwu24.vercel.app${p}`;
     const ogImage = resolveOgImageUrl();
 
@@ -1601,7 +1691,7 @@ async function startServer() {
   <link rel="canonical" href="${escapeXml(ogUrl)}" />
   <meta property="og:title" content="${escapeXml(ogTitle)}" />
   <meta property="og:description" content="${escapeXml(ogDescription)}" />
-  <meta property="og:url" content="https://dwu24.vercel.app/" />
+  <meta property="og:url" content="${escapeXml(ogUrl)}" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DWU24" />
   <meta property="og:locale" content="en_US" />

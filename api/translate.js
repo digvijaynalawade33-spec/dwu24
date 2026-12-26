@@ -1201,10 +1201,11 @@ ${JSON.stringify(payload)}`;
     const aiPending = [];
     for (const u of uncached) {
       const tOut = translatedTitleByKey.get(u.key);
-      if (tOut) {
-        const sOut = translatedSummaryByKey.get(u.key) || u.summary;
-        const record = { title: tOut, summary: sOut };
-        if (tOut !== u.title) {
+      if (tOut && tOut !== u.title) {
+        const sTranslated = translatedSummaryByKey.get(u.key);
+        const hasTranslatedSummary = !u.summary || (Boolean(sTranslated) && sTranslated !== u.summary);
+        const record = { title: tOut, summary: hasTranslatedSummary ? (sTranslated || '') : '' };
+        if (hasTranslatedSummary) {
           setCached(u.cacheKey, record, now);
         }
         resultMap[u.key] = record;
@@ -1253,9 +1254,10 @@ ${JSON.stringify(inputArr)}`;
         if (!outcome?.parsed) continue;
         for (const entry of outcome.parsed) {
           const targetItem = chunk[entry.idx];
-          const sOut = entry.sOut || targetItem.summary;
-          const record = { title: entry.tOut, summary: sOut };
-          if (entry.tOut !== targetItem.title) {
+          if (!entry.tOut || entry.tOut === targetItem.title) continue;
+          const hasTranslatedSummary = !targetItem.summary || (Boolean(entry.sOut) && entry.sOut !== targetItem.summary);
+          const record = { title: entry.tOut, summary: hasTranslatedSummary ? (entry.sOut || '') : '' };
+          if (hasTranslatedSummary) {
             setCached(targetItem.cacheKey, record, now);
           }
           resultMap[targetItem.key] = record;
