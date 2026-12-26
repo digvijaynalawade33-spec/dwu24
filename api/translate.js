@@ -24,6 +24,11 @@ const MAX_ARTICLE_PARAGRAPHS = 12;
 const MAX_BODY_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 25000;
 const PER_PROVIDER_MAX_MS = 10000;
+const NO_KEY_TIMEOUT_MS = 6000;
+const GTX_MAX_CONCURRENCY = 4;
+const MYMEMORY_MAX_CONCURRENCY = 3;
+const GTX_ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
+const MYMEMORY_ENDPOINT = 'https://api.mymemory.translated.net/get';
 const GEMINI_REST_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
 const DEPRECATED_GEMINI_MODELS = new Set([
   'gemini-1.5-flash',
@@ -567,6 +572,242 @@ async function callOpenAiCompat(provider, systemInstruction, prompt, timeoutMs, 
   return null;
 }
 
+function mapGtxLang(lang) {
+  if (lang === 'zh') return 'zh-CN';
+  if (lang === 'pt') return 'pt';
+  if (lang === 'he') return 'iw';
+  return lang;
+}
+
+function mapMyMemoryLang(lang) {
+  if (lang === 'zh') return 'zh-CN';
+  if (lang === 'pt') return 'pt';
+  return lang;
+}
+
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, n) => {
+      const code = Number(n);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : '';
+    });
+}
+
+function looksLikeHtml(str) {
+  const s = String(str || '').trim();
+  return /^<!doctype\s+html/i.test(s) || /^<html[\s>]/i.test(s) || /^<head[\s>]/i.test(s) || /^<body[\s>]/i.test(s);
+}
+
+function isMyMemoryErrorText(text, details) {
+  const combined = `${String(text || '')} ${String(details || '')}`.toUpperCase();
+  return (
+    combined.includes('MYMEMORY WARNING') ||
+    combined.includes('QUOTA') ||
+    combined.includes('QUERY LENGTH LIMIT') ||
+    combined.includes('USAGE LIMIT') ||
+    combined.includes('INVALID LANGUAGE') ||
+    combined.includes('INVALID') && combined.includes('PAIR') ||
+    combined.includes('TOO MANY REQUESTS') ||
+    combined.includes('PLEASE SELECT TWO DISTINCT LANGUAGES') ||
+    combined.includes('NO QUERY SPECIFIED')
+  );
+}
+
+async function runWithConcurrency(items, maxConcurrency, worker) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const limit = Math.max(1, Math.min(maxConcurrency, items.length));
+  const results = new Array(items.length);
+  let cursor = 0;
+
+  const runWorker = async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  return results;
+}
+
+async function translateSingleGoogleGtx(text, targetLang, deadlineMs, logMeta) {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 900) return { text: '', blocked: false, failed: true };
+  const timeoutMs = Math.min(remaining, NO_KEY_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const params = new URLSearchParams({
+      client: 'gtx',
+      sl: 'auto',
+      tl: mapGtxLang(targetLang),
+      dt: 't',
+      q: text,
+    });
+    const response = await fetch(`${GTX_ENDPOINT}?${params.toString()}`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      logProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, `HTTP_${response.status}`);
+      return {
+        text: '',
+        blocked: response.status === 403 || response.status === 429,
+        failed: true,
+      };
+    }
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    const raw = await response.text().catch(() => '');
+    if (!raw || contentType.includes('text/html') || looksLikeHtml(raw)) {
+      logProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, contentType.includes('text/html') || looksLikeHtml(raw) ? 'HTML_RESPONSE' : 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      logProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'PARSE_ERROR');
+      return { text: '', blocked: false, failed: true };
+    }
+    if (!Array.isArray(data) || !Array.isArray(data[0])) {
+      logProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'INVALID_SHAPE');
+      return { text: '', blocked: false, failed: true };
+    }
+    const joined = data[0]
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    if (!joined) {
+      logProviderEvent({ ...logMeta, provider: 'google_gtx' }, response.status, 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    return { text: joined, blocked: false, failed: false };
+  } catch (err) {
+    const info = classifyError(err);
+    logProviderEvent({ ...logMeta, provider: 'google_gtx' }, info.status, info.errorCode);
+    return { text: '', blocked: false, failed: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateSingleMyMemory(text, targetLang, deadlineMs, logMeta) {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 900) return { text: '', blocked: false, failed: true };
+  const timeoutMs = Math.min(remaining, NO_KEY_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const params = new URLSearchParams({
+      q: text,
+      langpair: `en|${mapMyMemoryLang(targetLang)}`,
+    });
+    const optionalEmail = getEnvKey('MYMEMORY_EMAIL');
+    if (optionalEmail) {
+      params.set('de', optionalEmail);
+    }
+    const response = await fetch(`${MYMEMORY_ENDPOINT}?${params.toString()}`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      logProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, `HTTP_${response.status}`);
+      return {
+        text: '',
+        blocked: response.status === 403 || response.status === 429,
+        failed: true,
+      };
+    }
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    const raw = await response.text().catch(() => '');
+    if (!raw || contentType.includes('text/html') || looksLikeHtml(raw)) {
+      logProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, contentType.includes('text/html') || looksLikeHtml(raw) ? 'HTML_RESPONSE' : 'EMPTY');
+      return { text: '', blocked: false, failed: true };
+    }
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      logProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, 'PARSE_ERROR');
+      return { text: '', blocked: false, failed: true };
+    }
+    const respStatus = Number(data?.responseStatus);
+    const respDetails = typeof data?.responseDetails === 'string' ? data.responseDetails : '';
+    const quotaFinished = Boolean(data?.quotaFinished);
+    if (quotaFinished || (Number.isFinite(respStatus) && respStatus !== 200)) {
+      const code = quotaFinished || respStatus === 429 ? 'QUOTA_EXCEEDED' : `MM_STATUS_${Number.isFinite(respStatus) ? respStatus : 0}`;
+      logProviderEvent({ ...logMeta, provider: 'mymemory' }, Number.isFinite(respStatus) ? respStatus : response.status, code);
+      return {
+        text: '',
+        blocked: quotaFinished || respStatus === 429 || respStatus === 403,
+        failed: true,
+      };
+    }
+    const rawTranslated = typeof data?.responseData?.translatedText === 'string' ? data.responseData.translatedText : '';
+    const cleaned = decodeHtmlEntities(rawTranslated).trim();
+    if (
+      !cleaned ||
+      /^INVALID\b/i.test(cleaned) ||
+      (respDetails && cleaned.toLowerCase() === respDetails.trim().toLowerCase()) ||
+      isMyMemoryErrorText(cleaned, respDetails)
+    ) {
+      logProviderEvent({ ...logMeta, provider: 'mymemory' }, response.status, 'INVALID_OR_QUOTA');
+      return {
+        text: '',
+        blocked: /QUOTA|LIMIT/i.test(`${cleaned} ${respDetails}`),
+        failed: true,
+      };
+    }
+    return { text: cleaned, blocked: false, failed: false };
+  } catch (err) {
+    const info = classifyError(err);
+    logProviderEvent({ ...logMeta, provider: 'mymemory' }, info.status, info.errorCode);
+    return { text: '', blocked: false, failed: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateTextsNoKey(texts, targetLang, deadlineMs) {
+  const output = new Array(texts.length).fill('');
+  const logMeta = { batchSize: texts.length, targetLang };
+
+  // Step 2: Google gtx (fixed host, max concurrency 4)
+  let gtxBlocked = false;
+  const gtxIndices = texts.map((t, i) => (t ? i : -1)).filter((i) => i >= 0);
+  await runWithConcurrency(gtxIndices, GTX_MAX_CONCURRENCY, async (idx) => {
+    if (gtxBlocked || deadlineMs - Date.now() < 900) return;
+    const res = await translateSingleGoogleGtx(texts[idx], targetLang, deadlineMs, logMeta);
+    if (res.blocked) gtxBlocked = true;
+    if (!res.failed && res.text) {
+      output[idx] = res.text;
+    }
+  });
+
+  // Step 3: MyMemory (fixed host, max concurrency 3) for any remaining untranslated texts
+  const mmIndices = texts.map((t, i) => (t && !output[i] ? i : -1)).filter((i) => i >= 0);
+  if (mmIndices.length > 0 && deadlineMs - Date.now() >= 900) {
+    let mmBlocked = false;
+    const mmLogMeta = { batchSize: mmIndices.length, targetLang };
+    await runWithConcurrency(mmIndices, MYMEMORY_MAX_CONCURRENCY, async (idx) => {
+      if (mmBlocked || deadlineMs - Date.now() < 900) return;
+      const res = await translateSingleMyMemory(texts[idx], targetLang, deadlineMs, mmLogMeta);
+      if (res.blocked) mmBlocked = true;
+      if (!res.failed && res.text) {
+        output[idx] = res.text;
+      }
+    });
+  }
+
+  return output;
+}
+
 async function runTranslationChain(providers, systemInstruction, prompt, deadlineMs, logMeta, parseFn) {
   for (const provider of providers) {
     const remaining = deadlineMs - Date.now();
@@ -705,15 +946,6 @@ export default async function handler(req, res) {
         return;
       }
 
-      if (providers.length === 0) {
-        sendJson(res, 503, {
-          success: false,
-          unavailable: true,
-          error: 'Translation service is temporarily unavailable.',
-        });
-        return;
-      }
-
       const payload = {
         title,
         subHeadline,
@@ -727,55 +959,55 @@ export default async function handler(req, res) {
         })),
       };
 
-      const prompt = `Translate this verified news article accurately into ${langName}.
-RULES:
-1. ${styleRule}
-2. Preserve numbers, dates, scores, times, quotes, URLs, handles, DWU24, publisher/source names, proper nouns, person names, countries, places, and organizations.
-3. Preserve exact array lengths for "paragraphs" and "timeline".
-4. Do NOT add or invent facts. Keep empty strings as "".
-5. Return ONLY valid JSON with keys: "title", "subHeadline", "paragraphs", "what", "impact", "next", "timeline". No markdown or commentary.
+      // Step 2 & 3: No-key providers (Google gtx -> MyMemory)
+      const fieldSpecs = [];
+      fieldSpecs.push({ kind: 'title', text: payload.title });
+      if (payload.subHeadline) fieldSpecs.push({ kind: 'subHeadline', text: payload.subHeadline });
+      payload.paragraphs.forEach((p, idx) => fieldSpecs.push({ kind: 'paragraph', idx, text: p }));
+      if (payload.what) fieldSpecs.push({ kind: 'what', text: payload.what });
+      if (payload.impact) fieldSpecs.push({ kind: 'impact', text: payload.impact });
+      if (payload.next) fieldSpecs.push({ kind: 'next', text: payload.next });
+      payload.timeline.forEach((t, idx) => {
+        if (t.event) fieldSpecs.push({ kind: 'timelineEvent', idx, text: t.event });
+      });
 
-${JSON.stringify(payload)}`;
-
-      const outcome = await runTranslationChain(
-        providers,
-        systemInstruction,
-        prompt,
-        deadlineMs,
-        { batchSize: 1 + paragraphs.length, targetLang },
-        (raw) => {
-          const parsed = extractJsonPayload(raw);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.title === 'string' && parsed.title.trim()) {
-            return parsed;
-          }
-          return null;
-        }
+      const noKeyResults = await translateTextsNoKey(
+        fieldSpecs.map((f) => f.text),
+        targetLang,
+        deadlineMs
       );
-      if (outcome?.parsed) {
-        const parsed = outcome.parsed;
+      const titleIdx = fieldSpecs.findIndex((f) => f.kind === 'title');
+      if (titleIdx >= 0 && noKeyResults[titleIdx]) {
+        const translatedParagraphs = [...payload.paragraphs];
+        const translatedTimeline = payload.timeline.map((t) => ({ ...t }));
+        let tSub = payload.subHeadline || noKeyResults[titleIdx];
+        let tWhat = payload.what;
+        let tImpact = payload.impact;
+        let tNext = payload.next;
+        let anyChanged = noKeyResults[titleIdx] !== payload.title;
+
+        fieldSpecs.forEach((spec, idx) => {
+          const val = noKeyResults[idx];
+          if (!val) return;
+          if (val !== spec.text) anyChanged = true;
+          if (spec.kind === 'subHeadline') tSub = val;
+          else if (spec.kind === 'paragraph') translatedParagraphs[spec.idx] = val;
+          else if (spec.kind === 'what') tWhat = val;
+          else if (spec.kind === 'impact') tImpact = val;
+          else if (spec.kind === 'next') tNext = val;
+          else if (spec.kind === 'timelineEvent') translatedTimeline[spec.idx].event = val;
+        });
+
         const translatedArticle = {
-          title: parsed.title.trim(),
-          subHeadline:
-            typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim()
-              ? parsed.subHeadline.trim()
-              : parsed.title.trim(),
-          paragraphs:
-            Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
-              ? parsed.paragraphs
-                  .map((p, idx) => String(p || paragraphs[idx] || '').trim())
-                  .filter(Boolean)
-              : paragraphs,
-          what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
-          impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
-          next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
-          timeline: Array.isArray(parsed.timeline)
-            ? parsed.timeline.map((t, idx) => ({
-                date: String(t?.date || payload.timeline[idx]?.date || ''),
-                event: String(t?.event || payload.timeline[idx]?.event || ''),
-              }))
-            : payload.timeline,
+          title: noKeyResults[titleIdx],
+          subHeadline: tSub,
+          paragraphs: translatedParagraphs,
+          what: tWhat,
+          impact: tImpact,
+          next: tNext,
+          timeline: translatedTimeline,
         };
-        if (translatedArticle.title) {
+        if (anyChanged) {
           setCached(cacheKey, translatedArticle, now);
         }
         sendJson(res, 200, {
@@ -785,6 +1017,69 @@ ${JSON.stringify(payload)}`;
           article: translatedArticle,
         });
         return;
+      }
+
+      // Step 4: Existing AI provider chain as final fallback
+      if (providers.length > 0 && deadlineMs - Date.now() >= 1200) {
+        const prompt = `Translate this verified news article accurately into ${langName}.
+RULES:
+1. ${styleRule}
+2. Preserve numbers, dates, scores, times, quotes, URLs, handles, DWU24, publisher/source names, proper nouns, person names, countries, places, and organizations.
+3. Preserve exact array lengths for "paragraphs" and "timeline".
+4. Do NOT add or invent facts. Keep empty strings as "".
+5. Return ONLY valid JSON with keys: "title", "subHeadline", "paragraphs", "what", "impact", "next", "timeline". No markdown or commentary.
+
+${JSON.stringify(payload)}`;
+
+        const outcome = await runTranslationChain(
+          providers,
+          systemInstruction,
+          prompt,
+          deadlineMs,
+          { batchSize: 1 + paragraphs.length, targetLang },
+          (raw) => {
+            const parsed = extractJsonPayload(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.title === 'string' && parsed.title.trim()) {
+              return parsed;
+            }
+            return null;
+          }
+        );
+        if (outcome?.parsed) {
+          const parsed = outcome.parsed;
+          const translatedArticle = {
+            title: parsed.title.trim(),
+            subHeadline:
+              typeof parsed.subHeadline === 'string' && parsed.subHeadline.trim()
+                ? parsed.subHeadline.trim()
+                : parsed.title.trim(),
+            paragraphs:
+              Array.isArray(parsed.paragraphs) && parsed.paragraphs.length > 0
+                ? parsed.paragraphs
+                    .map((p, idx) => String(p || paragraphs[idx] || '').trim())
+                    .filter(Boolean)
+                : paragraphs,
+            what: typeof parsed.what === 'string' && parsed.what.trim() ? parsed.what.trim() : payload.what,
+            impact: typeof parsed.impact === 'string' && parsed.impact.trim() ? parsed.impact.trim() : payload.impact,
+            next: typeof parsed.next === 'string' && parsed.next.trim() ? parsed.next.trim() : payload.next,
+            timeline: Array.isArray(parsed.timeline)
+              ? parsed.timeline.map((t, idx) => ({
+                  date: String(t?.date || payload.timeline[idx]?.date || ''),
+                  event: String(t?.event || payload.timeline[idx]?.event || ''),
+                }))
+              : payload.timeline,
+          };
+          if (translatedArticle.title && translatedArticle.title !== payload.title) {
+            setCached(cacheKey, translatedArticle, now);
+          }
+          sendJson(res, 200, {
+            success: true,
+            cached: false,
+            unavailable: false,
+            article: translatedArticle,
+          });
+          return;
+        }
       }
 
       sendJson(res, 200, {
@@ -873,23 +1168,59 @@ ${JSON.stringify(payload)}`;
       return;
     }
 
-    if (providers.length === 0) {
-      sendJson(res, 503, {
-        success: false,
-        unavailable: true,
-        error: 'Translation service is temporarily unavailable.',
-        translations: resultMap,
-        translatedTexts: orderedKeys.map((k) => resultMap[k]?.title || ''),
+    let totalAdded = 0;
+    const translatedTitleByKey = new Map();
+    const translatedSummaryByKey = new Map();
+
+    // Step 2 & 3: No-key providers (Google gtx concurrency 4 -> MyMemory concurrency 3)
+    const noKeyTitles = await translateTextsNoKey(
+      uncached.map((u) => u.title),
+      targetLang,
+      deadlineMs
+    );
+    uncached.forEach((u, idx) => {
+      if (noKeyTitles[idx]) {
+        translatedTitleByKey.set(u.key, noKeyTitles[idx]);
+      }
+    });
+
+    const summaryItems = uncached.filter((u) => u.summary && translatedTitleByKey.has(u.key));
+    if (summaryItems.length > 0 && deadlineMs - Date.now() >= 900) {
+      const noKeySummaries = await translateTextsNoKey(
+        summaryItems.map((u) => u.summary),
+        targetLang,
+        deadlineMs
+      );
+      summaryItems.forEach((u, idx) => {
+        if (noKeySummaries[idx]) {
+          translatedSummaryByKey.set(u.key, noKeySummaries[idx]);
+        }
       });
-      return;
     }
 
-    let totalAdded = 0;
-    for (let offset = 0; offset < uncached.length; offset += MAX_CHUNK_ITEMS) {
-      if (deadlineMs - Date.now() < 1200) break;
-      const chunk = uncached.slice(offset, offset + MAX_CHUNK_ITEMS);
-      const inputArr = chunk.map((u, i) => ({ i, t: u.title, s: u.summary }));
-      const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
+    const aiPending = [];
+    for (const u of uncached) {
+      const tOut = translatedTitleByKey.get(u.key);
+      if (tOut) {
+        const sOut = translatedSummaryByKey.get(u.key) || u.summary;
+        const record = { title: tOut, summary: sOut };
+        if (tOut !== u.title) {
+          setCached(u.cacheKey, record, now);
+        }
+        resultMap[u.key] = record;
+        totalAdded += 1;
+      } else {
+        aiPending.push(u);
+      }
+    }
+
+    // Step 4: Existing AI provider chain as final fallback for any remaining items
+    if (aiPending.length > 0 && providers.length > 0) {
+      for (let offset = 0; offset < aiPending.length; offset += MAX_CHUNK_ITEMS) {
+        if (deadlineMs - Date.now() < 1200) break;
+        const chunk = aiPending.slice(offset, offset + MAX_CHUNK_ITEMS);
+        const inputArr = chunk.map((u, i) => ({ i, t: u.title, s: u.summary }));
+        const prompt = `Translate each news headline ("t") and short summary ("s") into ${langName}.
 RULES:
 1. ${styleRule}
 2. Keep each headline ("t") short and crisp like a real news headline.
@@ -899,45 +1230,46 @@ RULES:
 
 ${JSON.stringify(inputArr)}`;
 
-      const outcome = await runTranslationChain(
-        providers,
-        systemInstruction,
-        prompt,
-        deadlineMs,
-        { batchSize: chunk.length, targetLang },
-        (raw) => {
-          const parsed = extractJsonPayload(raw);
-          if (!Array.isArray(parsed) || parsed.length === 0) return null;
-          const valid = [];
-          for (const entry of parsed) {
-            const idx = Number(entry?.i);
-            const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : '';
-            if (!Number.isInteger(idx) || idx < 0 || idx >= chunk.length || !tOut) continue;
-            valid.push({ idx, tOut, sOut: typeof entry?.s === 'string' ? entry.s.trim() : '' });
+        const outcome = await runTranslationChain(
+          providers,
+          systemInstruction,
+          prompt,
+          deadlineMs,
+          { batchSize: chunk.length, targetLang },
+          (raw) => {
+            const parsed = extractJsonPayload(raw);
+            if (!Array.isArray(parsed) || parsed.length === 0) return null;
+            const valid = [];
+            for (const entry of parsed) {
+              const idx = Number(entry?.i);
+              const tOut = typeof entry?.t === 'string' && entry.t.trim() ? entry.t.trim() : '';
+              if (!Number.isInteger(idx) || idx < 0 || idx >= chunk.length || !tOut) continue;
+              valid.push({ idx, tOut, sOut: typeof entry?.s === 'string' ? entry.s.trim() : '' });
+            }
+            return valid.length > 0 ? valid : null;
           }
-          return valid.length > 0 ? valid : null;
-        }
-      );
+        );
 
-      if (!outcome?.parsed) continue;
-      for (const entry of outcome.parsed) {
-        const targetItem = chunk[entry.idx];
-        const sOut = entry.sOut || targetItem.summary;
-        const record = { title: entry.tOut, summary: sOut };
-        if (entry.tOut !== targetItem.title) {
-          setCached(targetItem.cacheKey, record, now);
+        if (!outcome?.parsed) continue;
+        for (const entry of outcome.parsed) {
+          const targetItem = chunk[entry.idx];
+          const sOut = entry.sOut || targetItem.summary;
+          const record = { title: entry.tOut, summary: sOut };
+          if (entry.tOut !== targetItem.title) {
+            setCached(targetItem.cacheKey, record, now);
+          }
+          resultMap[targetItem.key] = record;
+          totalAdded += 1;
         }
-        resultMap[targetItem.key] = record;
-        totalAdded += 1;
       }
     }
 
     const translatedTexts = orderedKeys.map((k) => resultMap[k]?.title || '');
     const hasRealTranslation = translatedTexts.some((t) => typeof t === 'string' && t.trim().length > 0);
-    if (totalAdded > 0 && hasRealTranslation) {
+    if (hasRealTranslation) {
       sendJson(res, 200, {
         success: true,
-        cached: false,
+        cached: totalAdded === 0,
         unavailable: false,
         translations: resultMap,
         translatedTexts,
@@ -946,7 +1278,7 @@ ${JSON.stringify(inputArr)}`;
     }
 
     sendJson(res, 200, {
-      success: hasRealTranslation && Object.keys(resultMap).length > 0,
+      success: false,
       unavailable: true,
       translations: resultMap,
       translatedTexts,
